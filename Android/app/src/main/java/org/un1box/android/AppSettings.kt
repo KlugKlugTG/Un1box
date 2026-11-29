@@ -26,7 +26,19 @@ enum class ScreenScaling(val label: String, val about: String, val native: Int) 
 /** Settings -> Screen scaling -> Real size: which devices show at the real device's size. */
 enum class RealSize(val label: String) { OFF("Off"), IPADS("iPads"), ALL("All") }
 
+/**
+ * Settings -> Graphics -> GPU driver. [PLATFORM] hands the guest to Android's own EGL/GLES driver
+ * (provider 0 in un1box_jni.cpp), which is the route every phone's GPU -- Mali included -- runs
+ * fastest, and the one the engine's GLES work targets. [ANGLE] is the packaged translator: never the
+ * default, and offered only when the APK carries it. One entry per route: there is no second native
+ * mode, because nothing the engine does differently for one exists.
+ */
 enum class GraphicsProvider(val label: String, val nativeChoice: Int) { PLATFORM("Native GLES", 0), ANGLE("ANGLE", 1) }
+
+/** The entries Settings may offer: the native route always, ANGLE only while this APK carries it and
+ *  the crash ANGLE_PROVIDER_OFFERED records stays unfixed. */
+fun offeredGraphicsProviders(bundled: Boolean): List<GraphicsProvider> =
+    GraphicsProvider.entries.filter { it != GraphicsProvider.ANGLE || (bundled && ANGLE_PROVIDER_OFFERED) }
 
 /** Whether the fullscreen menu offers the fake SMS. Not offered: on the iPhone 4 with iOS
  *  7.1.2 the modem refuses it (or the guest ignores the +CMT), and the model's own message is

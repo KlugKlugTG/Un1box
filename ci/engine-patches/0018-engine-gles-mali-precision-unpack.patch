@@ -1,0 +1,249 @@
+From 9a11e50970bca80dfc6c43bbd77bc885a4a13443 Mon Sep 17 00:00:00 2001
+From: Un1box <ci@un1box>
+Date: Sun, 29 Nov 2026 20:14:30 +0000
+Subject: [PATCH] engine: GLES fragment-shader precision and unpack-state cache
+ for Mali
+
+---
+ hw/arm/gles-host-native.c.inc |   8 +--
+ hw/arm/gles-host.c            | 121 ++++++++++++++++++++++++++++++----
+ 2 files changed, 112 insertions(+), 17 deletions(-)
+
+diff --git a/hw/arm/gles-host-native.c.inc b/hw/arm/gles-host-native.c.inc
+index 2392239..edc6acd 100644
+--- a/hw/arm/gles-host-native.c.inc
++++ b/hw/arm/gles-host-native.c.inc
+@@ -363,7 +363,7 @@ static void gles_native_tex_image(GLenum target, GLint level, GLint internal, GL
+     }
+     GLuint old=gles_native_texture_start(target);
+     GLenum native_target=gles_native_target(target);
+-    glPixelStorei(GL_UNPACK_ALIGNMENT,1);
++    gles_host_unpack_alignment(1);
+     gles_native_save_errors();
+     glTexImage2D(native_target,level,internal,w,h,border,format,type,copy);
+     GLenum error=glGetError();
+@@ -373,7 +373,7 @@ static void gles_native_tex_image(GLenum target, GLint level, GLint internal, GL
+         GLESEGLTexture *texture=gles_native_texture_from_native(name);
+         if (texture) { texture->width=w; texture->height=h; }
+     }
+-    glPixelStorei(GL_UNPACK_ALIGNMENT,gles_egl_current->unpack_alignment);
++    gles_host_unpack_alignment(gles_egl_current->unpack_alignment);
+     gles_native_texture_finish(target,old);
+     free(copy);
+ }
+@@ -383,9 +383,9 @@ static void gles_native_tex_sub_image(GLenum target, GLint level, GLint x, GLint
+     void *copy=gles_native_texels(w,h,&format,&type,pixels);
+     if (pixels && !copy) { gles_native_error(w <= 0 || h <= 0 ? GL_INVALID_VALUE : GL_OUT_OF_MEMORY); return; }
+     GLuint old=gles_native_texture_start(target);
+-    glPixelStorei(GL_UNPACK_ALIGNMENT,1);
++    gles_host_unpack_alignment(1);
+     glTexSubImage2D(gles_native_target(target),level,x,y,w,h,format,type,copy);
+-    glPixelStorei(GL_UNPACK_ALIGNMENT,gles_egl_current->unpack_alignment);
++    gles_host_unpack_alignment(gles_egl_current->unpack_alignment);
+     gles_native_texture_finish(target,old);
+     free(copy);
+ }
+diff --git a/hw/arm/gles-host.c b/hw/arm/gles-host.c
+index c4df980..9ec09ce 100644
+--- a/hw/arm/gles-host.c
++++ b/hw/arm/gles-host.c
+@@ -233,6 +233,10 @@ void gles_eagl_iosurface_unlock(void);
+ /* gles-host-queue.c.inc (every backend, CGL too): fn on the thread that holds the host contexts. */
+ static void gles_queue_run(void (*fn)(void *), void *opaque);
+ static void gles_queue_forget(void);
++/* The host's unpack-state cache, defined with the context it belongs to (below, where `gh` exists).
++ * gles-host-native.c.inc, included here, writes that state too, so the declarations come first. */
++static void gles_host_unpack_alignment(GLint alignment);
++static void gles_host_unpack_row_length(GLint row_length);
+ #ifdef GLES_HOST_EGL_ES
+ #include "gles-host-native.c.inc"
+ #ifdef __ANDROID__
+@@ -391,11 +395,13 @@ static void *gles_scratch(void *buf, size_t *size, size_t n, const char *who)
+     return *p;
+ }
+ 
+-/* Host unpack state for pixels the bridge built itself, tightly packed. */
++/* Host unpack state for pixels the bridge built itself, tightly packed. Every write of
++ * GL_UNPACK_ALIGNMENT / GL_UNPACK_ROW_LENGTH goes through the cached setters above, so a texture
++ * upload whose layout the previous one already left in place costs no host call at all. */
+ static inline void gles_unpack_tight(void)
+ {
+-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+-    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
++    gles_host_unpack_alignment(1);
++    gles_host_unpack_row_length(0);
+ }
+ 
+ 
+@@ -799,6 +805,13 @@ typedef struct {
+     uint32_t unpack_row_bytes;      /* GL_UNPACK_ROW_BYTES_APPLE, 0 = packed */
+     uint32_t pack_alignment;
+     GLenum error;
++    /* The host's GL_UNPACK_ALIGNMENT / GL_UNPACK_ROW_LENGTH as this context last set them. Mali and the
++     * other mobile drivers validate state on every glPixelStorei, and a guest that streams textures sets
++     * the same alignment and row length on every upload. Each value is remembered per context, because
++     * that is the scope GL gives it; the valid flags stay clear until the bridge has written once, so a
++     * context whose state this file has not touched still gets its first store. */
++    GLint host_unpack_alignment, host_unpack_row_length;
++    bool host_unpack_alignment_valid, host_unpack_row_length_valid;
+ 
+     /* ES 2.0 (iPad GLI shim): generic attribute arrays, fetched from the
+      * guest at draw time like the ES1 client arrays, and the program in use.
+@@ -888,6 +901,23 @@ extern bool gles_host_a6;
+ #define gles_a6 gles_host_a6
+ #define gh (*gh_current)
+ 
++/* Skip a host unpack-state call that would set the value this context already holds. */
++static void gles_host_unpack_alignment(GLint alignment)
++{
++    if (gh.host_unpack_alignment_valid && gh.host_unpack_alignment == alignment) return;
++    glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
++    gh.host_unpack_alignment = alignment;
++    gh.host_unpack_alignment_valid = true;
++}
++
++static void gles_host_unpack_row_length(GLint row_length)
++{
++    if (gh.host_unpack_row_length_valid && gh.host_unpack_row_length == row_length) return;
++    glPixelStorei(GL_UNPACK_ROW_LENGTH, row_length);
++    gh.host_unpack_row_length = row_length;
++    gh.host_unpack_row_length_valid = true;
++}
++
+ /*
+  * What the GL bridge was doing, for a crash report. firmwarekit's oneshot (the
+  * preparation's boots) reads it from its fatal-signal handler through
+@@ -2934,8 +2964,8 @@ static GLESUnpack gles_unpack_layout(uint32_t w, uint32_t h, size_t bpp)
+ 
+ static void gles_unpack_apply(const GLESUnpack *u)
+ {
+-    glPixelStorei(GL_UNPACK_ALIGNMENT, u->alignment);
+-    glPixelStorei(GL_UNPACK_ROW_LENGTH, u->row_length);
++    gles_host_unpack_alignment(u->alignment);
++    gles_host_unpack_row_length(u->row_length);
+ }
+ 
+ static size_t gles_image_bytes(uint32_t w, uint32_t h, size_t bpp,
+@@ -4406,8 +4436,8 @@ static void gles_debug_texture(GLenum target)
+     unsigned faces = object == GL_TEXTURE_CUBE_MAP ? 6 : 1;
+ 
+     if (!gles_debug) return;
+-    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
++    gles_host_unpack_row_length(0);
++    gles_host_unpack_alignment(4);
+     for (unsigned f = 0; f < faces; f++) {
+         glTexImage2D(faces == 6 ? GL_TEXTURE_CUBE_MAP_POSITIVE_X + f : target, 0, GL_RGBA,
+                      1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, magenta);
+@@ -8092,11 +8122,75 @@ static char *gles_glsl_hoist_extensions(const char *src)
+  * on the undefined name, so GL_ES is spelled ES_GL_ES, which is defined. The
+  * Glitch engine's shaders (N.O.V.A. 3) open with `#if GL_ES && ...`; without
+  * this they failed to compile and the game's menu buttons never drew. */
+-static char *gles_es2_glsl(const char *src)
++/*
++ * GLSL ES 1.00 gives a fragment shader no default precision for float (a vertex shader's default is
++ * highp), so a fragment shader that uses float without declaring one is not a valid ES program. The
++ * PowerVR-era drivers iOS shipped against accepted it; Mali's compiler and ANGLE's do not, and a
++ * rejected fragment shader leaves the program unlinked -- the app draws nothing, which reads as a
++ * broken renderer rather than a shader. A fragment shader that declares no float precision gets
++ * "precision mediump float;" ahead of its first statement: mediump because that is what shaders of
++ * this era mean on a tile-based mobile GPU (fp32 vertex, fp16 fragment) and it is the cheaper of the
++ * two. A shader that declares its own precision, highp included, is left exactly as written.
++ * LT_GLES_SHADER_PRECISION=off keeps the old pass-through for A/B.
++ */
++static char *gles_es_fragment_precision(const char *src, GLint shader_type)
++{
++    static int off = -1;
++    if (off < 0) {
++        const char *v = getenv("LT_GLES_SHADER_PRECISION");
++        off = v && (!strcmp(v, "off") || !strcmp(v, "0"));
++    }
++    if (off || shader_type != GL_FRAGMENT_SHADER) return g_strdup(src);
++
++    GRegex *declared = g_regex_new("(?m)^[ \\t]*precision[ \\t]+(?:lowp|mediump|highp)[ \\t]+float[ \\t]*;", 0, 0, NULL);
++    gboolean has_precision = g_regex_match(declared, src, 0, NULL);
++    g_regex_unref(declared);
++    if (has_precision) return g_strdup(src);
++
++    /* Paste after the leading #version/#extension/#pragma lines and the comments around them: GLSL ES
++     * wants #version first and every #extension before the first statement, and precision is a
++     * declaration, so it belongs after both. */
++    const char *at = src;
++    for (;;) {
++        while (*at == ' ' || *at == '\t' || *at == '\r' || *at == '\n') at++;
++        if (at[0] == '/' && at[1] == '*') {
++            const char *end = strstr(at + 2, "*/");
++            if (!end) break;
++            at = end + 2;
++            continue;
++        }
++        if (at[0] == '/' && at[1] == '/') {
++            const char *end = strchr(at, '\n');
++            if (!end) break;
++            at = end + 1;
++            continue;
++        }
++        if (at[0] == '#') {
++            const char *end = strchr(at, '\n');
++            if (!end) { at += strlen(at); break; }
++            at = end + 1;
++            continue;
++        }
++        break;
++    }
++    const char *before = at;
++    while (before > src && (before[-1] == ' ' || before[-1] == '\t' || before[-1] == '\r')) before--;
++
++    GString *out = g_string_new(NULL);
++    g_string_append_len(out, src, before - src);
++    if (before > src && before[-1] != '\n') g_string_append_c(out, '\n');
++    g_string_append(out, "precision mediump float;\n");
++    g_string_append(out, at);
++    fprintf(stderr, "[gles] ES2 fragment shader declares no float precision: inserted mediump\n");
++    return g_string_free(out, false);
++}
++
++static char *gles_es2_glsl(const char *src, GLint shader_type)
+ {
+ #ifdef GLES_HOST_EGL_ES
+-    return g_strdup(src);
++    return gles_es_fragment_precision(src, shader_type);
+ #else
++    (void)shader_type;  /* desktop GLSL declares nothing: the precision macros are stripped below */
+     /* The extension permits redeclaring the built-in for precision. Some
+      * shader generators emit that declaration even without any clip output.
+      * Remove only a declaration that is otherwise unused; real clipping must
+@@ -9463,9 +9557,10 @@ static bool gles_es2_call(CPUState *cpu, uint32_t slot, uint32_t argc,
+         }
+         g_autofree char *fetched = gles_es2_fetch_glsl(hoisted ? hoisted : src->str);
+ 
+-        glsl = gles_es2_glsl(fetched);
++        GLint shader_type = 0;
++        glGetShaderiv(a[0], GL_SHADER_TYPE, &shader_type);
++        glsl = gles_es2_glsl(fetched, shader_type);
+ #if !defined(GLES_HOST_EAGL) && !defined(GLES_HOST_EGL_ES)
+-        GLint shader_type; glGetShaderiv(a[0], GL_SHADER_TYPE, &shader_type);
+         if (shader_type == GL_VERTEX_SHADER) {
+             char *clipped = gles_clip_vertex_glsl(glsl); g_free(glsl); glsl = clipped;
+         }
+@@ -10253,7 +10348,7 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
+         gles_texture_begin();
+         glTexImage2D(target, level, ifmt == GL_BGRA ? GL_RGBA : ifmt, w, h,
+                      border, fmt, gles_host_type(type), px);
+-        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
++        gles_host_unpack_row_length(0);
+         if (gles_texture_end(target, level, (GLESPVRTCLevel){0})) {
+             gles_debug_texture(target);
+             return -1;
+@@ -10367,7 +10462,7 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
+         gles_unpack_apply(&unpack);
+         gles_texture_begin();
+         glTexSubImage2D(target, level, xoff, yoff, w, h, fmt, gles_host_type(type), px);
+-        glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
++        gles_host_unpack_row_length(0);
+         if (gles_texture_end(target, level, (GLESPVRTCLevel){0})) {
+             gles_debug_texture(target);
+             return -1;
+-- 
+2.43.0
+

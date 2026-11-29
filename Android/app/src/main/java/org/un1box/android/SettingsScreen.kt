@@ -102,15 +102,15 @@ internal fun SettingsScreen(host: GuestHost, onBack: () -> Unit) {
                 SettingsGroup("Performance") {
                     SwitchRow(LtIcons.Speed, "Fewer pauses when opening iOS apps", "Skips large emulator-code cleanups after app changes. Uses more RAM and may slightly lower steady-state game speed; applies after restarting the emulated iPhone.", s.reduceAppSwitchPauses, "reduce_app_switch_pauses") { s.reduceAppSwitchPauses = it }
                 }
-                // Not offered while ANGLE_PROVIDER_OFFERED is false: the staging, the permit, the
-                // stored preference and this row are all that has to come back together.
-                val graphicsProviders = if (s.angleProviderBundled && ANGLE_PROVIDER_OFFERED) GraphicsProvider.entries else listOf(GraphicsProvider.PLATFORM)
-                if (ANGLE_PROVIDER_OFFERED) SettingsGroup("Graphics") {
-                    ChoiceRow(LtIcons.Chip, "GPU driver", graphicsProviders, s.graphicsProvider, { it.label },
-                        if (s.angleProviderBundled)
+                // The native route is always offered: Android's own driver is the default route and the
+                // one a phone's GPU is fastest at. ANGLE is the exception (ANGLE_PROVIDER_OFFERED), so the
+                // row is not hidden behind it any more -- only that entry is.
+                SettingsGroup("Graphics") {
+                    ChoiceRow(LtIcons.Chip, "GPU driver", offeredGraphicsProviders(s.angleProviderBundled), s.graphicsProvider, { it.label },
+                        // A sentence only where there is a choice to explain; with one route the row speaks for itself.
+                        if (s.angleProviderBundled && ANGLE_PROVIDER_OFFERED)
                             "Native GLES runs the guest on Android's own GPU driver. ANGLE runs it on the translator this build carries: it can help or hurt, and it applies on the next fresh guest start."
-                        else
-                            "This build carries no bundled ANGLE provider, so Android's GPU driver is the only choice.",
+                        else null,
                         tag = "graphics_provider") { s.graphicsProvider = it }
                 }
                 SettingsGroup("Performance overlay") {
