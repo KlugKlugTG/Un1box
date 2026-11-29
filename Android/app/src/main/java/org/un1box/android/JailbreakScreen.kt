@@ -32,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -73,6 +74,7 @@ private enum class JailbreakList(val label: String, val icon: ImageVector) {
     CHANGES("Changes", LtIcons.History),
     INSTALLED("Installed", LtIcons.Download),
     SEARCH("Search", Icons.Filled.Search),
+    FILES("Files", Icons.Filled.Menu),
 }
 
 /** Where the tab is: the lists, or one page over them (Cydia pushes pages the same way). */
@@ -297,7 +299,8 @@ internal fun JailbreakScreen(
             // column and the tab bar below it lands off-screen, which is exactly what happened.
             Box(Modifier.weight(1f).fillMaxWidth()) {
             when (val shown = page) {
-                JailbreakPage.Lists -> ListsPage(list, newSource, { newSource = it }, {
+                JailbreakPage.Lists -> if (list == JailbreakList.FILES) GuestFilesBrowser(running, socket, Modifier.fillMaxSize())
+                else ListsPage(list, newSource, { newSource = it }, {
                     val url = newSource.trim()
                     if (url.isNotEmpty() && sources.none { it.trimEnd('/') == url.trimEnd('/') }) {
                         sources.add(url)
@@ -461,6 +464,7 @@ private fun ListsPage(
             }
         }
 
+        JailbreakList.FILES -> Unit
         JailbreakList.SEARCH -> Column(Modifier.fillMaxSize()) {
             OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().padding(12.dp), singleLine = true,
                 leadingIcon = { Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },

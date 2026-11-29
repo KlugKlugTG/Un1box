@@ -11,6 +11,10 @@
  *   liblt_appservice.so list      --socket <mux.sock>
  *   liblt_appservice.so uninstall --socket <mux.sock> --bundle-id <id>
  *   liblt_appservice.so push|pull --socket <mux.sock> --local <path> --remote <path> [--service <name>]
+ *   liblt_appservice.so pull      ... [--max-bytes <n>]    strict: a larger file is an error, not a cut-off copy
+ *   liblt_appservice.so ls|mkdir  --socket <mux.sock> --remote <path> [--service <name>]
+ *   liblt_appservice.so rm        --socket <mux.sock> --remote <path> [--recursive] [--service <name>]
+ *   liblt_appservice.so mv        --socket <mux.sock> --remote <path> --to <path> [--service <name>]
  *   liblt_appservice.so syslog    --socket <mux.sock> --seconds <1..600>
  *
  * Output is JSON Lines on stdout (one object per line, flushed):
@@ -73,6 +77,10 @@
 #define UNPACK_FLOOR_BPS (256u << 10)
 #define SPACE_POLL_MS 2000
 #define STAGING_DIR "PublicStaging"
+/* pull's default cap, for the Jailbreak tab's dpkg status file: reading stops there. */
+#define PULL_DEFAULT_MAX (16u << 20)
+/* The most entries one ls reports; the answer says when there were more. */
+#define LS_MAX_ENTRIES 3000
 
 /* ---------- JSON output ---------- */
 
@@ -1226,6 +1234,39 @@ static void parent_death_guard(void)
 }
 
 /*
+ * A guest path as the file manager builds it: absolute, no "." or ".." segment, no empty segment and no trailing
+ * slash (the root is "/" alone), at most 480 bytes. The app checks the same rules (GuestPaths.isValidPath); the
+ * helper does not trust that, because the guest's file system is the thing a wrong path would damage.
+ */
+static int guest_path_valid(const char *path)
+{
+	if (!path || path[0] != '/' || strlen(path) > 480)
+		return 0;
+	if (path[1] == '\0')
+		return 1;
+	for (const char *at = path + 1;;) {
+		const char *slash = strchr(at, '/');
+		size_t n = slash ? (size_t)(slash - at) : strlen(at);
+		if (n == 0)
+			return 0;
+		if ((n == 1 && at[0] == '.') || (n == 2 && at[0] == '.' && at[1] == '.'))
+			return 0;
+		if (!slash)
+			return 1;
+		at = slash + 1;
+	}
+}
+
+/* The value of one key in an AFC key/value list (afc_get_file_info's answer): NULL if it has none. */
+static const char *info_value(char **info, const char *key)
+{
+	for (int i = 0; info && info[i] && info[i + 1]; i += 2)
+		if (strcmp(info[i], key) == 0)
+			return info[i + 1];
+	return NULL;
+}
+
+/*
  * push: one file of the phone's into the guest, over AFC.
  *
  * The jailbreak tab downloads a package on the phone -- a modern TLS stack and the phone's own
@@ -1413,8 +1454,13 @@ out:
  *
  * Same service order and the same path check as push, and the file is written to a temporary name
  * beside its destination and renamed, so a half-read file is never mistaken for the guest's state.
+ *
+ * Without --max-bytes it stops reading at PULL_DEFAULT_MAX, as it always has (a status file that large
+ * is not one). With --max-bytes (the file manager's downloads) it is strict: a file larger than the
+ * limit is an error and nothing is kept, rather than a copy that quietly ends early.
  */
-static int action_pull(struct session *s, const char *remote, const char *local, const char *service)
+static int action_pull(struct session *s, const char *remote, const char *local, const char *service,
+		       uint64_t max_bytes, int strict)
 {
 	if (!remote || remote[0] != '/' || strlen(remote) > 480) {
 		emit_error("The guest path must be absolute.");
@@ -1430,6 +1476,10 @@ static int action_pull(struct session *s, const char *remote, const char *local,
 		if (!slash)
 			break;
 		at = slash + 1;
+	}
+	if (strict && !guest_path_valid(remote)) {
+		emit_error("The guest path must be absolute, without \"..\" or empty parts.");
+		return 1;
 	}
 
 	lockdownd_service_descriptor_t descriptor = start_service(s, service && *service ? service : "com.apple.afc2");
@@ -1461,8 +1511,26 @@ static int action_pull(struct session *s, const char *remote, const char *local,
 	char *part = NULL;
 
 	uint64_t size = 0;
-	if (afc_file_open(afc, remote, AFC_FOPEN_RDONLY, &handle) != AFC_E_SUCCESS) {
-		emit_error("The guest has no %s: a device that was never jailbroken has no dpkg state.", remote);
+	uint64_t total = 0;
+	{
+		char **info = NULL;
+		if (afc_get_file_info(afc, remote, &info) == AFC_E_SUCCESS && info) {
+			const char *value = info_value(info, "st_size");
+			if (value)
+				total = strtoull(value, NULL, 10);
+			afc_dictionary_free(info);
+		}
+	}
+	if (strict && total > max_bytes) {
+		emit_error("The file is larger than the %" PRIu64 " MiB Un1box will copy off the device.", max_bytes >> 20);
+		goto out;
+	}
+	afc_error_t open_error = afc_file_open(afc, remote, AFC_FOPEN_RDONLY, &handle);
+	if (open_error != AFC_E_SUCCESS) {
+		if (strict)
+			emit_error("Cannot read %s (device error %d).", remote, (int)open_error);
+		else
+			emit_error("The guest has no %s: a device that was never jailbroken has no dpkg state.", remote);
 		goto out;
 	}
 	opened = 1;
@@ -1507,15 +1575,22 @@ static int action_pull(struct session *s, const char *remote, const char *local,
 			offset += (uint32_t)written;
 		}
 		size += got;
-		if (size >= (16u << 20))
+		if (strict ? size > max_bytes : size >= max_bytes) {
+			if (strict) {
+				emit_error("The file is larger than the %" PRIu64 " MiB Un1box will copy off the device.",
+					   max_bytes >> 20);
+				close(out);
+				goto out;
+			}
 			break;   /* a status file this large is not one; the cap keeps the phone's cache sane */
+		}
 		if (size % (256u << 10) < UPLOAD_CHUNK) {
-			int percent = (int)(size >> 20);   /* MiB read so far: progress without a known total */
+			int percent = (int)(size >> 20);   /* MiB read so far */
 			if (percent != last_percent) {
 				last_percent = percent;
 				struct buf b = {0};
-				buf_puts(&b, "{\"phase\":\"download\",\"mib\":");
-				buf_printf(&b, "%d}", percent);
+				buf_printf(&b, "{\"phase\":\"download\",\"mib\":%d,\"bytes\":%" PRIu64 ",\"total\":%" PRIu64 "}",
+					   percent, size, total);
 				emit(&b);
 			}
 		}
@@ -1546,10 +1621,276 @@ out:
 	return rc;
 }
 
+/* ---------- file manager: ls, mkdir, rm, mv ---------- */
+
+/*
+ * The guest's file service for the file manager: the service the caller named, else afc2 (the whole file
+ * system, which a jailbroken guest has) and failing that the media partition's own afc service. *used says
+ * which one answered, so the app can tell the user what they are looking at. The afc2 attempt is quiet: a
+ * guest without it is the normal case here, not an error.
+ */
+static afc_client_t afc_open_best(struct session *s, const char *service, const char **used)
+{
+	static const char *const order[] = { "com.apple.afc2", AFC_SERVICE_NAME };
+	lockdownd_service_descriptor_t descriptor = NULL;
+	const char *chosen = NULL;
+	if (service && *service) {
+		descriptor = start_service(s, service);
+		chosen = service;
+	} else {
+		for (int i = 0; i < 2 && !descriptor; i++) {
+			descriptor = i == 0 ? start_service_quiet(s, order[i]) : start_service(s, order[i]);
+			chosen = order[i];
+		}
+	}
+	if (!descriptor)
+		return NULL;
+	afc_client_t afc = NULL;
+	afc_error_t err = afc_client_new(s->device, descriptor, &afc);
+	lockdownd_service_descriptor_free(descriptor);
+	if (err != AFC_E_SUCCESS || !afc) {
+		emit_error("Connecting to the guest's file service failed (device error %d).", (int)err);
+		return NULL;
+	}
+	*used = chosen;
+	return afc;
+}
+
+/* An AFC failure in words where there are some, and the device's code where there are not. */
+static void afc_fail(const char *what, const char *path, afc_error_t err)
+{
+	const char *why = NULL;
+	switch (err) {
+	case AFC_E_OBJECT_NOT_FOUND: why = "it does not exist"; break;
+	case AFC_E_OBJECT_EXISTS: why = "it already exists"; break;
+	case AFC_E_OBJECT_IS_DIR: why = "it is a folder"; break;
+	case AFC_E_PERM_DENIED: why = "permission denied"; break;
+	case AFC_E_OBJECT_BUSY: why = "it is in use"; break;
+	case AFC_E_NO_SPACE_LEFT: why = "no space left on the device"; break;
+	case AFC_E_DIR_NOT_EMPTY: why = "the folder is not empty"; break;
+	default: break;
+	}
+	if (why)
+		emit_error("%s %s failed: %s.", what, path, why);
+	else
+		emit_error("%s %s failed (device error %d).", what, path, (int)err);
+}
+
+/*
+ * Paths the file manager never changes: the root, and on the whole file system (afc2) the folders directly
+ * under it (/System, /private, /var ...), whose loss leaves iOS unable to start. Changing what is inside them
+ * is the user's call, confirmed in the app.
+ */
+static int guest_protected(const char *path, const char *service)
+{
+	if (strcmp(path, "/") == 0)
+		return 1;
+	if (service && strcmp(service, "com.apple.afc2") == 0 && strchr(path + 1, '/') == NULL)
+		return 1;
+	return 0;
+}
+
+static uint64_t device_info_u64(afc_client_t afc, const char *key)
+{
+	char *text = NULL;
+	uint64_t value = 0;
+	if (afc_get_device_info_key(afc, key, &text) == AFC_E_SUCCESS && text)
+		value = strtoull(text, NULL, 10);
+	free(text);
+	return value;
+}
+
+/* ls: one folder's entries, with kind, size and modification time, and the file system's free and total bytes. */
+static int action_ls(struct session *s, const char *path, const char *service)
+{
+	if (!guest_path_valid(path)) {
+		emit_error("The guest path must be absolute, without \"..\" or empty parts.");
+		return 1;
+	}
+	const char *used = NULL;
+	afc_client_t afc = afc_open_best(s, service, &used);
+	if (!afc)
+		return 1;
+	int rc = 1;
+	char **names = NULL;
+	struct buf b = {0};
+	afc_error_t err = afc_read_directory(afc, path, &names);
+	if (err != AFC_E_SUCCESS || !names) {
+		afc_fail("Opening", path, err != AFC_E_SUCCESS ? err : AFC_E_UNKNOWN_ERROR);
+		goto out;
+	}
+	buf_puts(&b, "{\"result\":{\"path\":");
+	json_string(&b, path);
+	buf_puts(&b, ",\"service\":");
+	json_string(&b, used);
+	buf_puts(&b, ",\"entries\":[");
+	int written = 0, truncated = 0;
+	for (int i = 0; names[i]; i++) {
+		const char *name = names[i];
+		if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0)
+			continue;
+		if (written >= LS_MAX_ENTRIES) {
+			truncated = 1;
+			break;
+		}
+		char full[1024];
+		snprintf(full, sizeof full, "%s%s%s", path, path[1] ? "/" : "", name);
+		char **info = NULL;
+		const char *ifmt = NULL, *size = NULL, *mtime = NULL, *target = NULL;
+		if (afc_get_file_info(afc, full, &info) == AFC_E_SUCCESS && info) {
+			ifmt = info_value(info, "st_ifmt");
+			size = info_value(info, "st_size");
+			mtime = info_value(info, "st_mtime");
+			target = info_value(info, "LinkTarget");
+		}
+		const char *kind = "other";
+		if (ifmt) {
+			if (strcmp(ifmt, "S_IFDIR") == 0)
+				kind = "dir";
+			else if (strcmp(ifmt, "S_IFREG") == 0)
+				kind = "file";
+			else if (strcmp(ifmt, "S_IFLNK") == 0)
+				kind = "link";
+		}
+		unsigned long long seconds = mtime ? strtoull(mtime, NULL, 10) : 0ull;
+		if (seconds > 100000000000ull)      /* AFC reports nanoseconds */
+			seconds /= 1000000000ull;
+		if (written++)
+			buf_puts(&b, ",");
+		buf_puts(&b, "{\"name\":");
+		json_string(&b, name);
+		buf_printf(&b, ",\"kind\":\"%s\",\"size\":%llu,\"mtime\":%llu", kind, size ? strtoull(size, NULL, 10) : 0ull,
+			   seconds);
+		if (target) {
+			buf_puts(&b, ",\"link\":");
+			json_string(&b, target);
+		}
+		buf_puts(&b, "}");
+		if (info)
+			afc_dictionary_free(info);
+	}
+	buf_printf(&b, "],\"truncated\":%s,\"free\":%" PRIu64 ",\"total\":%" PRIu64 "}}", truncated ? "true" : "false",
+		   device_info_u64(afc, "FSFreeBytes"), device_info_u64(afc, "FSTotalBytes"));
+	emit(&b);
+	rc = 0;
+out:
+	free(b.data);
+	if (names)
+		afc_dictionary_free(names);
+	afc_client_free(afc);
+	return rc;
+}
+
+/* mkdir: one new folder; AFC makes one level at a time, so the parent has to exist. */
+static int action_mkdir(struct session *s, const char *path, const char *service)
+{
+	if (!guest_path_valid(path) || strcmp(path, "/") == 0) {
+		emit_error("The guest path must be absolute and name the new folder.");
+		return 1;
+	}
+	const char *used = NULL;
+	afc_client_t afc = afc_open_best(s, service, &used);
+	if (!afc)
+		return 1;
+	int rc = 1;
+	afc_error_t err = afc_make_directory(afc, path);
+	if (err != AFC_E_SUCCESS) {
+		afc_fail("Creating", path, err);
+	} else {
+		struct buf b = {0};
+		buf_puts(&b, "{\"result\":{\"path\":");
+		json_string(&b, path);
+		buf_puts(&b, ",\"created\":true}}");
+		emit(&b);
+		rc = 0;
+	}
+	afc_client_free(afc);
+	return rc;
+}
+
+/*
+ * rm: a file, a link or an empty folder; with --recursive a folder and everything in it. A link is removed
+ * as a link: the app never asks for --recursive on one, so what it points at is left alone.
+ */
+static int action_rm(struct session *s, const char *path, int recursive, const char *service)
+{
+	if (!guest_path_valid(path)) {
+		emit_error("The guest path must be absolute, without \"..\" or empty parts.");
+		return 1;
+	}
+	const char *used = NULL;
+	afc_client_t afc = afc_open_best(s, service, &used);
+	if (!afc)
+		return 1;
+	int rc = 1;
+	if (guest_protected(path, used)) {
+		emit_error("%s is part of iOS itself; Un1box does not remove it.", path);
+	} else {
+		afc_error_t err = recursive ? afc_remove_path_and_contents(afc, path) : afc_remove_path(afc, path);
+		if (err != AFC_E_SUCCESS) {
+			afc_fail("Removing", path, err);
+		} else {
+			struct buf b = {0};
+			buf_puts(&b, "{\"result\":{\"path\":");
+			json_string(&b, path);
+			buf_puts(&b, ",\"removed\":true}}");
+			emit(&b);
+			rc = 0;
+		}
+	}
+	afc_client_free(afc);
+	return rc;
+}
+
+/* mv: rename or move within the guest. The app checks that the destination is free; the guest would replace it. */
+static int action_mv(struct session *s, const char *from, const char *to, const char *service)
+{
+	if (!guest_path_valid(from) || !guest_path_valid(to)) {
+		emit_error("The guest path must be absolute, without \"..\" or empty parts.");
+		return 1;
+	}
+	if (strcmp(from, to) == 0) {
+		emit_error("The new name is the same as the old one.");
+		return 1;
+	}
+	size_t from_len = strlen(from);
+	if (strncmp(to, from, from_len) == 0 && to[from_len] == '/') {
+		emit_error("A folder cannot be moved into itself.");
+		return 1;
+	}
+	const char *used = NULL;
+	afc_client_t afc = afc_open_best(s, service, &used);
+	if (!afc)
+		return 1;
+	int rc = 1;
+	if (guest_protected(from, used) || guest_protected(to, used)) {
+		emit_error("%s is part of iOS itself; Un1box does not move it.", guest_protected(from, used) ? from : to);
+	} else {
+		afc_error_t err = afc_rename_path(afc, from, to);
+		if (err != AFC_E_SUCCESS) {
+			afc_fail("Moving", from, err);
+		} else {
+			struct buf b = {0};
+			buf_puts(&b, "{\"result\":{\"from\":");
+			json_string(&b, from);
+			buf_puts(&b, ",\"to\":");
+			json_string(&b, to);
+			buf_puts(&b, "}}");
+			emit(&b);
+			rc = 0;
+		}
+	}
+	afc_client_free(afc);
+	return rc;
+}
+
 static void usage_error(const char *detail)
 {
 	emit_error("%s Usage: info|list|crashlog --socket PATH, install --socket PATH --ipa PATH --bundle-id ID, "
-		   "uninstall --socket PATH --bundle-id ID, push|pull --socket PATH --local PATH --remote PATH [--service NAME], "
+		   "uninstall --socket PATH --bundle-id ID, push|pull --socket PATH --local PATH --remote PATH [--service NAME] "
+		   "[pull: --max-bytes N], ls|mkdir --socket PATH --remote PATH [--service NAME], "
+		   "rm --socket PATH --remote PATH [--recursive] [--service NAME], "
+		   "mv --socket PATH --remote PATH --to PATH [--service NAME], "
 		   "or syslog --socket PATH --seconds 1..600", detail);
 }
 
@@ -1565,7 +1906,8 @@ int main(int argc, char **argv)
 	const char *action = argv[1];
 	const char *socket_path = NULL, *ipa = NULL, *bundle_id = NULL, *seconds_text = NULL;
 	const char *local_path = NULL, *remote_path = NULL, *service_name = NULL;
-	int verbose = 0;
+	const char *to_path = NULL, *max_bytes_text = NULL;
+	int verbose = 0, recursive = 0;
 	for (int i = 2; i < argc; i++) {
 		const char **slot = NULL;
 		if (strcmp(argv[i], "--socket") == 0)
@@ -1582,7 +1924,14 @@ int main(int argc, char **argv)
 			slot = &remote_path;
 		else if (strcmp(argv[i], "--service") == 0)
 			slot = &service_name;
-		else if (strcmp(argv[i], "--verbose") == 0) {
+		else if (strcmp(argv[i], "--to") == 0)
+			slot = &to_path;
+		else if (strcmp(argv[i], "--max-bytes") == 0)
+			slot = &max_bytes_text;
+		else if (strcmp(argv[i], "--recursive") == 0) {
+			recursive = 1;
+			continue;
+		} else if (strcmp(argv[i], "--verbose") == 0) {
 			verbose = 1;
 			continue;
 		} else {
@@ -1600,7 +1949,12 @@ int main(int argc, char **argv)
 	int is_syslog = strcmp(action, "syslog") == 0;
 	int is_push = strcmp(action, "push") == 0;
 	int is_pull = strcmp(action, "pull") == 0;
-	if (!is_install && !is_uninstall && !is_syslog && !is_push && !is_pull &&
+	int is_ls = strcmp(action, "ls") == 0;
+	int is_mkdir = strcmp(action, "mkdir") == 0;
+	int is_rm = strcmp(action, "rm") == 0;
+	int is_mv = strcmp(action, "mv") == 0;
+	int is_files = is_ls || is_mkdir || is_rm || is_mv;
+	if (!is_install && !is_uninstall && !is_syslog && !is_push && !is_pull && !is_files &&
 	    strcmp(action, "info") != 0 && strcmp(action, "list") != 0 && strcmp(action, "crashlog") != 0) {
 		usage_error("Unknown action.");
 		return 1;
@@ -1633,13 +1987,51 @@ int main(int argc, char **argv)
 		emit_error("%s needs --local and --remote.", is_push ? "push" : "pull");
 		return 1;
 	}
-	if (!is_push && !is_pull && (local_path || remote_path)) {
-		usage_error("--local/--remote apply to push and pull only.");
+	if (is_files && (!remote_path || !*remote_path)) {
+		emit_error("%s needs --remote.", action);
 		return 1;
 	}
-	if (service_name && !is_push && !is_pull) {
-		usage_error("--service applies to push and pull only.");
+	if (!is_push && !is_pull && !is_files && (local_path || remote_path)) {
+		usage_error("--local/--remote apply to push, pull and the file commands only.");
 		return 1;
+	}
+	if (is_files && local_path) {
+		usage_error("--local applies to push and pull only.");
+		return 1;
+	}
+	if (service_name && !is_push && !is_pull && !is_files) {
+		usage_error("--service applies to push, pull and the file commands only.");
+		return 1;
+	}
+	if (is_mv && (!to_path || !*to_path)) {
+		emit_error("mv needs --to.");
+		return 1;
+	}
+	if (!is_mv && to_path) {
+		usage_error("--to applies to mv only.");
+		return 1;
+	}
+	if (recursive && !is_rm) {
+		usage_error("--recursive applies to rm only.");
+		return 1;
+	}
+	uint64_t max_bytes = PULL_DEFAULT_MAX;
+	int strict = 0;
+	if (max_bytes_text) {
+		if (!is_pull) {
+			usage_error("--max-bytes applies to pull only.");
+			return 1;
+		}
+		char *end = NULL;
+		errno = 0;
+		unsigned long long value = strtoull(max_bytes_text, &end, 10);
+		if (!*max_bytes_text || *max_bytes_text < '0' || *max_bytes_text > '9' || errno || !end || *end ||
+		    value < 1 || value > (64ull << 30)) {
+			usage_error("--max-bytes must be a number of bytes, at most 64 GiB.");
+			return 1;
+		}
+		max_bytes = value;
+		strict = 1;
 	}
 	unsigned seconds = 0;
 	if (is_syslog) {
@@ -1681,7 +2073,15 @@ int main(int argc, char **argv)
 		} else if (is_push) {
 			rc = action_push(&s, local_path, remote_path, service_name);
 		} else if (is_pull) {
-			rc = action_pull(&s, remote_path, local_path, service_name);
+			rc = action_pull(&s, remote_path, local_path, service_name, max_bytes, strict);
+		} else if (is_ls) {
+			rc = action_ls(&s, remote_path, service_name);
+		} else if (is_mkdir) {
+			rc = action_mkdir(&s, remote_path, service_name);
+		} else if (is_rm) {
+			rc = action_rm(&s, remote_path, recursive, service_name);
+		} else if (is_mv) {
+			rc = action_mv(&s, remote_path, to_path, service_name);
 		} else if (strcmp(action, "list") == 0) {
 			rc = action_list(&s);
 		} else if (strcmp(action, "crashlog") == 0) {
