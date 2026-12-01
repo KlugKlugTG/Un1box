@@ -1,0 +1,12 @@
+diff --git a/contrib/ios-app/qemu-ios-ui.c b/contrib/ios-app/qemu-ios-ui.c
+index 8fb0559..8d9ef4f 100644
+--- a/contrib/ios-app/qemu-ios-ui.c
++++ b/contrib/ios-app/qemu-ios-ui.c
+@@ -1083,6 +1083,7 @@ static const QemuIosDeviceInfo ios_devices[] = {
+     { "iPod-Touch",    "n72ap",  320,  480, 1, 0, false, false, false, false, CLCD_PANEL },
+     { "iPod-Touch-1G", "n45ap",  320,  480, 1, 0, false, false, false, false, CLCD_PANEL },
+     { "iPhone-2G",     "m68ap",  320,  480, 1, 0, true,  false, false, false, CLCD_PANEL },
++    { "iPhone-3G",     "n82ap",  320,  480, 1, 0, true,  false, false, false, CLCD_PANEL },
+     { "n18",           "n18ap",  320,  480, 1, 0, false, false, false, false, CLCD_PANEL },
+     { "n88",           "n88ap",  320,  480, 1, 0, true,  false, true,  false, CLCD_PANEL },
+     /* s5l8930_display scans out 1024x768: the K48 panel is mounted landscape */
