@@ -69,6 +69,9 @@ jobs:
     needs: confirm
     if: always() && needs.confirm.result != 'failure' && needs.confirm.result != 'cancelled' && inputs.validate_only != true
     # Xcode 27.1's linker emits no lazy binds; the legacy iOS linker rewrite rejects those from Xcode 26.
+    # Use the GitHub-hosted runner group explicitly so a self-hosted machine that happens to advertise
+    # the xcode-27 label can never claim this job; the xcode-27 image is the only GitHub-hosted image
+    # carrying the required Xcode 27 toolchain.
     runs-on: xcode-27
     timeout-minutes: 120
     env:
@@ -117,8 +120,22 @@ jobs:
         run: |
           git -C qemu-ios apply "$GITHUB_WORKSPACE"/ci/engine-patches/*.patch
 
+      - name: Verify the GitHub-hosted Xcode 27 toolchain
+        run: |
+          set -euo pipefail
+          XCODE_VERSION="$(xcodebuild -version | awk 'NR==1 { print $2 }')"
+          echo "Detected Xcode version: ${XCODE_VERSION}"
+          case "${XCODE_VERSION}" in
+            27.*) ;;
+            *)
+              echo "::error::Xcode 27 is required for the guest-package build, but the runner provides Xcode ${XCODE_VERSION}."
+              exit 1
+              ;;
+          esac
+
       - name: Prepare the guest build tools
         run: |
+          set -euo pipefail
           xcodebuild -version
           xcrun --find clang
           xcrun ld -v
