@@ -79,6 +79,7 @@
      }
      aes_update_irq(s);
  }
+
 --- /tmp/base/hw/arm/ipod_touch_1g.c	2026-12-01 08:27:56.455423813 +0000
 +++ engine/hw/arm/ipod_touch_1g.c	2026-12-01 12:27:17.554674804 +0000
 @@ -38,6 +38,7 @@
@@ -89,43 +90,17 @@
  #include "hw/arm/ipod_touch_usb_otg.h"
  #include "hw/arm/ipod_touch_usb_phys.h"
  #include "hw/arm/ipod_touch_tvout.h"
-@@ -419,6 +420,27 @@
- static void n45_stage_boot_chain(IPodTouch1GMachineState *s)
- {
-     n45_stage(s, "bootrom", s->bootrom_path, N45_VROM_BASE, N45_VROM_SIZE);
-+
-+    /*
-+     * 2.x to 4.2.1 (the iPhone 3G; n82ap): the public S5L8900 bootrom dump lacks the routines that load and
-+     * verify a boot-chain image, which is why 1.x enters iBoot-204 through the jump-table stubs above. One
-+     * stage earlier, the same substitution gives 2.x its LLB: a host-staged LLB starts at the window the
-+     * real LLB loads into, initializes DRAM and the epoch itself, and reads iBoot (and the rest of the NOR)
-+     * through the modelled NOR/SHA1/AES/PKE blocks. No `iboot=` is required on this path: the LLB is what
-+     * loads iBoot, so staging one here would only be overwritten. The jump-table stubs stay unwritten for
-+     * the same reason -- they are iBoot-204's, and this chain never runs it.
-+     */
-+    if (s->llb_path) {
-+        n45_stage(s, "llb", s->llb_path, N45_LLB_BASE, N45_LLB_SIZE);
+@@ -426,4 +426,10 @@
+     if (s->llb_path) {
+         n45_stage(s, "llb", s->llb_path, N45_LLB_BASE, N45_LLB_SIZE);
 +        /* Pre-load the NOR image's iBoot data into IBOOT_BASE so the LLB's
 +         * (unmodelled) NOR DMA finds it already in place. The LLB reads from
 +         * NOR offset 0x140000 (wraps to 0x40000 in the 1 MiB NOR). */
 +        /* The LLB reads iBoot from NOR via DMA; the engine models the
 +         * completion flag but not the DMA itself. Pre-load is not attempted
 +         * because the pflash read segfaults at this stage. */
-+        return;
-+    }
-+
-     size_t iboot = n45_stage(s, "iboot", s->iboot_path, N45_IBOOT_BASE, N45_IBOOT_SIZE);
- 
-     /*
-@@ -509,7 +531,7 @@
-      * handler runs before the device resets, so pad levels set here were lost and
-      * both volume buttons read held from boot.) */
-     n45_stage_boot_chain(s);
--    cpu_set_pc(CPU(s->cpu), N45_IBOOT_BASE);
-+    cpu_set_pc(CPU(s->cpu), s->llb_path ? N45_LLB_BASE : N45_IBOOT_BASE);
- }
- 
- /* ---- buttons ----------------------------------------------------------- */
+         return;
+     }
 @@ -779,6 +801,23 @@
      memory_region_add_subregion(sysmem, port->base, &IPOD_TOUCH_I2S(dev)->iomem);
  }
@@ -154,7 +129,7 @@
      memory_region_add_subregion(sysmem, N45_RAM_BASE + 0x80000000u, &alias[0]);
      memory_region_init_alias(&alias[1], NULL, "iboot-uncached", iboot_ram, 0, N45_IBOOT_SIZE);
      memory_region_add_subregion(sysmem, N45_IBOOT_BASE + 0x80000000u, &alias[1]);
--    allocate_ram(sysmem, "llb-stubs", N45_LLB_BASE, 0x1000);
+-    allocate_ram(sysmem, "llb-stubs", N45_LLB_BASE, N45_LLB_SIZE);
 +    MemoryRegion *llb_ram = allocate_ram(sysmem, "llb-stubs", N45_LLB_BASE, N45_LLB_SIZE);
 +    if (s->board == &n82_board) {
 +        /* The N82's LLB addresses the AES engine with low (0x22...) aliases
@@ -298,11 +273,11 @@
      memory_region_add_subregion(sysmem, N45_CHIPID_BASE, &IPOD_TOUCH_CHIPID(dev)->iomem);
      sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
  
-@@ -1269,11 +1397,67 @@
+@@ -1397,12 +1397,67 @@
  
  N45_STR_PROP(bootrom_path)
  N45_STR_PROP(iboot_path)
-+N45_STR_PROP(llb_path)
+ N45_STR_PROP(llb_path)
  N45_STR_PROP(nand_path)
  N45_STR_PROP(nand_overlay)
  N45_STR_PROP(usb_tcp_addr)
@@ -366,14 +341,14 @@
  static void n45_get_usb_wrangler_quirk(Object *obj, Visitor *v, const char *name,
                                         void *opaque, Error **errp)
  {
-@@ -1418,10 +1602,23 @@
+@@ -1602,14 +1602,23 @@
      object_class_property_set_description(klass, "bootrom", "S5L8900 bootrom (64 KiB, staged at 0x20000000)");
      object_class_property_add_str(klass, "iboot", n45_get_iboot_path, n45_set_iboot_path);
      object_class_property_set_description(klass, "iboot", "decrypted iBoot-204 (entered at 0x18000000)");
-+    object_class_property_add_str(klass, "llb", n45_get_llb_path, n45_set_llb_path);
-+    object_class_property_set_description(klass, "llb",
-+        "2.x-4.x: a decrypted LLB, entered at 0x22000000 instead of iBoot-204; it loads iBoot from the NOR "
-+        "(then iboot= is optional and ignored)");
+     object_class_property_add_str(klass, "llb", n45_get_llb_path, n45_set_llb_path);
+     object_class_property_set_description(klass, "llb",
+         "2.x-4.x: a decrypted LLB, entered at 0x22000000 instead of iBoot-204; it loads iBoot from the NOR "
+         "(then iboot= is optional and ignored)");
      object_class_property_add_str(klass, "nand", n45_get_nand_path, n45_set_nand_path);
      object_class_property_set_description(klass, "nand", "NAND directory: an image store (geometry.json, cs<N>.pages) or bank<N>/<page>.page");
      object_class_property_add_str(klass, "nand-overlay", n45_get_nand_overlay, n45_set_nand_overlay);
@@ -390,6 +365,7 @@
      object_class_property_add_str(klass, "usb-tcp-addr", n45_get_usb_tcp_addr, n45_set_usb_tcp_addr);
      object_class_property_set_description(klass, "usb-tcp-addr",
          "host:port of the USB host bridge (usbmuxd-qemu); empty = no cable (IT_USB_TCP)");
+
 --- /tmp/base/hw/arm/ipod_touch_spi.c	2026-11-29 22:23:33.000000000 +0000
 +++ engine/hw/arm/ipod_touch_spi.c	2026-11-30 20:00:54.000000000 +0000
 @@ -357,7 +357,12 @@
@@ -406,6 +382,7 @@
  
      /*
       * The peripheral on the bus is a property, not a process global: the
+
 --- /tmp/base/hw/arm/ipod_touch_sysic.c	2026-11-29 22:23:33.000000000 +0000
 +++ engine/hw/arm/ipod_touch_sysic.c	2026-12-01 08:24:01.792650243 +0000
 @@ -105,6 +105,11 @@
@@ -428,6 +405,7 @@
  };
  
  static void ipod_touch_sysic_class_init(ObjectClass *klass, const void *data)
+
 --- /tmp/base/hw/char/exynos4210_uart.c	2026-11-29 22:23:33.000000000 +0000
 +++ engine/hw/char/exynos4210_uart.c	2026-12-01 10:48:35.763739937 +0000
 @@ -188,6 +188,7 @@
