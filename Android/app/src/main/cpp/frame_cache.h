@@ -9,11 +9,17 @@ struct FrameCopyCache {
     std::vector<uint8_t> pixels;
     lt_frame_info frame = LT_INIT(lt_frame_info);
 
+    /* The largest panel this presenter can be handed is the iPad's 1024x768 (3 MiB). The portable
+     * bound, LT_FRAME_CAPACITY, is 64 MiB: one bad or future metadata generation could ask a 4 GB
+     * phone for sixteen times what the guest hardware can produce, on top of the guest's own RAM.
+     * Refuse anything above a bound the catalog's boards cannot reach. */
+    static constexpr uint64_t max_bytes = 16u << 20;
+
     static bool valid(const lt_frame_info &f) {
         return f.size >= sizeof(f) && f.version == 1 && f.width && f.width <= 4096 &&
                f.height && f.height <= 4096 && f.format == 1 && f.sequence &&
                uint64_t(f.stride) >= uint64_t(f.width) * 4 && f.bytes &&
-               f.bytes == uint64_t(f.stride) * f.height && f.bytes <= LT_FRAME_CAPACITY;
+               f.bytes == uint64_t(f.stride) * f.height && f.bytes <= max_bytes;
     }
     template<class Invalidated> void invalidate(Invalidated invalidated) {
         frame = lt_frame_info LT_INIT(lt_frame_info);
