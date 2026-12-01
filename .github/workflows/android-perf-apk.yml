@@ -1,4 +1,4 @@
-*name: Android perf APK
+name: Android perf APK
 
 # Builds an installable arm64 APK from this fork with an engine built here from
 # source, so a newer engine branch (qemu-ios dev/perf) can be tested on a phone
