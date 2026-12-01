@@ -130,6 +130,10 @@ on:
           - "false"
           - "true"
         default: "false"
+      validate_only:
+        description: Run only the patch-stack validation and Gradle/engine preflight; skip the guest-package overlay and APK build (for CI without the xcode-27 runner)
+        type: boolean
+        default: false
   # The jailbreak build's entry point (jailbreak-apk.yml): the same build, with preparation passing
   # --jailbreak and libjbBz2.so shipped for it. Only the inputs that workflow sets are declared here; the rest
   # keep the workflow_dispatch defaults above.
@@ -191,6 +195,25 @@ jobs:
           echo "Approved: building ${{ github.event.pull_request.head.sha }} of ${{ github.event.pull_request.head.repo.full_name }}"
           echo "pull request #${{ github.event.pull_request.number }}: $PR_TITLE"
 
+  patch-check:
+    name: Validate engine patch stack (Ubuntu)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out Un1box and the patch series
+        uses: actions/checkout@v4
+
+      - name: Check out the engine source
+        uses: actions/checkout@v4
+        with:
+          repository: KlugKlugTG/qemu-ios
+          ref: 1955aea6930119c34b968c0596dc3cd72d67e839
+          path: qemu-ios
+          fetch-depth: 1
+
+      - name: Validate patch stack applies to pinned engine
+        run: python3 tests/engine-patches/run.py --engine qemu-ios
+
   perf-apk:
     needs: confirm
     # A skipped confirmation (a manual run) is fine; a rejected or cancelled one is not.
@@ -243,6 +266,7 @@ jobs:
           echo "APK is named ci/Un1box-<engine>-arm64-$DECLARED_VARIANT.apk"
 
       - name: Overlay guest packages serial 49
+        if: inputs.validate_only != true
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED_RUN_ID: ${{ inputs.guest_package_run_id || '' }}
@@ -368,7 +392,7 @@ jobs:
           echo "Overlaid serial-49 armv6/armv7 itpacks from workflow run $SELECTED_RUN."
 
       - name: Fallback guest tools from published APK (if needed)
-        if: env.GUEST_TOOLS_READY != 'true'
+        if: inputs.validate_only != true && env.GUEST_TOOLS_READY != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_RELEASE_REPO: ${{ env.DECLARED_BASE_RELEASE_REPO }}
@@ -1071,6 +1095,7 @@ jobs:
             :app:testReleaseUnitTest
 
       - name: Build the APK
+        if: inputs.validate_only != true
         working-directory: Android
         run: |
           # A selected ARM64 ANGLE provider is staged by the Gradle task from these five
@@ -1106,6 +1131,7 @@ jobs:
       # hand out an APK that cannot update the one before it. Sign with this
       # workflow's keystore instead, and the check step requires the digest.
       - name: Sign the APK with the workflow's keystore
+        if: inputs.validate_only != true
         working-directory: Android
         run: |
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
@@ -1125,6 +1151,7 @@ jobs:
           mv app-signed.apk "$APK"
 
       - name: Check the APK and write provenance
+        if: inputs.validate_only != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -1197,6 +1224,7 @@ jobs:
           cat ci/PROVENANCE.txt
 
       - name: Upload the APK
+        if: inputs.validate_only != true
         uses: actions/upload-artifact@v4
         with:
           name: Un1box-perf-apk-${{ steps.engine.outputs.sha }}${{ inputs.jailbreak == 'true' && '-jailbreak' || '' }}
@@ -1205,7 +1233,7 @@ jobs:
             ci/PROVENANCE.txt
 
       - name: Attach the APK to a pre-release
-        if: (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.create_release == 'true'
+        if: (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.create_release == 'true' && inputs.validate_only != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
