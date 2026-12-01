@@ -8,6 +8,7 @@ boot ROM file; the S5L8920/S5L8922 (iPhone 3GS, iPod touch 3G) and A4 boards fro
 BOARDS = {
     "n45ap": ("iPod touch (1st generation)", "s5l8900"),
     "m68ap": ("iPhone", "s5l8900"),
+    "n82ap": ("iPhone 3G", "s5l8900"),
     "n72ap": ("iPod touch (2nd generation)", "s5l8720"),
     "n18ap": ("iPod touch (3rd generation)", "a4"),
     "n88ap": ("iPhone 3GS", "a4"),

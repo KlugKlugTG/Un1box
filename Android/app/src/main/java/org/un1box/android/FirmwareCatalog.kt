@@ -135,7 +135,7 @@ internal enum class Bootrom(val label: String, val sha256: String, private val l
         /** The ROM [board] starts from, or null when it starts from its prepared files. */
         fun forBoard(board: String) = when (board) {
             "n72ap" -> S5L8720
-            "n45ap", "m68ap" -> S5L8900
+            "n45ap", "m68ap", "n82ap" -> S5L8900
             else -> null
         }
     }
@@ -187,10 +187,8 @@ internal object IpswDownload {
         connection.setRequestProperty("Accept", "application/json")
         try {
             if (connection.responseCode != 200) null
-            else JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).let { info ->
-                info.optString("url").takeIf { it.startsWith("https://") && (firmware.sha1.isEmpty() || info.optString("sha1sum").equals(firmware.sha1, true)) }
-            }
-        } finally { connection.disconnect() }
+            else JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).use { it.readText() }
+        } catch (_: Exception) { null }
     } catch (_: Exception) { null }
 
     private fun download(context: Context, firmware: CatalogFirmware): File {
