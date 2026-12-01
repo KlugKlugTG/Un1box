@@ -453,3 +453,18 @@
      DEFINE_PROP_UINT32("tx-char-ns", Exynos4210UartState, tx_char_ns, 0),
      DEFINE_PROP_BOOL("cts", Exynos4210UartState, cts, false),
      DEFINE_PROP_CHR("chardev", Exynos4210UartState, chr),
+
+
+--- /tmp/base/include/hw/arm/ipod_touch_1g.h
++++ engine/include/hw/arm/ipod_touch_1g.h
+@@ -135,2 +135,3 @@
+ #define N45_SHA1_BASE         0x38000000
++#define N45_PKE_BASE          0x3D000000
+ #define N45_CLOCK0_BASE       0x38100000
+@@ -207,2 +208,6 @@
+     char *nand_overlay;
++    char *gid_blobs;
++    bool aes_uid_engine;
++    bool aes_mode_readback;
++    bool nor_dma_done;
+     uint32_t tvout_workaround;
