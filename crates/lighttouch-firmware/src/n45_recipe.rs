@@ -411,14 +411,14 @@ impl Board for N45Board {
             let body = apple8900::body(&ipsw.read(&n)?)?;
             images.insert(img2::header(&body)?.kind, body);
         }
-        std::fs::write(c.file("nor.bin"), n45nor::build(ident, &images, n45nor::BOOT_ARGS)?)?;
+        std::fs::write(c.file("nor.bin"), n45nor::build(ident, &images, &n45nor::boot_args())?)?;
         std::fs::write(c.file("iBoot.bin"), &iboot)?;
         let kernel = read(&c.dec_file("kernelcache.mach")?)?;
         let d = &mut self.derived;
         d.insert("kernelcache_path".into(), json!(self.kc_path));
         d.insert("kernelcache_member".into(), json!(self.kc_member));
         d.insert("nor_images".into(), json!(n45nor::ORDER));
-        d.insert("boot_args".into(), json!(n45nor::BOOT_ARGS));
+        d.insert("boot_args".into(), json!(n45nor::boot_args()));
         d.insert("kernel".into(), kernel_version(&kernel).map(Value::String).unwrap_or(Value::Null));
         d.insert("iboot".into(), json!(iboot_version(&iboot).unwrap_or_else(|| "?".into())));
         Ok(())

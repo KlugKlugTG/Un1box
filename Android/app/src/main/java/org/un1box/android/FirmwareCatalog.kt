@@ -187,8 +187,10 @@ internal object IpswDownload {
         connection.setRequestProperty("Accept", "application/json")
         try {
             if (connection.responseCode != 200) null
-            else JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).use { it.readText() }
-        } catch (_: Exception) { null }
+            else JSONObject(connection.inputStream.bufferedReader().use { it.readText() }).let { info ->
+                info.optString("url").takeIf { it.startsWith("https://") && (firmware.sha1.isEmpty() || info.optString("sha1sum").equals(firmware.sha1, true)) }
+            }
+        } finally { connection.disconnect() }
     } catch (_: Exception) { null }
 
     private fun download(context: Context, firmware: CatalogFirmware): File {

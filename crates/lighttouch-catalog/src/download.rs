@@ -244,7 +244,7 @@ impl Bootrom {
     pub fn for_board(board: &str) -> Option<Self> {
         match board {
             "n72ap" => Some(Self::S5L8720),
-            "n45ap" | "m68ap" => Some(Self::S5L8900),
+            "n45ap" | "m68ap" | "n82ap" => Some(Self::S5L8900),
             _ => None,
         }
     }

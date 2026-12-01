@@ -58,13 +58,19 @@ pub struct N72Board {
 
 impl N72Board {
     pub fn new(o: &Options) -> Result<N72Board> {
+        Self::with_models(o, &MODELS, "n72")
+    }
+
+    /// `new` with the storage models and the recipe name supplied: the iPhone 3G (n82_recipe) reuses this board's
+    /// volumes, bake, store and keybag, and differs only in its boot files and identity.
+    pub(crate) fn with_models(o: &Options, models: &[(&'static str, &'static str)], name: &str) -> Result<N72Board> {
         let e = &o.entry;
-        let recipe = e.recipe.clone().ok_or_else(|| crate::unsupported!("{}: no n72 recipe for storage none", e.id))?;
-        let model = MODELS
+        let recipe = e.recipe.clone().ok_or_else(|| crate::unsupported!("{}: no {name} recipe for storage none", e.id))?;
+        let model = models
             .iter()
             .find(|(s, _)| *s == recipe.storage)
             .map(|(_, m)| *m)
-            .ok_or_else(|| crate::unsupported!("{}: no n72 recipe for storage {}", e.id, recipe.storage))?;
+            .ok_or_else(|| crate::unsupported!("{}: no {name} recipe for storage {}", e.id, recipe.storage))?;
         Ok(N72Board {
             model,
             blocks: (recipe.system_mib * 256) as usize,

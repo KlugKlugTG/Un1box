@@ -41,8 +41,9 @@ lighttouch-catalog = { path = "../lighttouch-catalog" }
 libc = "0.2"
 
 [dev-dependencies]
-# a6_pairing's test checks its certificates with OpenSSL.
-openssl = "0.10"
+# a6_pairing's test checks its certificates with OpenSSL. Vendored so `cargo test` needs no system OpenSSL
+# (a bare container or CI image with only a C toolchain and perl builds it from source).
+openssl = { version = "0.10", features = ["vendored"] }
 
 [build-dependencies]
 # Compiles the vendored iBoot32Patcher C sources (vendor/iBoot32Patcher) into the crate for the iPad's real-iBoot

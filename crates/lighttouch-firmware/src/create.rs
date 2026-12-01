@@ -173,6 +173,10 @@ pub fn board_for(o: &Options) -> Result<Box<dyn Board>> {
         ("n45ap", "n45") | ("m68ap", "m68") => Ok(Box::new(crate::n45_recipe::N45Board::new(o)?)),
         ("n72ap", "n72") => Ok(Box::new(crate::n72_recipe::N72Board::new(o)?)),
         ("n42ap", "n42") => Ok(Box::new(crate::n42_recipe::N42Board::new(o)?)),
+        // The iPhone 3G runs 2.0 to 4.2.1, so its boot chain is the S5L8900's SecureROM -> LLB -> iBoot, not the 1G
+        // machine's direct iBoot-204 (n45_recipe, which refuses 2.0+). Its own board writes the NOR, the decrypted
+        // LLB the machine enters, and the 2G's volumes and store.
+        ("n82ap", "n82") => Ok(Box::new(crate::n82_recipe::N82Board::new(o)?)),
         _ => Err(crate::unsupported!("{}: no preparer for board {} recipe {recipe}", e.id, e.board)),
     }
 }
