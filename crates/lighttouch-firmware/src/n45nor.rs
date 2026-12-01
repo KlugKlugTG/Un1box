@@ -28,6 +28,18 @@ pub const NVRAM: usize = 0xFC000;
 pub const ORDER: [&str; 7] = ["dtre", "batC", "logo", "nsrv", "batl", "batL", "recm"];
 /// generate_nor.c's nvram boot-args (the kernel's serial console, root on the NAND's first partition).
 pub const BOOT_ARGS: &str = "debug=0x8 kextlog=0xfff cpus=1 rd=disk0s1 serial=1 io=0xffff8fff";
+/// iBoot-204 prints nothing without this in the nvram (its console is off by default), so a boot that stops before the
+/// kernel is a white screen with no evidence. `LT_1X_UART_DEBUG=1` appends it to the boot-args for one diagnosis run
+/// (the 1.x kernel ignores it); an ordinary preparation stays quiet.
+pub const DEBUG_UARTS: &str = "debug-uarts=3";
+
+/// `BOOT_ARGS`, plus `DEBUG_UARTS` when the caller asked for iBoot's console.
+pub fn boot_args() -> String {
+    match std::env::var("LT_1X_UART_DEBUG").as_deref() {
+        Ok("1") => format!("{BOOT_ARGS} {DEBUG_UARTS}"),
+        _ => BOOT_ARGS.to_string(),
+    }
+}
 const HASH_PADDING: [u8; 44] = [
     0xad, 0x2e, 0xe3, 0x8d, 0x2d, 0x9b, 0xe4, 0x35, 0x99, 0x04, 0x44, 0x33, 0x65, 0x3d, 0xf0, 0x74, 0x98, 0xd8, 0x56,
     0x3b, 0x4f, 0xf9, 0x6a, 0x55, 0x45, 0xce, 0x82, 0xf2, 0x9a, 0x5a, 0xc2, 0xbc, 0x47, 0x61, 0x6d, 0x65, 0x4f, 0x76,
@@ -100,7 +112,9 @@ fn sign(body: &[u8]) -> Result<Vec<u8>> {
     Ok(b)
 }
 
-const UID: [u8; 16] = [0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF, 0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF];
+/// The emulated S5L8900's UID (devos50's convention; the S5L8720's is the same value, but its cipher schedule differs).
+pub(crate) const UID: [u8; 16] =
+    [0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF, 0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xEF];
 const VERIFY_SEED: [u8; 16] =
     [0xCD, 0xF3, 0x45, 0xB3, 0x12, 0xE7, 0x48, 0x85, 0x8B, 0xBE, 0x21, 0x47, 0xF0, 0xE5, 0x80, 0x88];
 const VERIFY_IV: [u8; 16] =
@@ -124,7 +138,7 @@ fn img2_verify_encrypt(d: &[u8]) -> Vec<u8> {
 
 /// AES encryption rounds over the *decryption* key schedule (OpenSSL's AES_set_decrypt_key: the encryption round keys
 /// reversed, InvMixColumns on all but the first and last). Byte-oriented; only NOR signing uses it.
-struct AesCore {
+pub(crate) struct AesCore {
     /// Round keys, 16 bytes each, rounds + 1 of them.
     keys: Vec<[u8; 16]>,
 }
@@ -159,7 +173,7 @@ fn inv_mix(c: &[u8]) -> [u8; 4] {
 }
 
 impl AesCore {
-    fn new(key: &[u8]) -> AesCore {
+    pub(crate) fn new(key: &[u8]) -> AesCore {
         let sbox = &*SBOX;
         let nk = key.len() / 4;
         let rounds = nk + 6;
@@ -222,7 +236,7 @@ impl AesCore {
         s
     }
 
-    fn cbc_encrypt(&self, d: &[u8], iv: &[u8; 16]) -> Option<Vec<u8>> {
+    pub(crate) fn cbc_encrypt(&self, d: &[u8], iv: &[u8; 16]) -> Option<Vec<u8>> {
         if !d.len().is_multiple_of(16) {
             return None;
         }

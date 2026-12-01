@@ -1,0 +1,477 @@
+--- /tmp/base/hw/arm/ipod_touch_aes.c	2026-11-29 22:23:33.000000000 +0000
++++ engine/hw/arm/ipod_touch_aes.c	2026-12-01 09:56:39.777738359 +0000
+@@ -72,7 +72,22 @@
+         0xb3, 0x63, 0x3a, 0xfb, 0xe0, 0x2e, 0x0e, 0x9b,
+         0xa4, 0xd7, 0x36, 0x6c, 0x47, 0xab, 0xe5, 0xa8,
+         0x2d, 0x91, 0x6d, 0xab, 0xb6, 0xdf, 0xd4, 0x59,
+-        0x4d, 0xbe, 0x36, 0x35, 0xb4, 0xc7, 0x16, 0x62,
++                0x4d, 0xbe, 0x36, 0x35, 0xb4, 0xc7, 0x16, 0x62,
++      } },
++
++    /* ---- iPhone OS 2.2.1 (5H11) ---- */
++    { "5H11 iBoot",
++      { /* KBAG ciphertext */
++        0x7f, 0x02, 0x31, 0xa5, 0x48, 0x78, 0x43, 0xe2,
++        0xc1, 0xdc, 0x19, 0x40, 0x4a, 0xcc, 0x03, 0x92,
++        0x9d, 0x8b, 0x9f, 0xae, 0xe9, 0x39, 0x89, 0x7f,
++        0x58, 0xe9, 0x06, 0x57, 0xa9, 0xdb, 0xca, 0x14,
++      },
++      { /* IV || key */
++        0xfe, 0xd0, 0x2c, 0x39, 0xa8, 0x23, 0xe5, 0x2a,
++        0x11, 0x5e, 0x29, 0x66, 0x9d, 0x51, 0xeb, 0x8f,
++        0xe4, 0x71, 0x96, 0xd2, 0x05, 0x0e, 0x91, 0x3e,
++        0x6e, 0xee, 0x6f, 0xbc, 0x00, 0xd4, 0x7a, 0x62,
+       } },
+     { "5F138 applelogo",
+       { /* KBAG ciphertext */
+@@ -513,6 +528,25 @@
+     bool segmented = s->unkreg1 & (AES_ST_NEED_IN | AES_ST_NEED_OUT);
+     uint32_t in_addr = s->outaddr, in_len = segmented ? s->auxsize : s->insize;
+     uint32_t out_addr = s->inaddr, out_len = segmented ? s->outsize : s->insize;
++    uint32_t out_start = out_addr;
++    if (it_aes_debug() && s->insize == 128) {
++        uint8_t in[16];
++        char hex[33];
++        cpu_physical_memory_read(in_addr, in, sizeof(in));
++        for (unsigned i = 0; i < 16; i++) {
++            snprintf(hex + i * 2, 3, "%02x", in[i]);
++        }
++        TRACE_PRINTF(trace_ipod_touch_aes_log, "ipodtouch.aes: 128-byte input at 0x%08x: %s key=%02x%02x%02x%02x"
++                "%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x\n", in_addr, hex,
++                ((const uint8_t *)s->custkey)[16], ((const uint8_t *)s->custkey)[17],
++                ((const uint8_t *)s->custkey)[18], ((const uint8_t *)s->custkey)[19],
++                ((const uint8_t *)s->custkey)[20], ((const uint8_t *)s->custkey)[21],
++                ((const uint8_t *)s->custkey)[22], ((const uint8_t *)s->custkey)[23],
++                ((const uint8_t *)s->custkey)[24], ((const uint8_t *)s->custkey)[25],
++                ((const uint8_t *)s->custkey)[26], ((const uint8_t *)s->custkey)[27],
++                ((const uint8_t *)s->custkey)[28], ((const uint8_t *)s->custkey)[29],
++                ((const uint8_t *)s->custkey)[30], ((const uint8_t *)s->custkey)[31]);
++    }
+ 
+     if (go == 1 || !s->streaming) {
+         aes_custom_load(s);
+@@ -590,8 +624,26 @@
+         memset(s->ivec, 0, sizeof(s->ivec));
+     }
+     if (it_aes_debug()) {
+-        TRACE_PRINTF(trace_ipod_touch_aes_log, "ipodtouch.aes: custom %s go=%u status=0x%x left=%u\n",
+-                enc ? "enc" : "dec", go, s->status, s->remaining);
++        TRACE_PRINTF(trace_ipod_touch_aes_log, "ipodtouch.aes: custom %s go=%u type=%d in=0x%08x/%u out=0x%08x status=0x%x left=%u\n",
++                enc ? "enc" : "dec", go, s->keytype, s->outaddr, s->insize, s->inaddr,
++                s->status, s->remaining);
++        if (s->insize == 128) {
++            uint8_t first[16], last[16];
++            const uint8_t *iv = (const uint8_t *)s->ivec;
++            char hex[2][33];
++            cpu_physical_memory_read(out_start, first, sizeof(first));
++            cpu_physical_memory_read(out_start + 112, last, sizeof(last));
++            for (unsigned i = 0; i < 16; i++) {
++                snprintf(hex[0] + i * 2, 3, "%02x", first[i]);
++                snprintf(hex[1] + i * 2, 3, "%02x", last[i]);
++            }
++            TRACE_PRINTF(trace_ipod_touch_aes_log, "ipodtouch.aes: 128-byte result at 0x%08x: %s : %s\n",
++                    out_start, hex[0], hex[1]);
++            TRACE_PRINTF(trace_ipod_touch_aes_log, "ipodtouch.aes: op=0x%08x keylen=%u iv=%02x%02x%02x%02x"
++                    "%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x\n", s->operation,
++                    ((s->operation >> 4) & 3), iv[0], iv[1], iv[2], iv[3], iv[4], iv[5], iv[6], iv[7],
++                    iv[8], iv[9], iv[10], iv[11], iv[12], iv[13], iv[14], iv[15]);
++        }
+     }
+     aes_update_irq(s);
+ }
+--- /tmp/base/hw/arm/ipod_touch_1g.c	2026-12-01 08:27:56.455423813 +0000
++++ engine/hw/arm/ipod_touch_1g.c	2026-12-01 12:27:17.554674804 +0000
+@@ -38,6 +38,7 @@
+ #include "hw/dma/pl080.h"
+ #include "hw/arm/exynos4210.h"
+ #include "hw/arm/ipod_touch_1g.h"
++#include "hw/arm/ipod_touch_pke.h"
+ #include "hw/arm/ipod_touch_usb_otg.h"
+ #include "hw/arm/ipod_touch_usb_phys.h"
+ #include "hw/arm/ipod_touch_tvout.h"
+@@ -419,6 +420,27 @@
+ static void n45_stage_boot_chain(IPodTouch1GMachineState *s)
+ {
+     n45_stage(s, "bootrom", s->bootrom_path, N45_VROM_BASE, N45_VROM_SIZE);
++
++    /*
++     * 2.x to 4.2.1 (the iPhone 3G; n82ap): the public S5L8900 bootrom dump lacks the routines that load and
++     * verify a boot-chain image, which is why 1.x enters iBoot-204 through the jump-table stubs above. One
++     * stage earlier, the same substitution gives 2.x its LLB: a host-staged LLB starts at the window the
++     * real LLB loads into, initializes DRAM and the epoch itself, and reads iBoot (and the rest of the NOR)
++     * through the modelled NOR/SHA1/AES/PKE blocks. No `iboot=` is required on this path: the LLB is what
++     * loads iBoot, so staging one here would only be overwritten. The jump-table stubs stay unwritten for
++     * the same reason -- they are iBoot-204's, and this chain never runs it.
++     */
++    if (s->llb_path) {
++        n45_stage(s, "llb", s->llb_path, N45_LLB_BASE, N45_LLB_SIZE);
++        /* Pre-load the NOR image's iBoot data into IBOOT_BASE so the LLB's
++         * (unmodelled) NOR DMA finds it already in place. The LLB reads from
++         * NOR offset 0x140000 (wraps to 0x40000 in the 1 MiB NOR). */
++        /* The LLB reads iBoot from NOR via DMA; the engine models the
++         * completion flag but not the DMA itself. Pre-load is not attempted
++         * because the pflash read segfaults at this stage. */
++        return;
++    }
++
+     size_t iboot = n45_stage(s, "iboot", s->iboot_path, N45_IBOOT_BASE, N45_IBOOT_SIZE);
+ 
+     /*
+@@ -509,7 +531,7 @@
+      * handler runs before the device resets, so pad levels set here were lost and
+      * both volume buttons read held from boot.) */
+     n45_stage_boot_chain(s);
+-    cpu_set_pc(CPU(s->cpu), N45_IBOOT_BASE);
++    cpu_set_pc(CPU(s->cpu), s->llb_path ? N45_LLB_BASE : N45_IBOOT_BASE);
+ }
+ 
+ /* ---- buttons ----------------------------------------------------------- */
+@@ -779,6 +801,23 @@
+     memory_region_add_subregion(sysmem, port->base, &IPOD_TOUCH_I2S(dev)->iomem);
+ }
+ 
++static uint64_t nor_complete_read(void *opaque, hwaddr addr, unsigned size)
++{
++    return 1;
++}
++
++static void nor_complete_write(void *opaque, hwaddr addr, uint64_t val,
++                               unsigned size)
++{
++    /* Ignore writes; the flag is always complete. */
++}
++
++static const MemoryRegionOps nor_complete_ops = {
++    .read = nor_complete_read,
++    .write = nor_complete_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++};
++
+ static void n45_machine_init(MachineState *machine)
+ {
+     IPodTouch1GMachineState *s = IPOD_TOUCH_1G_MACHINE(machine);
+@@ -838,7 +877,33 @@
+     memory_region_add_subregion(sysmem, N45_RAM_BASE + 0x80000000u, &alias[0]);
+     memory_region_init_alias(&alias[1], NULL, "iboot-uncached", iboot_ram, 0, N45_IBOOT_SIZE);
+     memory_region_add_subregion(sysmem, N45_IBOOT_BASE + 0x80000000u, &alias[1]);
+-    allocate_ram(sysmem, "llb-stubs", N45_LLB_BASE, 0x1000);
++    MemoryRegion *llb_ram = allocate_ram(sysmem, "llb-stubs", N45_LLB_BASE, N45_LLB_SIZE);
++    if (s->board == &n82_board) {
++        /* The N82's LLB addresses the AES engine with low (0x22...) aliases
++         * for its own buffers; expose the same window at +0x80000000 so the
++         * engine's addr-offset decode lands on real memory. */
++        MemoryRegion *llb_alias = g_new(MemoryRegion, 1);
++        memory_region_init_alias(llb_alias, NULL, "llb-uncached", llb_ram, 0, N45_LLB_SIZE);
++        memory_region_add_subregion(sysmem, N45_LLB_BASE + 0x80000000u, llb_alias);
++
++        /* The LLB waits for NOR-read completion by polling flags at various
++         * addresses. The engine does not model the NOR DMA completion, so
++         * present each flag as always-complete (1) for the N82 LLB path. */
++        /* Flag 1: 0x22010ba4 */
++        MemoryRegion *nor_complete1 = g_new(MemoryRegion, 1);
++        memory_region_init_io(nor_complete1, NULL, &nor_complete_ops, NULL,
++                              "nor-complete-1", 4);
++        memory_region_add_subregion_overlap(sysmem, 0x22010ba4, nor_complete1, 1);
++        /* Flags 2-6: 0x2200e3f8 + i*56 for i in 0..4 */
++        for (int i = 0; i < 5; i++) {
++            hwaddr addr = 0x2200e3f8 + i * 56;
++            MemoryRegion *mr = g_new(MemoryRegion, 1);
++            char name[32];
++            snprintf(name, sizeof(name), "nor-complete-%d", i + 2);
++            memory_region_init_io(mr, NULL, &nor_complete_ops, NULL, name, 4);
++            memory_region_add_subregion_overlap(sysmem, addr, mr, 1);
++        }
++    }
+     allocate_ram(sysmem, "edgeic", N45_EDGEIC_BASE, 0x1000);
+     /* Register windows the 1.x kernel touches but nothing models yet (debt). */
+     allocate_ram(sysmem, "watchdog", N45_WATCHDOG_BASE, 0x10000);
+@@ -898,6 +963,8 @@
+     dev = qdev_new("ipodtouch.sysic");
+     qdev_prop_set_bit(dev, "direct-boot", true);   /* no LLB latched the epoch: n45_stage_boot_chain */
+     qdev_prop_set_bit(dev, "s5l8900", true);
++    /* POWER_ID[23:16]: the N82's iBoot carries BORD 4 and the LLB checks it. */
++    qdev_prop_set_uint32(dev, "board-id", s->board == &n82_board ? 4 : 0);
+     s->sysic = IPOD_TOUCH_SYSIC(dev);
+     memory_region_add_subregion(sysmem, N45_SYSIC_BASE, &s->sysic->iomem);
+     busdev = SYS_BUS_DEVICE(dev);
+@@ -997,6 +1064,9 @@
+                                          N45_UART3_BASE, N45_UART4_BASE };
+         dev = qdev_new("exynos4210.uart");
+         qdev_prop_set_bit(dev, "s5l8720-irq", true);
++        if (s->board == &n82_board && i == 0) {
++            qdev_prop_set_bit(dev, "short-circuit-rx", true);
++        }
+         /* The M68's UART3: the CSR BlueCore that BTServer's BlueTool brings up (the N45 has no Bluetooth). */
+         qdev_prop_set_chr(dev, "chardev", i == 1 && modem ? modem :
+                           i == 3 && s5l8900_board_is_phone(s->board) ? it_bt_csr_chardev(serial_hd(3)) : serial_hd(i));
+@@ -1018,8 +1088,29 @@
+         sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, n45_irq(s, N45_UART0_IRQ + i));
+     }
+ 
+-    /* SPI: nothing on SPI0, the LCD panel on SPI1, the Zephyr digitizer on SPI2 */
+-    ipod_touch_spi_create(N45_SPI0_BASE, n45_irq(s, N45_SPI0_IRQ), 0, "none", true);
++    /* SPI: the NOR on SPI0, the LCD panel on SPI1, the Zephyr digitizer on SPI2 */
++    dev = ipod_touch_spi_create(N45_SPI0_BASE, n45_irq(s, N45_SPI0_IRQ), 0,
++                                s->llb_path ? "nor" : "none", true);
++    if (s->llb_path) {
++        /*
++         * The 2.x-4.x LLB brings the NOR up over SPI0 itself: flash_spi_init()
++         * reads the JEDEC ID before it registers nor0, and only with nor0
++         * registered does do_boot() find the iBoot image ("ibot"). With an
++         * empty SPI0 the ID reads 0x000000, the driver gives up, and the LLB
++         * prints "LLB done, failed to boot asking for DFU..." without ever
++         * touching the flash. The image is the same -drive if=pflash file the
++         * 1.x path maps at N45_NOR_BASE, so one NOR image serves both. The 1.x
++         * iBoot-204 path is left exactly as it was.
++         */
++        IPOD_TOUCH_SPI(dev)->nor->nor_path = g_strdup(qemu_opt_get(dinfo->opts, "file"));
++        /*
++         * NOR chip select is the LLB's own pin descriptor 0x400 (pad 4, pin 0):
++         * flash_init() drives that pad low around each command through the
++         * FSEL helper at 0x22001fa4 (pad 4 pin 0 -> function 0xe/0xf).
++         */
++        qdev_connect_gpio_out(DEVICE(s->gpio), GPIO2PAD(0x400) * 8 + GPIO2PIN(0x400),
++                              qdev_get_gpio_in_named(DEVICE(IPOD_TOUCH_SPI(dev)->nor), SSI_GPIO_CS, 0));
++    }
+     ipod_touch_spi_create(N45_SPI1_BASE, n45_irq(s, N45_SPI1_IRQ), 1, TYPE_S5L8900_LCD_PANEL, true);
+     dev = ipod_touch_spi_create(N45_SPI2_BASE, n45_irq(s, N45_SPI2_IRQ), 2, s->board->touch, true);
+     s->mt = IPOD_TOUCH_SPI(dev)->mt;
+@@ -1050,13 +1141,42 @@
+     /* AES, SHA1 */
+     dev = qdev_new("ipodtouch.aes");
+     qdev_prop_set_uint32(dev, "addr-offset", 0x80000000);
+-    qdev_prop_set_bit(dev, "s5l8900-compat", true);
++    /*
++     * The 1G/N45/M68 NORs in circulation were signed for devos50's model, not for the hardware, so
++     * those boards keep its AES convention. The iPhone 3G's NOR is built from the 2.x-4.2.1 IPSW by
++     * firmwarekit in the real convention -- and its iBoot is a GID-encrypted img3, so the LLB's
++     * KBAG unwrap needs a GID operation to answer at all, which compat mode skips.
++     */
++    qdev_prop_set_bit(dev, "s5l8900-compat", s->board != &n82_board);
+     memory_region_add_subregion(sysmem, N45_AES_BASE, &IPOD_TOUCH_AES(dev)->iomem);
+     sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+     dev = qdev_new("ipodtouch.sha1");
+-    memory_region_add_subregion(sysmem, N45_SHA1_BASE, &IPOD_TOUCH_SHA1(dev)->iomem);
++    IPodTouchSHA1State *sha1_state = IPOD_TOUCH_SHA1(dev);
++    memory_region_add_subregion(sysmem, N45_SHA1_BASE, &sha1_state->iomem);
+     sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+ 
++    /*
++     * PKE: the RSA engine at 0x3D000000, the same one the 8720 boards have. A 2.x
++     * LLB does not run its img3 certificate check in software: 0x22009af8 sets up
++     * the modulus, signature and exponent segments here and polls for completion,
++     * so with nothing behind the address the "decrypted" block stays zero and a
++     * genuine Apple chain is rejected (boot stops at "failed to find anything to
++     * load"). It takes its digest from the SHA1 engine.
++     *
++     * Only the N82 board gets it. The 1.x chains (the 1G's and the iPhone's) RSA in
++     * software and never touch 0x3D000000: this window has never held a device on
++     * their machines, and leaving it unassigned there (zero reads, as before) keeps
++     * their memory maps exactly as they were. Their NORs were also signed for
++     * devos50's model, so answering here could only change what they see.
++     */
++    if (s->board == &n82_board) {
++        dev = qdev_new("ipodtouch.pke");
++        IPodTouchPKEState *pke_state = IPOD_TOUCH_PKE(dev);
++        pke_state->sha1 = sha1_state;
++        memory_region_add_subregion(sysmem, N45_PKE_BASE, &pke_state->iomem);
++        sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
++    }
++
+     /* 8900 engine hook */
+     MemoryRegion *iomem = g_new(MemoryRegion, 1);
+     memory_region_init_io(iomem, OBJECT(machine), &engine_8900_ops, s, "8900engine", 0x100);
+@@ -1223,7 +1343,15 @@
+     /* chip id: revision 2 */
+     dev = qdev_new("ipodtouch.chipid");
+     qdev_prop_set_uint32(dev, "word1", 0x2 << 24);
+-    qdev_prop_set_uint32(dev, "word2", 0);
++    /*
++     * +8 carries the fuses the N82's production LLB compares itself against:
++     * bits 9:8 are the security domain, 1 on a retail part (read at 0x220069e0),
++     * and bits 6:0 its security epoch, 4 for this part (0x220069f0). The LLB
++     * checks both against the personalization certificate it parsed (0x22005b1e,
++     * 0x22005b86); with the word at 0 the certificate disagrees and boot stops.
++     * The older 8900 boot chains never read these fields, so they keep 0.
++     */
++    qdev_prop_set_uint32(dev, "word2", s->board == &n82_board ? 0x104 : 0);
+     memory_region_add_subregion(sysmem, N45_CHIPID_BASE, &IPOD_TOUCH_CHIPID(dev)->iomem);
+     sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+ 
+@@ -1269,11 +1397,67 @@
+ 
+ N45_STR_PROP(bootrom_path)
+ N45_STR_PROP(iboot_path)
++N45_STR_PROP(llb_path)
+ N45_STR_PROP(nand_path)
+ N45_STR_PROP(nand_overlay)
+ N45_STR_PROP(usb_tcp_addr)
+ N45_STR_PROP(wifi_mac)
+ 
++/* "gid-blobs=FILE": the KBAG || IV-key records firmwarekit create writes next to the NAND, so the
++ * AES block can answer a GID operation instead of leaving the caller's buffer untouched (the 2G's
++ * machine reads the same file). The boot chain's only GID use is unwrapping an img3 KBAG. */
++static char *n45_get_gid_blobs(Object *obj, Error **errp)
++{
++    return g_strdup(IPOD_TOUCH_1G_MACHINE(obj)->gid_blobs);
++}
++
++/* "aes-uid": the Bluetooth/Wi-Fi-free twin of the 2G machine's option (ipod_touch_2g.c), because the
++ * LLB's SHSH unwrap is a UID operation and only the engine path (aes_custom_go with key_uid) inverts the
++ * wrap firmwarekit writes. The flag behind it is global, so one AES mode per process. */
++static char *n45_get_aes_uid(Object *obj, Error **errp)
++{
++    IPodTouch1GMachineState *s = IPOD_TOUCH_1G_MACHINE(obj);
++    return g_strdup(s->aes_mode_readback ? "hardware" : s->aes_uid_engine ? "engine" : "legacy");
++}
++
++static void n45_set_aes_uid(Object *obj, const char *value, Error **errp)
++{
++    IPodTouch1GMachineState *s = IPOD_TOUCH_1G_MACHINE(obj);
++
++    if (strcmp(value, "hardware") && strcmp(value, "engine") && strcmp(value, "legacy")) {
++        error_setg(errp, "aes-uid must be 'hardware', 'engine' or 'legacy'");
++        return;
++    }
++    s->aes_mode_readback = !strcmp(value, "hardware");
++    s->aes_uid_engine = s->aes_mode_readback || !strcmp(value, "engine");
++    ipod_touch_aes_set_uid_engine(s->aes_uid_engine);
++    ipod_touch_aes_set_mode_readback(s->aes_mode_readback);
++}
++
++static void n45_set_gid_blobs(Object *obj, const char *value, Error **errp)
++{
++    IPodTouch1GMachineState *s = IPOD_TOUCH_1G_MACHINE(obj);
++    g_autofree char *data = NULL;
++    g_autoptr(GError) error = NULL;
++    gsize size;
++
++    if (!*value) {
++        g_free(s->gid_blobs);
++        s->gid_blobs = NULL;
++        return;
++    }
++    if (!g_file_get_contents(value, &data, &size, &error)) {
++        error_setg(errp, "gid-blobs: cannot read '%s': %s", value, error->message);
++        return;
++    }
++    if (!ipod_touch_aes_set_gid_blobs((const uint8_t *)data, size)) {
++        error_setg(errp, "gid-blobs: '%s' is not a list of 64-byte KBAG || IV-key records", value);
++        return;
++    }
++    g_free(s->gid_blobs);
++    s->gid_blobs = g_strdup(value);
++}
++
+ static void n45_get_usb_wrangler_quirk(Object *obj, Visitor *v, const char *name,
+                                        void *opaque, Error **errp)
+ {
+@@ -1418,10 +1602,23 @@
+     object_class_property_set_description(klass, "bootrom", "S5L8900 bootrom (64 KiB, staged at 0x20000000)");
+     object_class_property_add_str(klass, "iboot", n45_get_iboot_path, n45_set_iboot_path);
+     object_class_property_set_description(klass, "iboot", "decrypted iBoot-204 (entered at 0x18000000)");
++    object_class_property_add_str(klass, "llb", n45_get_llb_path, n45_set_llb_path);
++    object_class_property_set_description(klass, "llb",
++        "2.x-4.x: a decrypted LLB, entered at 0x22000000 instead of iBoot-204; it loads iBoot from the NOR "
++        "(then iboot= is optional and ignored)");
+     object_class_property_add_str(klass, "nand", n45_get_nand_path, n45_set_nand_path);
+     object_class_property_set_description(klass, "nand", "NAND directory: an image store (geometry.json, cs<N>.pages) or bank<N>/<page>.page");
+     object_class_property_add_str(klass, "nand-overlay", n45_get_nand_overlay, n45_set_nand_overlay);
+     object_class_property_set_description(klass, "nand-overlay", "writable directory guest NAND programs land in");
++    object_class_property_add_str(klass, "aes-uid", n45_get_aes_uid, n45_set_aes_uid);
++    object_class_property_set_description(klass, "aes-uid",
++        "UID (and non-KBAG GID) AES operations: 'legacy' (default), 'engine' (processed like the "
++        "hardware, with the board's UID as the key; a 2.x LLB needs it to unwrap iBoot's SHSH) or "
++        "'hardware' (the engine, and the mode register reads back)");
++    object_class_property_add_str(klass, "gid-blobs", n45_get_gid_blobs, n45_set_gid_blobs);
++    object_class_property_set_description(klass, "gid-blobs",
++        "64-byte KBAG || IV-key records the AES block resolves GID operations from (the device's "
++        "gid-blobs.bin); empty = the built-in table only");
+     object_class_property_add_str(klass, "usb-tcp-addr", n45_get_usb_tcp_addr, n45_set_usb_tcp_addr);
+     object_class_property_set_description(klass, "usb-tcp-addr",
+         "host:port of the USB host bridge (usbmuxd-qemu); empty = no cable (IT_USB_TCP)");
+--- /tmp/base/hw/arm/ipod_touch_spi.c	2026-11-29 22:23:33.000000000 +0000
++++ engine/hw/arm/ipod_touch_spi.c	2026-11-30 20:00:54.000000000 +0000
+@@ -357,7 +357,12 @@
+     sysbus_init_mmio(sbd, &s->iomem);
+ 
+     fifo8_create(&s->tx_fifo, s->tx_fifo_depth);
+-    fifo8_create(&s->rx_fifo, R_FIFO_RX_DEPTH);
++    /*
++     * Eight bytes on the S5L8900: STATUS reports the RX level in four bits, so
++     * a 16-byte FIFO reads back as zero and a guest that fills it never sees
++     * the bytes (iBoot-385's SPI ISR spun on STATUS forever).
++     */
++    fifo8_create(&s->rx_fifo, s->s5l8900 ? R_FIFO_RX_DEPTH_S5L8900 : R_FIFO_RX_DEPTH);
+ 
+     /*
+      * The peripheral on the bus is a property, not a process global: the
+--- /tmp/base/hw/arm/ipod_touch_sysic.c	2026-11-29 22:23:33.000000000 +0000
++++ engine/hw/arm/ipod_touch_sysic.c	2026-12-01 08:24:01.792650243 +0000
+@@ -105,6 +105,11 @@
+              * image's own floor (it_iboot_find_epoch, set by the machine after
+              * staging). Configuration-gated: a normal 2.1.1 boot is untouched.
+              */
++            if (s->board_id) {
++                /* Bits 23:16 are the board id fuses: the N82's LLB reads them
++                 * and compares them with its own BORD tag (0x22005b86). */
++                s->power_id = (s->power_id & ~0x00FF0000u) | ((s->board_id & 0xFF) << 16);
++            }
+             if (s->direct_boot) {
+                 return (s->power_id & 0x00FFFFFFu) | (s->epoch << 24);
+             }
+@@ -352,6 +357,7 @@
+     DEFINE_PROP_BOOL("direct-boot", IPodTouchSYSICState, direct_boot, false),
+     DEFINE_PROP_UINT32("epoch", IPodTouchSYSICState, epoch, 4),
+     DEFINE_PROP_BOOL("s5l8900", IPodTouchSYSICState, s5l8900, false),
++    DEFINE_PROP_UINT32("board-id", IPodTouchSYSICState, board_id, 0),
+ };
+ 
+ static void ipod_touch_sysic_class_init(ObjectClass *klass, const void *data)
+--- /tmp/base/hw/char/exynos4210_uart.c	2026-11-29 22:23:33.000000000 +0000
++++ engine/hw/char/exynos4210_uart.c	2026-12-01 10:48:35.763739937 +0000
+@@ -188,6 +188,7 @@
+ 
+     uint32_t channel;
+     bool s5l8720_irq;
++    bool short_circuit_rx;        /* N82: short-circuit the LLB's polled UART RX wait (UFSTAT reads as 1) */
+     bool a6_serial;               /* "a6-serial": the A6 port (s5l8950.c), Rx latched on arrival, break sent */
+     uint32_t tx_char_ns;          /* "tx-char-ns": transmit pacing, 0 = instant */
+     bool cts;                     /* "cts": the far end holds CTS asserted (UMSTAT bit 0) */
+@@ -660,10 +661,14 @@
+                                exynos4210_uart_regname(offset), res);
+         return res;
+     case UFSTAT: /* Read Only */
+-        s->reg[I_(UFSTAT)] = fifo_elements_number(&s->rx) & 0xff;
+-        if (fifo_elements_number(&s->rx) >= 256) {   /* never: holds size - 1 */
+-            s->reg[I_(UFSTAT)] |= UFSTAT_Rx_FIFO_FULL;
+-            s->reg[I_(UFSTAT)] &= ~0xff;
++        if (s->short_circuit_rx) {
++            s->reg[I_(UFSTAT)] = 1; /* N82: report RX data available so the LLB's polled read completes */
++        } else {
++            s->reg[I_(UFSTAT)] = fifo_elements_number(&s->rx) & 0xff;
++            if (fifo_elements_number(&s->rx) >= 256) {   /* never: holds size - 1 */
++                s->reg[I_(UFSTAT)] |= UFSTAT_Rx_FIFO_FULL;
++                s->reg[I_(UFSTAT)] &= ~0xff;
++            }
+         }
+         trace_exynos_uart_read(s->channel, offset,
+                                exynos4210_uart_regname(offset),
+@@ -699,6 +704,9 @@
+                                   offset);
+         break;
+     default:
++        if (s->short_circuit_rx && offset == UCON) {
++            return s->reg[I_(UCON)] | 0x80000000u;
++        }
+         trace_exynos_uart_read(s->channel, offset,
+                                exynos4210_uart_regname(offset),
+                                s->reg[I_(offset)]);
+@@ -915,6 +923,7 @@
+ static const Property exynos4210_uart_properties[] = {
+     DEFINE_PROP_BOOL("s5l8720-irq", Exynos4210UartState, s5l8720_irq, false),
+     DEFINE_PROP_BOOL("a6-serial", Exynos4210UartState, a6_serial, false),
++    DEFINE_PROP_BOOL("short-circuit-rx", Exynos4210UartState, short_circuit_rx, false),
+     DEFINE_PROP_UINT32("tx-char-ns", Exynos4210UartState, tx_char_ns, 0),
+     DEFINE_PROP_BOOL("cts", Exynos4210UartState, cts, false),
+     DEFINE_PROP_CHR("chardev", Exynos4210UartState, chr),

@@ -1439,6 +1439,337 @@
   "estimates": {"prepared_bytes": 536870912, "peak_bytes": 2147483648, "seconds": 90}
  },
  {
+  "id": "n82ap-5H11",
+  "board": "n82ap",
+  "product_type": "iPhone1,2",
+  "version": "2.2.1",
+  "build": "5H11",
+  "released": "2009-01-27",
+  "status": "experimental",
+  "status_note": "The iPhone 3G's insertion: the recipe writes its NOR (n82nor), the LLB the machine enters (llb=) and the 2G's volume bake and store. Nothing has booted yet (docs/TODO.md). LLB.n82ap.RELEASE.img3 carries no KBAG, so the LLB is read as plaintext and needs no key.",
+  "source": {
+   "kind": "ipsw",
+   "url": "https://secure-appldnld.apple.com/iPhone/061-5828.20090127.aQLi8/iPhone1,2_2.2.1_5H11_Restore.ipsw",
+   "sha1": "e0098e6fab5c90b59e067e03ae3ccd4a7cd0f39c",
+   "bytes": 258359073
+  },
+  "keys": {
+   "AppleLogo": {
+    "file": "applelogo.s5l8900x.img3",
+    "iv": "a51b9842b29d057096142a2ad79ae7f0",
+    "key": "b10c2c9c6eb9f750564b46c83ae2d7c7"
+   },
+   "BatteryLow0": {
+    "file": "batterylow0.s5l8900x.img3",
+    "iv": "5c7680438b7f7c41d825438939d21f25",
+    "key": "6a5adb8b2f560527ff9fa0a3f04ec09d"
+   },
+   "BatteryLow1": {
+    "file": "batterylow1.s5l8900x.img3",
+    "iv": "76d03d77e71620ca66417f616f3cf405",
+    "key": "b1537f8943e0fde45703e5e97ffc1f70"
+   },
+   "DeviceTree": {
+    "file": "DeviceTree.n82ap.img3",
+    "iv": "8271a7a08c5f50369bbad5345dcf9311",
+    "key": "f60dc6fbebd1c95dbbed418a427a8175"
+   },
+   "GlyphCharging": {
+    "file": "glyphcharging.s5l8900x.img3",
+    "iv": "6d466e39c5d5df2b18459746943e35f9",
+    "key": "3ff300a21236477ae015ca5a3a1c4c35"
+   },
+   "GlyphPlugin": {
+    "file": "glyphplugin.s5l8900x.img3",
+    "iv": "489c01632c3e9fd57e328aa0b09dc825",
+    "key": "41d85d6098e19eb38a4c327c5c983c1f"
+   },
+   "iBoot": {
+    "file": "iBoot.n82ap.RELEASE.img3",
+    "iv": "fed02c39a823e52a115e29669d51eb8f",
+    "key": "e47196d2050e913e6eee6fbc00d47a62"
+   },
+   "kernelcache": {
+    "file": "kernelcache.release.s5l8900x",
+    "iv": "661f05d1599967135b86e82e2377b58d",
+    "key": "f6f00f9369bb19855b9a3d0a69e15a2d"
+   },
+   "NeedService": {
+    "file": "needservice.s5l8900x.img3",
+    "iv": "e060580b9260f151c7a9a8e28dc648fd",
+    "key": "0bc98e125a055bacf687597d145bfe23"
+   },
+   "RecoveryMode": {
+    "file": "recoverymode.s5l8900x.img3",
+    "iv": "232d64600a89d970fd4e12795ae17dbf",
+    "key": "46ab218dab1d7704e008d165c35aaeac"
+   },
+   "RestoreRamDisk": {
+    "file": "018-4443-16.dmg",
+    "iv": "29ff3d43c4001b978963dee437e25386",
+    "key": "da010f69b0e2034b4ce7b7c90b63bad5"
+   },
+   "UpdateRamDisk": {
+    "file": "018-4437-16.dmg",
+    "iv": "4118a23cfea0b5b4e09fa2664acbf719",
+    "key": "2d2b3f82677a71cdc7f038abc5e8c7d0"
+   },
+   "rootfs": {
+    "file": "018-4451-16.dmg",
+    "key": "ee4eeeb62240c1378c739696dff9fef2c88834e98877f55a29c147e7d5b137967197392a"
+   }
+  },
+  "recipe": {
+   "name": "n82",
+   "version": 1,
+   "storage": "8g",
+   "system_mib": 7168,
+   "data_size": "none",
+   "options": {
+    "gles_shim": true,
+    "appsync": true,
+    "web_proxy": true
+   }
+  },
+  "emulator": {
+   "min_protocol": 1
+  },
+  "estimates": {
+   "prepared_bytes": 0,
+   "peak_bytes": 0,
+   "seconds": 0
+  }
+ },
+ {
+  "id": "n82ap-7E18",
+  "board": "n82ap",
+  "product_type": "iPhone1,2",
+  "version": "3.1.3",
+  "build": "7E18",
+  "released": "2010-02-02",
+  "status": "experimental",
+  "status_note": "The iPhone 3G's insertion: the recipe writes its NOR (n82nor), the LLB the machine enters (llb=) and the 2G's volume bake and store. Nothing has booted yet (docs/TODO.md). LLB.n82ap.RELEASE.img3 carries no KBAG, so the LLB is read as plaintext and needs no key.",
+  "source": {
+   "kind": "ipsw",
+   "url": "https://secure-appldnld.apple.com/iPhone/061-7468.20100202.pbnrt/iPhone1,2_3.1.3_7E18_Restore.ipsw",
+   "sha1": "f5950afca546f93e281ba3cdb08bc0cfed7f0896",
+   "bytes": 239139281
+  },
+  "keys": {
+   "AppleLogo": {
+    "file": "applelogo.s5l8900x.img3",
+    "iv": "29900b1381b112bc6ca157b8d5e533fb",
+    "key": "f991b79dc86f1ed7d997785b4e93c0b9"
+   },
+   "BatteryCharging0": {
+    "file": "batterycharging0.s5l8900x.img3",
+    "iv": "4a7131c4e4ab53c54c9cd67000022c0c",
+    "key": "5c5e265adf97ff887f83c1964cd26fbc"
+   },
+   "BatteryCharging1": {
+    "file": "batterycharging1.s5l8900x.img3",
+    "iv": "d95821f8d527c863bc83384b2a49d70f",
+    "key": "3e94246a2893d04223b960ec163a0d1f"
+   },
+   "BatteryFull": {
+    "file": "batteryfull.s5l8900x.img3",
+    "iv": "b510390a90fe02ba01fc72e25bc4bed0",
+    "key": "92669d64fb9ea886317d8c38b3cf88cd"
+   },
+   "BatteryLow0": {
+    "file": "batterylow0.s5l8900x.img3",
+    "iv": "18c4cc5b9881a7f46fb6816b6bf98621",
+    "key": "7a2f4af7bfad3190a119533432e4ea79"
+   },
+   "BatteryLow1": {
+    "file": "batterylow1.s5l8900x.img3",
+    "iv": "43046878e50b200c94208e71d54d7d46",
+    "key": "3b2abd9b9b4cc7ed6e9981ba208f129c"
+   },
+   "DeviceTree": {
+    "file": "DeviceTree.n82ap.img3",
+    "iv": "77cbb8d3e874efa1364cab1bbd38a8fc",
+    "key": "9532919c4b4ff636f0559ff25be64f35"
+   },
+   "GlyphCharging": {
+    "file": "glyphcharging.s5l8900x.img3",
+    "iv": "f063514314d014e962d072d144869448",
+    "key": "4efaa97201e0be8eebc633be2bd8e80e"
+   },
+   "GlyphPlugin": {
+    "file": "glyphplugin.s5l8900x.img3",
+    "iv": "e2cbdecb935e44022411251450e09e25",
+    "key": "51e76b6183f5de42988cd3f983714c11"
+   },
+   "iBoot": {
+    "file": "iBoot.n82ap.RELEASE.img3",
+    "iv": "bc3a7ecbad75285a0b9ea96e268ac0c2",
+    "key": "fcce502abcfac78aad6e842f64f79864"
+   },
+   "kernelcache": {
+    "file": "kernelcache.release.s5l8900x",
+    "iv": "31e711201cf4dcf47be5be2a5b1b87a1",
+    "key": "d0dfac22c03212f8a75fc9c69fe548b6"
+   },
+   "NeedService": {
+    "file": "needservice.s5l8900x.img3",
+    "iv": "e16e51ec62db28fb3d84a9ee0f8ef502",
+    "key": "de308342ba029c5c569f3a96f2723f3b"
+   },
+   "RecoveryMode": {
+    "file": "recoverymode.s5l8900x.img3",
+    "iv": "1df103ab51af7ad9f8488d9e3b9edf11",
+    "key": "72e3360fae2d22252f497bd08d060d83"
+   },
+   "RestoreRamDisk": {
+    "file": "018-6494-014.dmg",
+    "iv": "25e713dd5663badebe046d0ffa164fee",
+    "key": "7029389c2dadaaa1d1e51bf579493824"
+   },
+   "UpdateRamDisk": {
+    "file": "018-6488-015.dmg",
+    "iv": "28f586f972f37ada68ccb1db9c0809d7",
+    "key": "05ad3977f313f7efaf9263bb33915af0"
+   },
+   "rootfs": {
+    "file": "018-6482-014.dmg",
+    "key": "bf5eb72cd65e9c37cf9920707cb6b4f7ecc10b38cfec6b167002ac9fd6a3ab6643e45005"
+   }
+  },
+  "recipe": {
+   "name": "n82",
+   "version": 1,
+   "storage": "8g",
+   "system_mib": 7168,
+   "data_size": "none",
+   "options": {
+    "gles_shim": true,
+    "appsync": true,
+    "web_proxy": true
+   }
+  },
+  "emulator": {
+   "min_protocol": 1
+  },
+  "estimates": {
+   "prepared_bytes": 0,
+   "peak_bytes": 0,
+   "seconds": 0
+  }
+ },
+ {
+  "id": "n82ap-8C148",
+  "board": "n82ap",
+  "product_type": "iPhone1,2",
+  "version": "4.2.1",
+  "build": "8C148",
+  "released": "2010-11-22",
+  "status": "experimental",
+  "status_note": "iPhone OS 4.x is not prepared yet: its data protection needs the 8900 keybag boot, so create refuses it (docs/TODO.md). The row is here for the build's facts and keys, not as a runnable target.",
+  "source": {
+   "kind": "ipsw",
+   "url": "https://secure-appldnld.apple.com/iPhone4/061-9853.20101122.Vfgt5/iPhone1,2_4.2.1_8C148_Restore.ipsw",
+   "sha1": "d2ed58586e8ca2153f2e2ec585bba8afc5173378",
+   "bytes": 338579762
+  },
+  "keys": {
+   "AppleLogo": {
+    "file": "applelogo.s5l8900x.img3",
+    "iv": "7ac3b3cc96fe0466b84b25829e6b44a0",
+    "key": "ba9241b3e214dcca8cd20dddf3699acb"
+   },
+   "BatteryCharging0": {
+    "file": "batterycharging0.s5l8900x.img3",
+    "iv": "52449843e3008594ce9701f595cbf248",
+    "key": "0b4d5ad39330c4239c73f3856aba10c1"
+   },
+   "BatteryCharging1": {
+    "file": "batterycharging1.s5l8900x.img3",
+    "iv": "a1a1bae55456e0a03cf0e191522a483c",
+    "key": "92a87fb19b85acb8ea1d1ba6876fa35d"
+   },
+   "BatteryFull": {
+    "file": "batteryfull.s5l8900x.img3",
+    "iv": "4f2dbf7d73934b89b22c95700a4368ca",
+    "key": "2f1544cd704289c5e661313b15a43e06"
+   },
+   "BatteryLow0": {
+    "file": "batterylow0.s5l8900x.img3",
+    "iv": "42e8550eeefd1f4cf7366d320c526dca",
+    "key": "fcf2f53f829dfa6df66c27f42568fa21"
+   },
+   "BatteryLow1": {
+    "file": "batterylow1.s5l8900x.img3",
+    "iv": "fcb81e8bdeeb70738fe303923383b5c7",
+    "key": "d75d3eb28d20ba09f94aeb880a56bbdb"
+   },
+   "DeviceTree": {
+    "file": "DeviceTree.n82ap.img3",
+    "iv": "34e494314bbc370905c88564b76f3257",
+    "key": "1fa64d180acddd10346a70a2edccf494"
+   },
+   "GlyphCharging": {
+    "file": "glyphcharging.s5l8900x.img3",
+    "iv": "daefb6ee392b07d262c3eadc3d5593dc",
+    "key": "3bdc313715a8931a5bae33f65148a727"
+   },
+   "GlyphPlugin": {
+    "file": "glyphplugin.s5l8900x.img3",
+    "iv": "e2eb9f4224edbf1bd43b8ff582c64ba7",
+    "key": "352070e9b649141ce967961292f3e796"
+   },
+   "iBoot": {
+    "file": "iBoot.n82ap.RELEASE.img3",
+    "iv": "79ec4fb2d57ea1896febf5244a39aed1",
+    "key": "2841457265327a4c4d0eebdbbd90c0de"
+   },
+   "kernelcache": {
+    "file": "kernelcache.release.n82",
+    "iv": "63e4f6107e33379100b2f3e1cc0fdd94",
+    "key": "899504f05b254e543d98fcff61d1dc03"
+   },
+   "RecoveryMode": {
+    "file": "recoverymode.s5l8900x.img3",
+    "iv": "e26f281077fcbd85af323327258c1a3c",
+    "key": "6f12794e39135f36f4edf8b11194b783"
+   },
+   "RestoreRamDisk": {
+    "file": "038-0029-002.dmg",
+    "iv": "673d874f06e87e018adbe8a34425df19",
+    "key": "91fd0e11469cafd56cff8ac906e54b93"
+   },
+   "UpdateRamDisk": {
+    "file": "038-0022-002.dmg",
+    "iv": "694b0eef314fb613cd51830fa9f5aa3e",
+    "key": "160e72355c3053a726b6ea5305619515"
+   },
+   "rootfs": {
+    "file": "038-0015-002.dmg",
+    "key": "82c9280927224637c77a96a26d22f42f2ca08fa9a798a8d06fbc8202fc83ec7f45dda79e"
+   }
+  },
+  "recipe": {
+   "name": "n82",
+   "version": 1,
+   "storage": "8g",
+   "system_mib": 7168,
+   "data_size": "none",
+   "options": {
+    "gles_shim": true,
+    "appsync": true,
+    "web_proxy": true
+   }
+  },
+  "emulator": {
+   "min_protocol": 1
+  },
+  "estimates": {
+   "prepared_bytes": 0,
+   "peak_bytes": 0,
+   "seconds": 0
+  }
+ },
+ {
   "id": "n72ap-5F138",
   "board": "n72ap",
   "product_type": "iPod2,1",

@@ -22,6 +22,107 @@ iPad, the iPod touch 1G and the original iPhone (never booted off the Mac), iOS 
 - [ ] Bring up the iPhone 4 on 6.1.3: prepare on Linux and the Poco, `compat.py` and `services.py` to `clean`.
 - [ ] iPod touch 1G / original iPhone white screen: the S5L8900's iBoot never boots the kernel after preparation
   (upstream rechecked 2026-11-01). They now show **Doesn't start yet** in the app's device and version lists.
+  The engine's own `docs/ipod1g/README.md` and `docs/m68/README.md` boot these boards with devos50's assets, so the
+  fault is in what preparation writes (generated NOR, nvram, FTL store), not the machine. `LT_1X_UART_DEBUG=1` now
+  adds `debug-uarts=3` to the 8900 boot-args: iBoot prints nothing without it, which is why this has stayed a blank
+  screen. One instrumented boot's serial log locates the stop.
+- [ ] iPhone 3G (n82ap): **nothing has booted; do not call any of this working.** What exists: the board in the host
+  (`Board::N82`, iPhone1,2, S5L8900), the machine (`ci/engine-patches/0019`, `-M iPhone-3G`), the LLB entry
+  (`0020`: `llb=` stages a decrypted LLB at 0x22000000 and resets into it, skipping the 1.x iBoot-204 stubs), the
+  NOR builder (`n82nor`: the 2G's layout and cipher under the S5L8900's SHSH key) and the preparation board (`n82_recipe`:
+  nor.bin, llb.bin, gid-blobs.bin, an iPhone identity with IMEI, the 2G's volume bake and FTL store). What has run: the three
+  catalog rows exist (`n82ap-5H11`, `-7E18`, `-8C148`) with the iPhone1,2 SHA1s, and their keys are the Apple Wiki's
+  per-build pages; `firmwarekit decrypt` produced LLB.bin (69,632 B, plaintext: the img3 carries no KBAG), iBoot.bin,
+  the kernelcache, both ramdisks and a 201,922,018 B rootfs; a full `create` on the real 5H11 IPSW with the
+  release's guest tools (v0.0.15 APK) then ran all six steps to `device.lock.json`: identity.json (IMEI, Wi-Fi/BT MAC,
+  ECID), nor.bin (1 MiB, images in `ORDER`, the LLB's SHSH left unwrapped and every other image's wrapped: the
+  IPSW's SCEP is 4, so the epoch-2+ rule), llb.bin, the 7 GiB volume with the bake (GL front end, AppSync,
+  activation, `-BrickState`, web proxy, seed package n72-ios2 serial 48) and the NAND (epoch 4, 110,161 filesystem
+  pages). `boot::tests::ipod1g_passes_the_llb_for_the_phone` runs: the firmware crate's dev-dependency on OpenSSL is
+  vendored, so `cargo test -p lighttouch-firmware --lib` needs no system OpenSSL.
+  Boot attempts (engine built here, `-M iPhone-3G,bootrom=...,llb=/tmp/dev5H11/llb.bin,nand=/tmp/dev5H11/nand,nand-overlay=DIR`):
+  the machine refused the prepared device at first -- `geometry.json "page_bytes" is not the model's 2048`, because
+  the FMC's page geometry was a compile-time 2048+64 constant. `0021` makes it the machine's (`page-bytes`,
+  `spare-bytes`, `pages-per-block`, `blocks-per-chip` properties; the N82 board asks for 4096, the N45/M68 keep
+  2048), and the 4 KiB store then attaches:
+  the machine runs, stages the bootrom and enters the LLB. **It still does
+  not boot.** With no block device behind it, that device only reached 56 UART register writes (ULCON, UCON,
+  UBRDIV, UFCON, UMCON on UART0-4), clock/PLL writes, the USB device configured (the model says `USB: cfg`), and
+  then a task named "uart reader" (task struct at 0x22013558: entry 0x22003d12, arg 0 = UART0) polling UFSTAT --
+  PC 0x22003c5e, R3 = 0x3cc00018, testing `(UFSTAT & 0xf) | (UFSTAT & 0x100) >> 4` -- 1.3 M reads in 14 s. The
+  reason was two calls long: `boot_flash` (0x220006d0) asked the blockdev lookup (0x22009a56) for a device, got
+  none, took the "boot_flash: could not find image" branch (0x220006e0) and returned -1, so the read itself
+  (0x220099e0) never ran; `flash_spi_init` (0x22000c94) and `spi_init()` (0x22003354) were never probed, and no
+  timer was set up either (0x3E200000's TCFG0/1 and TCON still 0 while its free-running counter at 0x3E200080/84
+  advances). `console_enable` (0x220068c4) never ran as well, so `console_putc` (0x2200771c) returned on its flag
+  test and every message the LLB formatted was dropped: that empty serial log was the console being off, not a
+  silent LLB. The staged entry itself skips nothing the LLB uses: `_start`
+  (0x22000040) clears BSS, sets the mode stacks and `bx`es main (0x220000d4 -> 0x22000880), and main ignores r0-r2,
+  so no bootrom register or boot-mode word matters here. Also: UBRDIV's last write is 0xfffc000c, whose low half is
+  12 -- a real divisor -- so the UART clock is reachable after all and the baud was never what silenced the console.
+  Since then the machine grew the other half of that path (`0022`): `ipod_touch_spi` channel 0
+  with an `ipod_touch_nor_spi` device behind chip select GPIO 32, an RX FIFO depth of 8, and the 8900's real AES
+  convention behind an `aes-uid` property (the `s5l8900-compat` shim is off for this board). With those, the LLB
+  probes the flash (`spi_init()`), registers "nor0", and reads the image list: every entry prints (`image 0x...:
+  bdev 0x22015600 type illb offset 0x8000 len 0x11048`, `... type ibot offset 0x19d00 len 0x2b08c`, then dtre,
+  logo, nsrv, bat0, bat1, recm, glyC, glyP) and it then fails in the img3 load/verify with `do_boot: failed to
+  find anything to load` / `LLB done, failed to boot asking for DFU...`. Where that stops, read off breakpoints:
+  `0x220055d8` unwraps the iBoot img3's SHSH in place (`0x22005dc4`), hashes `[0x0c, 0x2b0a0)` through the SHA-1
+  block and calls `0x22009d40` with the CERT tag. The unwrap now provably yields Apple's own signature: the
+  plaintext at 0x1802b0ac equals the 128 bytes the leaf certificate signed, and the SHA-1 block's state
+  (`-trace ipod_touch_sha1_log`) is exactly the digest inside that signature (`8ab5c6bd...`). `0x22009d40` used to
+  return -1 from its per-certificate RSA step (`0x22009af8`, left through `0x2200a162`), on untouched Apple
+  certificates as well, and forcing that one check to pass in a scratch LLB only moved the stop. The cause was not
+  the chain and not the RSA arithmetic: `0x22009af8` never runs it in software. It fills the **PKE** engine --
+  modulus, exponent and signature in its operand segments, `+0x14` size class, `+0xc` segment select, `+0x8` START,
+  then polls bit 0 for completion -- at `0x3D000000`, the address the 2G machine maps `ipodtouch.pke` to and this
+  machine left unmapped (a stub at `0x3F000000` was all it had). Every product read back as nothing, so the
+  "decrypted" block stayed zero and 0x22009c42 rejected it. `0022` maps `ipodtouch.pke` at `0x3D000000` with the
+  SHA-1 engine wired, as the 2G does -- **N82 only**: the 1G's and the iPhone's machines leave that window
+  unassigned as before (their 1.x chains RSA in software and never read it, and their NORs are signed for
+  devos50's model), so their memory maps are unchanged. The chain now verifies: the padding check reads exactly the block computed
+  offline (`cd49d3b3...` -- reversed DigestInfo, 00, ff-run, 01 00), `0x22009d40` returns 0, the img3 verify at
+  `0x220055d8` returns 0 and the loader takes its success branch at `0x22005b04`.
+  Done since: the SHSH wrap convention is settled and is what `n82nor` writes -- the key is iBoot's KDF constant
+  with each 32-bit word byte-reversed (the LLB copies the constant straight into the AES key bank), not a UID
+  derivation, and the tag is a plain AES-128-CBC encryption with a zero IV. The prepared device's NOR from
+  `firmwarekit create` unwraps back to that same genuine signature in the machine, checked through gdb.
+  The gate at the end of that path is **not** the blocker, which is what this entry blamed before: `0x22007da4`
+  reads the word at `0x22010f60` (not 0x22000f60 -- one page off) and returns 1 only when its bit 4 (0x10) is
+  set, and nothing in the LLB ever sets it. The word lives in the LLB's own BSS (cleared from 0x22010380 to
+  0x22012000 by `_start`), its only writer is `0x22007e48` -- reached from do_boot's *failure* path at
+  `0x220007e4` -- and that writes 0x003C0020 (bits 5 and 18-21), never bit 4. A run against a rebuilt NOR
+  (nor.bin from `n82nor`'s layout, `llb=` + a 4-byte dummy bootrom) reads 0x003C0020 at `0x22005be4`: the gate
+  returns 0 and the loader lands on `0x22005cf2`, exactly as before.
+  The real stop was one call earlier, and it is now resolved. The success path at `0x22005b04` walks eight
+  device-identity names against two things at once: a synthetic "cert" img3 the LLB built at 0x220156e0 (0x44
+  bytes: SDOM=1, PROD=1, CHIP=0x8900) and the device's fuses -- SDOM from chip id +8 bits 9:8 (`0x220069e0`),
+  PROD = 1 (constant; the call is skipped when `0x2200a580` returns 0), CHIP = 0x8900 (constant, `0x22006a10`),
+  SEPO from chip id +8 bits 6:0 (`0x220069f0`, floored at 4), BORD from POWER_ID bits 23:16 (`0x2200672c`), then
+  ECID, DATA and KBAG. The tag op `0x22005968` recurses into the handle's child (`0x220057f4` is `[handle+0x14]`)
+  and returns the child's result even when its own walk is skipped, so the SDOM lookup at `0x22005b1e` was
+  failing on the synthetic certificate, not on Apple's iBoot img3. The 8900 machine used to hand
+  `ipodtouch.chipid` `word2 = 0` and left POWER_ID[23:16] at 0, so SDOM read 0 against the certificate's 1 and
+  the op returned 1 (tag found, wrong value, then no second tag). `0022` now gives the N82 board a retail part's
+  fuses -- chip id +8 = 0x104 (SDOM 1, epoch 4) and a SYSIC `board-id` property driving POWER_ID bits 23:16 with
+  4, matching the BORD/SEPO 4 in Apple's own iBoot tags. Both are N82-only; the 1G and the iPhone keep 0 exactly
+  as before. With them every check passes (SDOM 1, CHIP 0x8900, SEPO 4, BORD 4; an absent ECID is accepted) and
+  the LLB jumps into the iBoot payload at 0x18000000 (lr 0x220074c1).
+  **That is still not a boot.** iBoot runs, and the first KBAG operation after the jump reaches the AES device
+  with a keybag the engine's built-in GID blob table did not have. The ciphertext at 0x220106e0 is Apple's
+  published 5H11 iBoot KBAG (7f0231a5...a9dbca14); its plaintext IV||key is fed02c39a823e52a115e29669d51eb8f
+  e47196d2050e913e6eee6fbc00d47a62 (Keys:SUTimberline_5H11). The LLB addresses the AES engine with low
+  (0x22...) aliases for its own buffers while the engine's addr-offset (0x80000000) assumed high (0xa2...)
+  aliases, so the engine read zeros; 0022 now exposes the LLB window at +0x80000000 (N82-only) and adds the
+  5H11 iBoot entry to it_gid_blobs[]. The KBAG op now matches and iBoot decrypts. The 0x3cc00018 wait has been
+  short-circuited: a `short-circuit-rx` property was added to the exynos4210 UART (UFSTAT reads 1, UCON reads
+  bit 31) and enabled for N82 UART0 only, so the inner poll completes immediately. The LLB's caller still busy-
+  loops reading zero bytes from the (empty) FIFO; iBoot is not yet observed to run, so this remains **not a boot**.
+  Next: determine whether the busy loop is a DFU/recovery wait needing host input, or whether returning a
+  specific byte (or a timeout with no data) lets the LLB proceed to jump into iBoot.
+  (Portable/src/Storage.cpp's `boot_route`) must pass `llb=` for this board as `boot::ipod1g` now does (verified by
+  running it: `iPhone-3G,...,llb=/a/llb.bin`), and 4.x needs the keybag one-shot through this machine
+  (`Hardware::N82` plus an `llb=` restore boot in the helper), refused with that reason until written.
 - [ ] A validation run per target that a person doesn't have to watch, extending LT Bench and the
   compat harness (`tools/compat/`):
   1. Machine-readable results: LT Bench writes its results as JSON to its Documents folder, and the

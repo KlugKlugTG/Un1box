@@ -1,0 +1,199 @@
+diff --git a/hw/arm/ipod_touch_1g.c b/hw/arm/ipod_touch_1g.c
+index 88326d6..74ebd9e 100644
+--- a/hw/arm/ipod_touch_1g.c
++++ b/hw/arm/ipod_touch_1g.c
+@@ -1,7 +1,8 @@
+ /*
+- * The S5L8900 machines: iPod touch 1G (N45AP) -- `-M iPod-Touch-1G` -- and the
+- * original iPhone (M68AP) -- `-M iPhone-2G`. One machine; the boards differ in
+- * the data of an S5L8900Board (n45_board, m68_board below).
++ * The S5L8900 machines: iPod touch 1G (N45AP) -- `-M iPod-Touch-1G` -- the
++ * original iPhone (M68AP) -- `-M iPhone-2G` -- and the iPhone 3G (N82AP) --
++ * `-M iPhone-3G`. One machine; the boards differ in the data of an
++ * S5L8900Board (n45_board, m68_board, n82_board below).
+  *
+  * devos50's original qemu-ios target (branch ipod_touch_1g, 501c85c4f8),
+  * brought onto this tree. The boot chain is his: the public S5L8900 bootrom
+@@ -128,6 +129,45 @@ static const S5L8900Board m68_board = {
+     .pwroff_hold_ms = 20000, .pwroff_settle_ms = 3000,
+ };
+ 
++/*
++ * n82ap: the iPhone 3G. Apple carried the original iPhone's platform over -- the
++ * M68's PCF50633 PMU, WM8758 codec, Zephyr1 digitizer, LIS302DL, TSL2561 and
++ * ring switch, on the device-tree nodes the comment above describes -- and
++ * changed the radio: an Infineon X-Gold 608 on UART1, which 2.x to 4.2.1's
++ * CommCenter drive over the same H5 link and 27.010 mux the M68's S-Gold2
++ * speaks, so ios-baseband serves both boards.
++ *
++ * What is written here is the M68's wiring: no iPhone 3G device tree has been
++ * read on this tree yet, so every field that could differ says TODO. The two
++ * that matter for preparation are the NAND chip enables (an 8/16 GB M68 spans
++ * four, and the 3G shipped the same capacities) and the light sensor's part.
++ */
++static const S5L8900Board n82_board = {
++    .name = "n82",
++    .pmu_i2c = 0,
++    .als = TYPE_S5L8930_TSL2561, .als_addr = 0x49, .als_irq = 0x49,   /* TODO: the N82AP DT's als node */
++    .codec_i2s = { N45_IIS2_BASE, 0, 0, 0x86, .host_output = true },
++    .bb_i2s = { N45_IIS1_BASE, 1, N45_I2S1_DMA_REQ_ID, 0xaa, .host_output = true },
++    .i2s_ram_bases = { N45_IIS0_BASE },
++    .piezo = false,
++    .touch = TYPE_S5L8900_MULTITOUCH_Z1, .touch_atn_irq = 0xa3, .touch_cs_gpio = 0x0705,
++    .home_gpio = M68_GPIO_BUTTON_HOME, .home_irq = M68_GPIO_BUTTON_HOME_IRQ,
++    .power_gpio = N45_GPIO_BUTTON_POWER, .power_irq = N45_GPIO_BUTTON_POWER_IRQ,
++    .volup_gpio = M68_GPIO_BUTTON_VOLUP, .volup_irq = M68_GPIO_BUTTON_VOLUP_IRQ,
++    .voldown_gpio = M68_GPIO_BUTTON_VOLDOWN, .voldown_irq = M68_GPIO_BUTTON_VOLDOWN_IRQ,
++    .ring_gpio = M68_GPIO_RING_SWITCH, .ring_irq = M68_GPIO_RING_SWITCH_IRQ,
++    .nand_banks = 4,                     /* TODO: the N82AP DT disk reg mask (an M68's 8-16 GB span four) */
++    .accel_dt = "00000000",              /* TODO: the N82AP DT accelerometer orientation */
++    /* 2.x-4.2.1 draw the sheet at the PMU model's pace rather than 1.0's 13 s: the N45's timings. */
++    .pwroff_hold_ms = 6000, .pwroff_settle_ms = 1500,
++};
++
++/* The S5L8900 phones: both hang the modem on UART1 and the CSR BlueCore on UART3 (the iPod touch has neither). */
++static inline bool s5l8900_board_is_phone(const S5L8900Board *board)
++{
++    return board == &m68_board || board == &n82_board;
++}
++
+ static inline qemu_irq n45_irq(IPodTouch1GMachineState *s, int n)
+ {
+     return s->irq[n / 32][n % 32];
+@@ -745,7 +785,8 @@ static void n45_machine_init(MachineState *machine)
+     DeviceState *dev;
+     SysBusDevice *busdev;
+ 
+-    s->board = object_dynamic_cast(OBJECT(machine), TYPE_IPHONE_2G_MACHINE) ? &m68_board : &n45_board;
++    s->board = object_dynamic_cast(OBJECT(machine), TYPE_IPHONE_3G_MACHINE) ? &n82_board :
++               object_dynamic_cast(OBJECT(machine), TYPE_IPHONE_2G_MACHINE) ? &m68_board : &n45_board;
+ 
+     Object *cpuobj = object_new(machine->cpu_type);
+     s->cpu = ARM_CPU(cpuobj);
+@@ -921,11 +962,11 @@ static void n45_machine_init(MachineState *machine)
+     }
+ 
+     /*
+-     * The M68's baseband: the fake modem (hw/misc/ios_baseband*.c, docs/baseband/commcenter-1.0.md)
++     * The phones' baseband: the fake modem (hw/misc/ios_baseband*.c, docs/baseband/commcenter-1.0.md)
+      * on UART1, its controls on the machine. baseband=off leaves UART1 a plain serial_hd(1).
+      */
+     Chardev *modem = NULL;
+-    if (s->board == &m68_board && s->baseband) {
++    if (s5l8900_board_is_phone(s->board) && s->baseband) {
+         static const char *const controls[] = {
+             "carrier", "mcc-mnc", "signal-dbm", "registered", "sim-present", "imsi", "iccid", "voicemail",
+             "answer-delay-ms", "incoming-call", "remote-answer", "remote-hangup", "incoming-sms",
+@@ -957,17 +998,17 @@ static void n45_machine_init(MachineState *machine)
+         qdev_prop_set_bit(dev, "s5l8720-irq", true);
+         /* The M68's UART3: the CSR BlueCore that BTServer's BlueTool brings up (the N45 has no Bluetooth). */
+         qdev_prop_set_chr(dev, "chardev", i == 1 && modem ? modem :
+-                          i == 3 && s->board == &m68_board ? it_bt_csr_chardev(serial_hd(3)) : serial_hd(i));
++                          i == 3 && s5l8900_board_is_phone(s->board) ? it_bt_csr_chardev(serial_hd(3)) : serial_hd(i));
+         qdev_prop_set_uint32(dev, "channel", i);
+         /* 16 deep on the M68's modem and Bluetooth ports: the S5L8900's UFSTAT receive count is four
+          * bits (0..15, a full flag above), so a deeper FIFO reads back as a wrapped,
+          * small count and the H5 driver stops reading mid-packet. (The console UARTs
+          * keep 256: only the host types into them.) */
+-        qdev_prop_set_uint32(dev, "rx-size", s->board == &m68_board && (i == 1 || i == 3) ? 16 : 256);
++        qdev_prop_set_uint32(dev, "rx-size", s5l8900_board_is_phone(s->board) && (i == 1 || i == 3) ? 16 : 256);
+         qdev_prop_set_uint32(dev, "tx-size", 256);
+         /* The M68's baseband (UART1) and Bluetooth (UART3) ports flow-control on CTS. With
+          * nothing attached the far end reads ready, so a write goes out and finds no answer. */
+-        qdev_prop_set_bit(dev, "cts", s->board == &m68_board && (i == 1 || i == 3));
++        qdev_prop_set_bit(dev, "cts", s5l8900_board_is_phone(s->board) && (i == 1 || i == 3));
+         /* 115200 8N1 would be 86.8 us per character (tx-char-ns=86800); left
+          * instant, since the guest's polled kprintf would otherwise take the
+          * whole boot to ~10x real time on this tree. */
+@@ -1473,6 +1514,11 @@ static void m68_instance_init(Object *obj)
+     IPOD_TOUCH_1G_MACHINE(obj)->baseband = true;
+ }
+ 
++static void n82_instance_init(Object *obj)
++{
++    IPOD_TOUCH_1G_MACHINE(obj)->baseband = true;
++}
++
+ static void m68_machine_class_init(ObjectClass *klass, const void *data)
+ {
+     MachineClass *mc = MACHINE_CLASS(klass);
+@@ -1490,6 +1536,13 @@ static void m68_machine_class_init(ObjectClass *klass, const void *data)
+         "the ring/silent switch: on = silent (pad 0x1603 high), off = ring (default)");
+ }
+ 
++/* The iPhone 3G has the same phones' properties (baseband, imei, ring-switch); only its description differs. */
++static void n82_machine_class_init(ObjectClass *klass, const void *data)
++{
++    m68_machine_class_init(klass, data);
++    MACHINE_CLASS(klass)->desc = "iPhone 3G (N82AP, S5L8900)";
++}
++
+ static const TypeInfo m68_machine_info = {
+     .name          = TYPE_IPHONE_2G_MACHINE,
+     .parent        = TYPE_IPOD_TOUCH_1G_MACHINE,
+@@ -1497,6 +1550,13 @@ static const TypeInfo m68_machine_info = {
+     .class_init    = m68_machine_class_init,
+ };
+ 
++static const TypeInfo n82_machine_info = {
++    .name          = TYPE_IPHONE_3G_MACHINE,
++    .parent        = TYPE_IPOD_TOUCH_1G_MACHINE,
++    .instance_init = n82_instance_init,
++    .class_init    = n82_machine_class_init,
++};
++
+ static const TypeInfo n45_machine_info = {
+     .name          = TYPE_IPOD_TOUCH_1G_MACHINE,
+     .parent        = TYPE_MACHINE,
+@@ -1510,6 +1570,7 @@ static void n45_machine_types(void)
+ {
+     type_register_static(&n45_machine_info);
+     type_register_static(&m68_machine_info);
++    type_register_static(&n82_machine_info);
+ }
+ 
+ type_init(n45_machine_types)
+diff --git a/include/hw/arm/ipod_touch_1g.h b/include/hw/arm/ipod_touch_1g.h
+index 0b52f37..b9f625f 100644
+--- a/include/hw/arm/ipod_touch_1g.h
++++ b/include/hw/arm/ipod_touch_1g.h
+@@ -2,12 +2,13 @@
+ #define HW_ARM_IPOD_TOUCH_1G_H
+ 
+ /*
+- * The S5L8900 machines: iPod touch 1G (N45AP, `-M iPod-Touch-1G`) and the
+- * original iPhone (M68AP, `-M iPhone-2G`). Memory map and interrupt numbers
++ * The S5L8900 machines: iPod touch 1G (N45AP, `-M iPod-Touch-1G`), the
++ * original iPhone (M68AP, `-M iPhone-2G`) and the iPhone 3G (N82AP,
++ * `-M iPhone-3G`). Memory map and interrupt numbers
+  * from devos50's ipod_touch.h (branch ipod_touch_1g); the models behind
+  * them are the shared ipodtouch.* ones wherever the two SoCs agree, and the
+- * s5l8900_* ones where they do not. What differs between the two boards is
+- * data (S5L8900Board), not a second machine.
++ * s5l8900_* ones where they do not. What differs between the boards is data
++ * (S5L8900Board), not another machine.
+  */
+ 
+ #include "qemu/osdep.h"
+@@ -33,6 +34,12 @@ OBJECT_DECLARE_SIMPLE_TYPE(IPodTouch1GMachineState, IPOD_TOUCH_1G_MACHINE)
+ /* The iPhone: the same machine state, its board table chosen by type. */
+ #define TYPE_IPHONE_2G "iPhone-2G"
+ #define TYPE_IPHONE_2G_MACHINE MACHINE_TYPE_NAME(TYPE_IPHONE_2G)
++/*
++ * The iPhone 3G: the same S5L8900 platform Apple carried the M68's peripherals
++ * over to, with the 3G modem on UART1. Board data below (n82_board).
++ */
++#define TYPE_IPHONE_3G "iPhone-3G"
++#define TYPE_IPHONE_3G_MACHINE MACHINE_TYPE_NAME(TYPE_IPHONE_3G)
+ 
+ /* VIC lines */
+ #define N45_TIMER1_IRQ      0x7
+@@ -91,7 +98,7 @@ typedef struct S5L8900I2SPort {
+ } S5L8900I2SPort;
+ 
+ typedef struct S5L8900Board {
+-    const char *name;                /* "n45", "m68" */
++    const char *name;                /* "n45", "m68", "n82" */
+     unsigned pmu_i2c;                /* the bus of the PCF50635 (0x73) and the WM8758 (0x1A) */
+     const char *als;                 /* the I2C0 light sensor's model (the DT's i2c0/als), its address and INT */
+     uint8_t als_addr;

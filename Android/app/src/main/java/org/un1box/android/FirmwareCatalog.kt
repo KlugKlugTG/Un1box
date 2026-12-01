@@ -135,7 +135,7 @@ internal enum class Bootrom(val label: String, val sha256: String, private val l
         /** The ROM [board] starts from, or null when it starts from its prepared files. */
         fun forBoard(board: String) = when (board) {
             "n72ap" -> S5L8720
-            "n45ap", "m68ap" -> S5L8900
+            "n45ap", "m68ap", "n82ap" -> S5L8900
             else -> null
         }
     }

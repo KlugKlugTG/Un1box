@@ -25,6 +25,7 @@ pub enum Board {
     N81,
     N90,
     N42,
+    N82,
 }
 
 impl Board {
@@ -39,6 +40,7 @@ impl Board {
             "n81ap" => Board::N81,
             "n90ap" => Board::N90,
             "n42ap" => Board::N42,
+            "n82ap" => Board::N82,
             _ => return None,
         })
     }
@@ -53,11 +55,12 @@ impl Board {
             Board::N81 => "n81ap",
             Board::N90 => "n90ap",
             Board::N42 => "n42ap",
+            Board::N82 => "n82ap",
         }
     }
     pub fn soc(self) -> Soc {
         match self {
-            Board::N45 | Board::M68 => Soc::S5l8900,
+            Board::N45 | Board::M68 | Board::N82 => Soc::S5l8900,
             Board::N72 => Soc::S5l8720,
             Board::N18 | Board::N88 => Soc::S5l8920,
             Board::K48 | Board::N81 | Board::N90 => Soc::S5l8930,
@@ -75,6 +78,7 @@ impl Board {
             Board::N81 => "iPod4,1",
             Board::N90 => "iPhone3,1",
             Board::N42 => "iPhone5,2",
+            Board::N82 => "iPhone1,2",
         }
     }
     pub fn marketing_name(self) -> &'static str {
@@ -88,10 +92,11 @@ impl Board {
             Board::N81 => "iPod touch (4th generation)",
             Board::N90 => "iPhone 4",
             Board::N42 => "iPhone 5",
+            Board::N82 => "iPhone 3G",
         }
     }
     pub fn is_phone(self) -> bool {
-        matches!(self, Board::M68 | Board::N88 | Board::N90 | Board::N42)
+        matches!(self, Board::M68 | Board::N82 | Board::N88 | Board::N90 | Board::N42)
     }
     /// The S5L8920/S5L8930 boards: prepared alike, booted by kboot (iBoot too on K48).
     pub fn is_kboot(self) -> bool {
@@ -251,6 +256,10 @@ pub fn ipod(d: &IPod, hardware: &DeviceInfo, serial: &str, extra: &[String]) -> 
 pub struct IPod1G {
     pub bootrom: String,
     pub iboot: String,
+    /// The decrypted LLB the machine enters (`llb=`), which is the iPhone 3G's 2.x chain: the SecureROM dump has
+    /// no image loader, so staging the NOR's LLB is what starts iBoot. Empty for the 1G boards (n45/m68), which the
+    /// machine enters iBoot-204 directly.
+    pub llb: String,
     pub nand: String,
     pub writable_nor: String,
     pub overlay: String,
@@ -259,7 +268,16 @@ pub struct IPod1G {
 }
 
 pub fn ipod1g(d: &IPod1G, hardware: &DeviceInfo, serial: &str) -> BootConfig {
-    let mut machine = format!("{},bootrom={},iboot={},nand={}", hardware.machine, escape(&d.bootrom), escape(&d.iboot), escape(&d.nand));
+        let mut machine = format!(
+        "{},bootrom={},iboot={},nand={}",
+        hardware.machine,
+        escape(&d.bootrom),
+        escape(&d.iboot),
+        escape(&d.nand)
+    );
+    if !d.llb.is_empty() {
+        machine += &format!(",llb={}", escape(&d.llb));
+    }
     if !d.overlay.is_empty() {
         machine += &format!(",nand-overlay={}", escape(&d.overlay));
     }
@@ -376,6 +394,37 @@ pub fn iphone5_net(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The iPhone 3G's boot is the staged LLB (the SecureROM dump has no image loader), so `llb=` must reach the
+    /// machine string; the 8900 1G boards have none and must not get an empty option.
+    #[test]
+    fn ipod1g_passes_the_llb_for_the_phone() {
+        let hw = DeviceInfo {
+            machine: "iPhone-3G".into(),
+            board: "n82ap".into(),
+            screen_width: 320,
+            screen_height: 480,
+            has_cellular: true,
+            has_usb_host: false,
+            has_compass: false,
+        };
+        let d = |llb: &str| IPod1G {
+            bootrom: "/a/bootrom.bin".into(),
+            iboot: "/a/iBoot.bin".into(),
+            llb: llb.into(),
+            nand: "/a/nand".into(),
+            writable_nor: "/a/nor.bin".into(),
+            overlay: String::new(),
+            wifi: false,
+            machine_options: Default::default(),
+        };
+        let c = ipod1g(&d("/a/llb.bin"), &hw, "file:/w/run.log");
+        assert_eq!(c.machine, "iPhone-3G");
+        let machine = &c.argv[2];
+        assert!(machine.contains(",llb=/a/llb.bin"), "{machine}");
+        let plain = ipod1g(&d(""), &hw, "file:/w/run.log");
+        assert!(!plain.argv[2].contains("llb="), "{}", plain.argv[2]);
+    }
 
     #[test]
     fn ipad_argv_as_swift_builds_it() {

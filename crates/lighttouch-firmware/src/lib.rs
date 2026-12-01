@@ -75,6 +75,8 @@ pub mod n72_recipe;
 pub mod n72keybag;
 pub mod n72nand;
 pub mod n72nor;
+pub mod n82nor;
+pub mod n82_recipe;
 pub mod nand_disk;
 pub mod oneshot;
 pub mod page_nand;

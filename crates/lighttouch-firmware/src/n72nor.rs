@@ -22,7 +22,7 @@ const IMG3_HEADER: usize = 0x14;
 pub const ORDER: [&str; 10] = ["illb", "ibot", "dtre", "logo", "nsrv", "bat0", "bat1", "recm", "glyC", "glyP"];
 /// What iBoot encrypts under the UID key to get the SHSH wrapping key (its first AES request: mode 6, | 1 for
 /// encrypt, | 8; the machine's aes-uid=hardware honors that bit).
-const KDF_CONST: [u8; 16] =
+pub(crate) const KDF_CONST: [u8; 16] =
     [0xdb, 0x1f, 0x5b, 0x33, 0x60, 0x6c, 0x5f, 0x1c, 0x19, 0x34, 0xaa, 0x66, 0x58, 0x9c, 0x06, 0x61];
 /// The emulated S5L8720's UID (key_uid in hw/arm/ipod_touch_aes.h).
 const UID_KEY: [u8; 16] =
@@ -66,7 +66,7 @@ pub(crate) fn put32(b: &mut [u8], o: usize, v: u32) {
 }
 
 /// AES-128-CBC encryption without padding, zero IV; None unless `d` is whole blocks.
-fn aes128_cbc_encrypt(d: &[u8], key: &[u8; 16]) -> Option<Vec<u8>> {
+pub(crate) fn aes128_cbc_encrypt(d: &[u8], key: &[u8; 16]) -> Option<Vec<u8>> {
     use aes::cipher::{BlockEncryptMut, KeyIvInit, block_padding::NoPadding};
     let mut out = d.to_vec();
     let len = out.len();
@@ -100,6 +100,20 @@ pub fn build(
     types: &[String],
     wrap_types: Option<&[String]>,
 ) -> Result<Vec<u8>> {
+    build_with(id, images, types, wrap_types, &wrapping_key(), |img, key| wrap_shsh(img, key))
+}
+
+/// `build` with the SHSH wrapping supplied by the caller: the iPhone 3G's NOR (n82nor) is this same layout under the
+/// S5L8900's AES convention, so the superblock, SysCfg, packing, nvram and CRCs stay in one place and only the key and
+/// the cipher differ.
+pub(crate) fn build_with(
+    id: &(impl Identity + ?Sized),
+    images: &BTreeMap<String, Vec<u8>>,
+    types: &[String],
+    wrap_types: Option<&[String]>,
+    key: &[u8; 16],
+    wrap: impl Fn(&mut [u8], &[u8; 16]) -> bool,
+) -> Result<Vec<u8>> {
     let mut nor = base(id)?;
     let gran = 0x40;
     let start = gran * 0x200;
@@ -108,12 +122,11 @@ pub fn build(
     {
         return Err(crate::internal!("SHSH wrap types must belong to the selected image set"));
     }
-    let key = wrapping_key();
     let mut off = start;
     for t in types {
         let Some(img) = images.get(t) else { return Err(crate::unsupported!("all_flash has no img3 of type {t}")) };
         let mut img = img.clone();
-        if wrap_types.is_none_or(|w| w.contains(t)) && !wrap_shsh(&mut img, &key) {
+        if wrap_types.is_none_or(|w| w.contains(t)) && !wrap(&mut img, key) {
             return Err(crate::unsupported!("{t}: no SHSH tag to wrap, or its length is not a multiple of 16"));
         }
         let padded = (img.len() + gran - 1) & !(gran - 1);
@@ -151,6 +164,16 @@ pub fn reidentify(nor: &[u8], id: &(impl Identity + ?Sized)) -> Result<Vec<u8>> 
 /// Encrypts the SHSH tag (past sigCheckArea, so no digest covers it) under the UID-derived key. K48IBoot's NOR builder
 /// calls this with the S5L8930 wrapping key.
 pub(crate) fn wrap_shsh(b: &mut [u8], key: &[u8; 16]) -> bool {
+    wrap_shsh_with(b, key, aes128_cbc_encrypt)
+}
+
+/// `wrap_shsh` with the cipher supplied by the caller: the iPhone 3G's NOR wraps under the S5L8900's AES convention,
+/// and the tag walk here is the same for both SoCs.
+pub(crate) fn wrap_shsh_with(
+    b: &mut [u8],
+    key: &[u8; 16],
+    enc: impl Fn(&[u8], &[u8; 16]) -> Option<Vec<u8>>,
+) -> bool {
     if b.len() < IMG3_HEADER {
         return false;
     }
@@ -164,8 +187,8 @@ pub(crate) fn wrap_shsh(b: &mut [u8], key: &[u8; 16]) -> bool {
         }
         if &b[off..off + 4] == b"HSHS" && dlen.is_multiple_of(16) {
             let Some(d) = b.get(off + 12..off + 12 + dlen) else { return false };
-            let Some(enc) = aes128_cbc_encrypt(d, key) else { return false };
-            b[off + 12..off + 12 + dlen].copy_from_slice(&enc);
+            let Some(sealed) = enc(d, key) else { return false };
+            b[off + 12..off + 12 + dlen].copy_from_slice(&sealed);
             return true;
         }
         off += total;

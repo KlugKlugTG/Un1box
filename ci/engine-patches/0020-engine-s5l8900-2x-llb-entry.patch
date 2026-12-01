@@ -1,0 +1,86 @@
+diff --git a/hw/arm/ipod_touch_1g.c b/hw/arm/ipod_touch_1g.c
+index 74ebd9e..b8a62e7 100644
+--- a/hw/arm/ipod_touch_1g.c
++++ b/hw/arm/ipod_touch_1g.c
+@@ -418,6 +418,21 @@ static bool n45_iboot_checks_epoch(IPodTouch1GMachineState *s, size_t size)
+ static void n45_stage_boot_chain(IPodTouch1GMachineState *s)
+ {
+     n45_stage(s, "bootrom", s->bootrom_path, N45_VROM_BASE, N45_VROM_SIZE);
++
++    /*
++     * 2.x to 4.2.1 (the iPhone 3G; n82ap): the public S5L8900 bootrom dump lacks the routines that load and
++     * verify a boot-chain image, which is why 1.x enters iBoot-204 through the jump-table stubs above. One
++     * stage earlier, the same substitution gives 2.x its LLB: a host-staged LLB starts at the window the
++     * real LLB loads into, initializes DRAM and the epoch itself, and reads iBoot (and the rest of the NOR)
++     * through the modelled NOR/SHA1/AES/PKE blocks. No `iboot=` is required on this path: the LLB is what
++     * loads iBoot, so staging one here would only be overwritten. The jump-table stubs stay unwritten for
++     * the same reason -- they are iBoot-204's, and this chain never runs it.
++     */
++    if (s->llb_path) {
++        n45_stage(s, "llb", s->llb_path, N45_LLB_BASE, N45_LLB_SIZE);
++        return;
++    }
++
+     size_t iboot = n45_stage(s, "iboot", s->iboot_path, N45_IBOOT_BASE, N45_IBOOT_SIZE);
+ 
+     /*
+@@ -508,7 +523,7 @@ static void n45_cpu_reset(void *opaque)
+      * handler runs before the device resets, so pad levels set here were lost and
+      * both volume buttons read held from boot.) */
+     n45_stage_boot_chain(s);
+-    cpu_set_pc(CPU(s->cpu), N45_IBOOT_BASE);
++    cpu_set_pc(CPU(s->cpu), s->llb_path ? N45_LLB_BASE : N45_IBOOT_BASE);
+ }
+ 
+ /* ---- buttons ----------------------------------------------------------- */
+@@ -837,7 +852,7 @@ static void n45_machine_init(MachineState *machine)
+     memory_region_add_subregion(sysmem, N45_RAM_BASE + 0x80000000u, &alias[0]);
+     memory_region_init_alias(&alias[1], NULL, "iboot-uncached", iboot_ram, 0, N45_IBOOT_SIZE);
+     memory_region_add_subregion(sysmem, N45_IBOOT_BASE + 0x80000000u, &alias[1]);
+-    allocate_ram(sysmem, "llb-stubs", N45_LLB_BASE, 0x1000);
++    allocate_ram(sysmem, "llb-stubs", N45_LLB_BASE, N45_LLB_SIZE);
+     allocate_ram(sysmem, "edgeic", N45_EDGEIC_BASE, 0x1000);
+     /* Register windows the 1.x kernel touches but nothing models yet (debt). */
+     allocate_ram(sysmem, "watchdog", N45_WATCHDOG_BASE, 0x10000);
+@@ -1264,6 +1279,7 @@ static void n45_set_##field(Object *obj, const char *value, Error **errp)
+ 
+ N45_STR_PROP(bootrom_path)
+ N45_STR_PROP(iboot_path)
++N45_STR_PROP(llb_path)
+ N45_STR_PROP(nand_path)
+ N45_STR_PROP(nand_overlay)
+ N45_STR_PROP(usb_tcp_addr)
+@@ -1413,6 +1429,10 @@ static void n45_machine_class_init(ObjectClass *klass, const void *data)
+     object_class_property_set_description(klass, "bootrom", "S5L8900 bootrom (64 KiB, staged at 0x20000000)");
+     object_class_property_add_str(klass, "iboot", n45_get_iboot_path, n45_set_iboot_path);
+     object_class_property_set_description(klass, "iboot", "decrypted iBoot-204 (entered at 0x18000000)");
++    object_class_property_add_str(klass, "llb", n45_get_llb_path, n45_set_llb_path);
++    object_class_property_set_description(klass, "llb",
++        "2.x-4.x: a decrypted LLB, entered at 0x22000000 instead of iBoot-204; it loads iBoot from the NOR "
++        "(then iboot= is optional and ignored)");
+     object_class_property_add_str(klass, "nand", n45_get_nand_path, n45_set_nand_path);
+     object_class_property_set_description(klass, "nand", "NAND directory: an image store (geometry.json, cs<N>.pages) or bank<N>/<page>.page");
+     object_class_property_add_str(klass, "nand-overlay", n45_get_nand_overlay, n45_set_nand_overlay);
+diff --git a/include/hw/arm/ipod_touch_1g.h b/include/hw/arm/ipod_touch_1g.h
+index b9f625f..7729f76 100644
+--- a/include/hw/arm/ipod_touch_1g.h
++++ b/include/hw/arm/ipod_touch_1g.h
+@@ -126,7 +126,8 @@ typedef struct S5L8900Board {
+ #define N45_IBOOT_SIZE        0x00400000
+ #define N45_VROM_BASE         0x20000000
+ #define N45_VROM_SIZE         0x00010000
+-#define N45_LLB_BASE          0x22000000   /* holds the two 8900 stubs */
++#define N45_LLB_BASE          0x22000000   /* the LLB window: 2.x-4.x LLB entry, else the two 8900 stubs */
++#define N45_LLB_SIZE          0x00020000   /* up to SRAM1: a 2.x LLB is ~0x14000, the stubs sit at +0x80/+0x100 */
+ #define N45_SRAM1_BASE        0x22020000
+ #define N45_NOR_BASE          0x24000000
+ #define N45_NOR_SIZE          0x00100000
+@@ -199,6 +200,8 @@ typedef struct IPodTouch1GMachineState {
+ 
+     char *bootrom_path;
+     char *iboot_path;
++    /* "llb": enter this 2.x-4.x LLB at N45_LLB_BASE instead of iBoot-204; the LLB loads iBoot from the NOR itself. */
++    char *llb_path;
+     char *nand_path;
+     char *nand_overlay;
+     uint32_t tvout_workaround;
