@@ -48,9 +48,10 @@ def default_strategy(board):
 def boot_outputs(board, strategy):
     """The lock outputs (key: file) a board's boot reads; ValueError for a route nothing boots."""
     family = BOARDS[board][1]
-    iboot, nor, gid, kboot = ("iboot", "iBoot.bin"), ("nor", "nor.bin"), ("gid_blobs", "gid-blobs.bin"), ("kboot", "kboot.bin")
+    iboot, nor, gid, kboot, llb = ("iboot", "iBoot.bin"), ("nor", "nor.bin"), ("gid_blobs", "gid-blobs.bin"), ("kboot", "kboot.bin"), ("llb", "llb.bin")
     routes = {
         ("s5l8900", "iboot"): [iboot, nor],
+        ("s5l8900", "llb"): [nor, llb, gid],
         ("s5l8720", "iboot"): [iboot, nor, gid],
         ("s5l8720", "bootrom"): [nor, gid],
         ("a4", "kboot"): [kboot],  # and nor.bin when the device has one

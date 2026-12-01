@@ -65,7 +65,7 @@ public static class BaseAdmission
         Require("nand", "nand", !packedNand);
         // The files each board's boot reads (Portable/src/Storage.cpp's boot_route).
         string board = root.GetProperty("board").GetString()!;
-        bool secureRom = board is "n45ap" or "m68ap" or "n72ap";
+        bool secureRom = board is "n45ap" or "m68ap" or "n82ap" or "n72ap";
         string strategy = root.TryGetProperty("boot_strategy", out var bootStrategy) ? bootStrategy.GetString() ?? "" : secureRom ? "iboot" : "kboot";
         if (strategy == "kboot" && !secureRom) Require("kboot", "kboot.bin");
         else if (strategy == "iboot" && (secureRom || board == "k48ap"))
@@ -73,6 +73,7 @@ public static class BaseAdmission
             Require("iboot", "iBoot.bin"); Require("nor", "nor.bin");
             if (board is not ("n45ap" or "m68ap")) Require("gid_blobs", "gid-blobs.bin");
         }
+        else if (strategy == "llb" && board == "n82ap") { Require("nor", "nor.bin"); Require("llb", "llb.bin"); Require("gid_blobs", "gid-blobs.bin"); }
         else if (strategy == "bootrom" && board == "n72ap") { Require("nor", "nor.bin"); Require("gid_blobs", "gid-blobs.bin"); }
         else throw new InvalidDataException($"Unsupported boot strategy {strategy} for {board}.");
         var sizes = new SortedDictionary<string, long>(StringComparer.Ordinal);

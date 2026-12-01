@@ -12,6 +12,7 @@ public static class Boards
         // Every board FirmwareKit prepares (qemu-ios-ui.c's ios_devices, Portable/src/Storage.cpp's boot_route).
         ["n45ap"] = new("iPod-Touch-1G", false, false),
         ["m68ap"] = new("iPhone-2G", true, false),
+        ["n82ap"] = new("iPhone-3G", true, false),
         ["n72ap"] = new("iPod-Touch", false, false),
         ["n18ap"] = new("n18", false, false),
         ["n88ap"] = new("n88", true, false),

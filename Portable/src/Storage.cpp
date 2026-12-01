@@ -298,6 +298,7 @@ struct BootRoute {
 static BootRoute boot_route(const std::string &board, const Json &lock) {
     static const std::map<std::string, std::pair<BootFamily, bool>> boards = {
         {"n45ap", {BootFamily::S5L8900, false}}, {"m68ap", {BootFamily::S5L8900, false}},
+        {"n82ap", {BootFamily::S5L8900, false}},
         {"n72ap", {BootFamily::S5L8720, false}}, {"n18ap", {BootFamily::A4, false}},
         {"n88ap", {BootFamily::A4, true}},       {"k48ap", {BootFamily::A4, false}},
         {"n81ap", {BootFamily::A4, false}},      {"n90ap", {BootFamily::A4, true}},
@@ -309,9 +310,11 @@ static BootRoute boot_route(const std::string &board, const Json &lock) {
     r.strategy = strategy && strategy->kind == Json::String ? strategy->string()
                                                              : r.family == BootFamily::A4 ? "kboot" : "iboot";
     const std::pair<std::string, std::string> iboot{"iboot", "iBoot.bin"}, nor{"nor", "nor.bin"},
-        gid{"gid_blobs", "gid-blobs.bin"}, kboot{"kboot", "kboot.bin"};
+        gid{"gid_blobs", "gid-blobs.bin"}, kboot{"kboot", "kboot.bin"}, llb{"llb", "llb.bin"};
     if (r.family == BootFamily::S5L8900 && r.strategy == "iboot")
         r.outputs = {iboot, nor};
+    else if (r.family == BootFamily::S5L8900 && r.strategy == "llb")
+        r.outputs = {nor, llb, gid};
     else if (r.family == BootFamily::S5L8720 && r.strategy == "iboot")
         r.outputs = {iboot, nor, gid};
     else if (r.family == BootFamily::S5L8720 && r.strategy == "bootrom")
@@ -1780,7 +1783,10 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
             option("wifi", "on");
         } else if (s5l8900) {
             option("bootrom", c->bootrom_path);
-            option("iboot", (d->base / "iBoot.bin").string());
+            if (route.strategy == "llb")
+                option("llb", (d->base / "llb.bin").string());
+            else
+                option("iboot", (d->base / "iBoot.bin").string());
             if (!image_store)
                 option("nand-overlay", (d->state / "nand").string());
         } else {

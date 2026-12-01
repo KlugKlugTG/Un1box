@@ -30,7 +30,7 @@ struct Settings {
 // Boards with a modem: the iPhone 3GS (n88), iPhone 4 (n90) and iPhone 5 (n42, its QMI modem on HSIC) boot it
 // with baseband=on; the original iPhone's machine (m68) has it built in.
 inline bool board_has_modem(const std::string &board) {
-    return board == "n88ap" || board == "n90ap" || board == "n42ap" || board == "m68ap";
+    return board == "n88ap" || board == "n90ap" || board == "n42ap" || board == "m68ap" || board == "n82ap";
 }
 
 inline bool utf8_ok(const std::string &s) {
