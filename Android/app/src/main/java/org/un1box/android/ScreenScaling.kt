@@ -309,6 +309,10 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
     val s = host.settings
     val colors = MaterialTheme.colorScheme
     var screen by rememberSaveable { mutableStateOf(PreviewScreen.forBoard(host.selected?.board)) }
+    var customResolution by rememberSaveable { mutableStateOf(false) }
+    var customWidth by rememberSaveable { mutableIntStateOf(320) }
+    var customHeight by rememberSaveable { mutableIntStateOf(480) }
+    val pixels = if (customResolution) IntSize(customWidth, customHeight) else screen.pixels
     var picture by rememberSaveable { mutableStateOf(PreviewPicture.PIXEL_ART) }
     // Turned by its rotate button: 0 portrait, 1 Home on the right, 2 Home on the left (the device page's order).
     var turned by rememberSaveable { mutableStateOf(0) }
@@ -318,11 +322,14 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
     val squares = picture == PreviewPicture.SQUARES
     val method = s.scaling
     val skin = screen.skin
-    val source = remember(screen, picture) {
-        val file = picture.file ?: PreviewPicture.PIXEL_ART.file
-        try {
-            context.assets.open("scaling/$file-${screen.pixels.width}x${screen.pixels.height}.png").use { BitmapFactory.decodeStream(it) }
-        } catch (_: Exception) { Bitmap.createBitmap(screen.pixels.width, screen.pixels.height, Bitmap.Config.ARGB_8888) }
+    val source = remember(screen, picture, customResolution, customWidth, customHeight) {
+        if (customResolution) Bitmap.createBitmap(customWidth, customHeight, Bitmap.Config.ARGB_8888)
+        else {
+            val file = picture.file ?: PreviewPicture.PIXEL_ART.file
+            try {
+                context.assets.open("scaling/$file-${screen.pixels.width}x${screen.pixels.height}.png").use { BitmapFactory.decodeStream(it) }
+            } catch (_: Exception) { Bitmap.createBitmap(screen.pixels.width, screen.pixels.height, Bitmap.Config.ARGB_8888) }
+        }
     }
     // The device view's room: as last laid out, else the window less the device page's bars.
     val density = LocalDensity.current.density
@@ -336,9 +343,20 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
     }
     // Turned, the device view's room turns with it: its width is the screen's height.
     val (roomW, roomH) = if (landscape) room.height to room.width else room.width to room.height
-    val view = deviceViewFit(skin, screen.pixels, roomW / density, roomH / density, density, method, s.integerScale, realPx)
+    val view = deviceViewFit(skin, pixels, roomW / density, roomH / density, density, method, s.integerScale, realPx)
     GlassSurface(modifier) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = customResolution, onCheckedChange = { customResolution = it })
+                Text("Custom resolution", style = MaterialTheme.typography.bodyMedium)
+                if (customResolution) {
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedTextField(value = customWidth.toString(), onValueChange = { customWidth = it.toIntOrNull()?.takeIf { v -> v > 0 } ?: customWidth }, modifier = Modifier.width(80.dp), label = { Text("W") })
+                    Spacer(Modifier.width(4.dp))
+                    OutlinedTextField(value = customHeight.toString(), onValueChange = { customHeight = it.toIntOrNull()?.takeIf { v -> v > 0 } ?: customHeight }, modifier = Modifier.width(80.dp), label = { Text("H") })
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             DevicePicker(screen) { screen = it }
             Spacer(Modifier.height(10.dp))
             PictureTabs(picture) { picture = it }
@@ -353,18 +371,18 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
                 val spaceH = (panelHeight - inset * 2).value * density
                 val (scale, shown) = if (squares) {
                     val cm = "Screen %.1f × %.1f cm".format(skin.screenWidth / 10, skin.screenHeight / 10)
-                    s.pxPerMm * skin.screenWidth / screen.pixels.width to
+                    s.pxPerMm * skin.screenWidth / pixels.width to
                         Shown("Real size", "$cm · ${fullscreenFits(skin, window.screenWidthDp * density, window.screenHeightDp * density, s.pxPerMm)}",
                             "%.0f ppi".format(s.pxPerMm * 25.4f))
-                } else sampleScale(method, screen, landscape, view, density, s.integerScale, realPx, s.pxPerMm, spaceW, spaceH)
+                } else sampleScale(method, screen, pixels, landscape, view, density, s.integerScale, realPx, s.pxPerMm, spaceW, spaceH)
                 // Only a cropped screen is worth a note: the device around it is often cut off by design.
-                val across = if (landscape) screen.pixels.height else screen.pixels.width
-                val down = if (landscape) screen.pixels.width else screen.pixels.height
+                val across = if (landscape) pixels.height else pixels.width
+                val down = if (landscape) pixels.width else pixels.height
                 val cropped = across * scale > spaceW + 0.5f || down * scale > spaceH + 0.5f
                 Column {
                     Box(Modifier.fillMaxWidth().height(panelHeight).clip(RoundedCornerShape(12.dp)).background(panelColor())
                         .background(spotlight()).testTag("preview_picture")) {
-                        PreviewDevice(skin, screen.pixels, scale, degrees, landscape, Modifier.fillMaxSize().padding(inset)) { at ->
+                        PreviewDevice(skin, pixels, scale, degrees, landscape, Modifier.fillMaxSize().padding(inset)) { at ->
                             if (squares) Box(at) {
                                 Squares(s.pxPerMm, Modifier.fillMaxSize())
                                 Text("Squares are 1 cm", color = Color.White.copy(alpha = 0.6f), style = MaterialTheme.typography.bodySmall,
@@ -402,7 +420,7 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
             }
         }
     }
-    if (full) FullPreview(source, method, screen, landscape, degrees, s.integerScale, realPx) { full = false }
+    if (full) FullPreview(source, method, screen, pixels, landscape, degrees, s.integerScale, realPx) { full = false }
 }
 
 /** The preview panel's backdrop: light in the light theme, and lighter than the device's black glass in the dark. */
@@ -453,7 +471,7 @@ private fun PreviewDevice(skin: DeviceSkin, pixels: IntSize, scale: Float, degre
  * off where it doesn't fit. A tap or Back leaves.
  */
 @Composable
-private fun FullPreview(source: Bitmap, method: ScreenScaling, screen: PreviewScreen, landscape: Boolean, degrees: Float, fixed: Int,
+private fun FullPreview(source: Bitmap, method: ScreenScaling, screen: PreviewScreen, pixels: IntSize, landscape: Boolean, degrees: Float, fixed: Int,
                         realPx: Float?, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         // A dialog's window starts under the status bar, so the picture sat low: cover the whole display instead.
@@ -474,9 +492,9 @@ private fun FullPreview(source: Bitmap, method: ScreenScaling, screen: PreviewSc
         BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).background(spotlight())
             .clickable(onClick = onClose).testTag("preview_full")) {
             val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
-            val shown = if (landscape) IntSize(screen.pixels.height, screen.pixels.width) else screen.pixels
+            val shown = if (landscape) IntSize(pixels.height, pixels.width) else pixels
             val fit = min(w / shown.width, h / shown.height)
-            val real = realPx?.let { it * screen.skin.screenWidth / screen.pixels.width }
+            val real = realPx?.let { it * screen.skin.screenWidth / pixels.width }
             val scale = when {
                 method == ScreenScaling.PIXEL_PERFECT -> wholeMultiple(shown, w, h, fixed).toFloat()
                 real != null -> real
@@ -567,13 +585,13 @@ private fun fullscreenFits(skin: DeviceSkin, width: Float, height: Float, pxPerM
  * here, else the largest the screen alone fits (1×, cropped, at least); real size ([realPx]) is always the real size,
  * cropped where it's larger; the fitted methods are fitted to the whole device here when the device view's is larger.
  */
-private fun sampleScale(method: ScreenScaling, screen: PreviewScreen, landscape: Boolean, view: DeviceViewFit, density: Float, fixed: Int,
+private fun sampleScale(method: ScreenScaling, screen: PreviewScreen, pixels: IntSize, landscape: Boolean, view: DeviceViewFit, density: Float, fixed: Int,
                         realPx: Float?, pxPerMm: Float, w: Float, h: Float): Pair<Float, Shown> {
     fun times(x: Float) = if (abs(x - x.roundToInt()) < 0.01f) "${x.roundToInt()}×" else "%.2f×".format(x)
     val skin = screen.skin
-    val shown = if (landscape) IntSize(screen.pixels.height, screen.pixels.width) else screen.pixels
+    val shown = if (landscape) IntSize(pixels.height, pixels.width) else pixels
     fun rendered(k: Float) = "%d × %d rendered".format((shown.width * k).roundToInt(), (shown.height * k).roundToInt())
-    val fit = deviceFit(skin, screen.pixels, landscape, w, h)
+    val fit = deviceFit(skin, pixels, landscape, w, h)
     if (method == ScreenScaling.PIXEL_PERFECT) {
         val k = view.whole.coerceAtLeast(1)
         val withDevice = (k downTo 1).firstOrNull { it <= fit + 0.001f }
@@ -591,7 +609,7 @@ private fun sampleScale(method: ScreenScaling, screen: PreviewScreen, landscape:
     var detail = rendered(wanted)
     if (real != null) {
         // Why the factor isn't 1x: the device's own pixel density against this phone's.
-        val devicePpi = screen.pixels.width / (skin.screenWidth / 25.4f)
+        val devicePpi = pixels.width / (skin.screenWidth / 25.4f)
         detail += " · real size (%.0f → %.0f ppi)".format(devicePpi, pxPerMm * 25.4f)
     }
     val k = crispMultiple(wanted)
