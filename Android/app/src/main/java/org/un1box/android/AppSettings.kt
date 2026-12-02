@@ -108,6 +108,10 @@ class AppSettings(private val context: Context) {
     private val reduceAppSwitchPausesState = mutableStateOf(prefs.getBoolean("reduceAppSwitchPauses", true))
     var reduceAppSwitchPauses: Boolean get() = reduceAppSwitchPausesState.value; set(v) { reduceAppSwitchPausesState.value = v; prefs.edit().putBoolean("reduceAppSwitchPauses", v).apply() }
 
+    /* Uses less host RAM: shrinks the emulator's translated-code cache and skips huge pages. Games may run a little slower. Applies at the next guest start. */
+    private val lowMemoryState = mutableStateOf(prefs.getBoolean("lowMemory", false))
+    var lowMemory: Boolean get() = lowMemoryState.value; set(v) { lowMemoryState.value = v; prefs.edit().putBoolean("lowMemory", v).apply() }
+
     /** True when this APK carries the bundled provider (see [angleProviderBundled]). */
     val angleProviderBundled: Boolean = angleProviderBundled(context)
 

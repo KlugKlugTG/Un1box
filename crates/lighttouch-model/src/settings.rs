@@ -125,6 +125,8 @@ pub struct Settings {
     pub microphone: bool,
     /// Skip the engine's code-cache flushes as an iOS app opens (fewer pauses, ~5% slower games; read at start).
     pub fewer_app_pauses: bool,
+    /// Use less host memory: shrink the engine's translated-code cache and skip huge pages (read at start).
+    pub low_memory: bool,
     /// Saved as `screen_scaling`; `scaling` keeps smooth or sharp for older versions (see `load`).
     #[serde(rename = "screen_scaling", deserialize_with = "lenient")]
     pub scaling: Scaling,
@@ -182,6 +184,7 @@ impl Default for Settings {
             muted: false,
             microphone: false,
             fewer_app_pauses: false,
+            low_memory: false,
             scaling: Scaling::Smooth,
             integer_scale: 0,
             legacy_scaling: LegacyScaling::Smooth,

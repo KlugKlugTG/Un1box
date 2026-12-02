@@ -256,6 +256,7 @@ fn summary(request: &ExportRequest, entries: &[(String, Vec<u8>)], missing: &[St
     let s = &request.settings;
     let _ = writeln!(out, "\nSettings that change how devices run:");
     let _ = writeln!(out, "  Fewer pauses when apps open: {}", on_off(s.fewer_app_pauses));
+    let _ = writeln!(out, "  Low memory: {}", on_off(s.low_memory));
     let _ = writeln!(out, "  Headphones: {}", on_off(s.headphones));
     let _ = writeln!(out, "  Microphone: {}", on_off(s.microphone));
     let _ =

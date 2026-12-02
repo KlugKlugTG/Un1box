@@ -228,6 +228,12 @@ class EngineService : Service() {
             val flushCodeCacheOnApp = if (reduceAppSwitchPauses) "off" else "on"
             android.system.Os.setenv("LT_FLUSH_ON_APP", flushCodeCacheOnApp, true)
             android.system.Os.setenv("LT_FLUSH_SETTLE", flushCodeCacheOnApp, true)
+            val lowMemory = getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
+                .getBoolean("lowMemory", false)
+            // Always set both, even when off, so a value left in this process by an earlier
+            // (low-memory) run cannot leak into a later run that has the option turned off.
+            android.system.Os.setenv("LT_LOW_MEMORY", if (lowMemory) "on" else "", true)
+            android.system.Os.setenv("LT_RAM_HUGEPAGE", if (lowMemory) "off" else "", true)
             // Perf work on debug builds (create these with run-as): files/debug-vcpu-accounting logs the
             // vCPU's run/halt/BQL split every 5 s to files/logs/engine.log (LT_LOG_UNCAPPED=1 keeps it whole); files/debug-env
             // holds KEY=VALUE engine environment lines, e.g. QEMU_PERFMAP_DIR=<files>/perfmap for JIT
@@ -261,7 +267,7 @@ class EngineService : Service() {
                 if (!userPaused && !stopping.get()) startAudioOutput()
             }
             AppLog.i("Engine ${if (coldRecovery) "recovery" else "start"} of ${recordId.take(8)}: " + error.ifEmpty { "started" } +
-                " (graphics ${Native.status().getOrNull(5) ?: "?"}, USB ${usbError.ifEmpty { "ok" }}, app pauses $flushCodeCacheOnApp, headphones $headphones)")
+                " (graphics ${Native.status().getOrNull(5) ?: "?"}, USB ${usbError.ifEmpty { "ok" }}, app pauses $flushCodeCacheOnApp, low memory $lowMemory, headphones $headphones)")
             val response = status()
             if (error.isNotEmpty()) Handler(mainLooper).postDelayed({
                 persistStopError(error)

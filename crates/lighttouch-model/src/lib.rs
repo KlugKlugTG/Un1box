@@ -696,10 +696,17 @@ impl Model {
             },
             // Settings → Fewer pauses when apps open: the engine's code-cache flushes as an app opens and once it
             // settles cost a pause each but are worth ~5% in games (docs/PERFORMANCE.md).
-            extra_env: if self.settings.fewer_app_pauses {
-                vec![("LT_FLUSH_ON_APP".into(), "off".into()), ("LT_FLUSH_SETTLE".into(), "off".into())]
-            } else {
-                Vec::new()
+            extra_env: {
+                let mut env = Vec::new();
+                if self.settings.fewer_app_pauses {
+                    env.push(("LT_FLUSH_ON_APP".into(), "off".into()));
+                    env.push(("LT_FLUSH_SETTLE".into(), "off".into()));
+                }
+                // Always pass both, even when off, so a value inherited from the parent process
+                // (or left over from an earlier run) cannot leak into this one.
+                env.push(("LT_LOW_MEMORY".into(), if self.settings.low_memory { "on" } else { "" }.into()));
+                env.push(("LT_RAM_HUGEPAGE".into(), if self.settings.low_memory { "off" } else { "" }.into()));
+                env
             },
             usb: usb_args(&self.dirs, &self.resources, &device.id),
             network: Some(lighttouch_core::protocol::NetworkArgs {

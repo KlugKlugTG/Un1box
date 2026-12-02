@@ -175,6 +175,16 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                         widgets::switch(ui, &p, &mut settings.fewer_app_pauses);
                     },
                 );
+                widgets::setting_row(
+                    ui,
+                    &p,
+                    icons::GAUGE,
+                    "Low memory",
+                    "Shrinks the emulator's translated-code cache and skips huge pages, using less host RAM. Games may run a little slower. Applies the next time the device starts",
+                    |ui| {
+                        widgets::switch(ui, &p, &mut settings.low_memory);
+                    },
+                );
             });
 
 

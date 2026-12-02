@@ -101,6 +101,7 @@ internal fun SettingsScreen(host: GuestHost, onBack: () -> Unit) {
                 }
                 SettingsGroup("Performance") {
                     SwitchRow(LtIcons.Speed, "Fewer pauses when opening iOS apps", "Skips large emulator-code cleanups after app changes. Uses more RAM and may slightly lower steady-state game speed; applies after restarting the emulated iPhone.", s.reduceAppSwitchPauses, "reduce_app_switch_pauses") { s.reduceAppSwitchPauses = it }
+                    SwitchRow(LtIcons.Speed, "Low memory", "Shrinks the emulator's translated-code cache and skips huge pages, using less host RAM. Games may run a little slower. Applies the next time the device starts", s.lowMemory, "low_memory") { s.lowMemory = it }
                 }
                 // The native route is always offered: Android's own driver is the default route and the
                 // one a phone's GPU is fastest at. ANGLE is the exception (ANGLE_PROVIDER_OFFERED), so the

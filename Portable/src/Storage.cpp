@@ -1890,6 +1890,11 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
         }
         if (!chain || strcmp(chain, "off") != 0) accel += ",cross-page-chain=on";
         if (!indirect || strcmp(indirect, "off") != 0) accel += ",indirect-cache=on";
+        // Low memory mode (LT_LOW_MEMORY=on): shrink the TCG translated-code cache. The default is
+        // min(64 MB, guest RAM / 8); a smaller cache saves host RAM at the cost of re-translating.
+        const char *lowmem = getenv("LT_LOW_MEMORY");
+        if (lowmem && (strcmp(lowmem, "on") == 0 || strcmp(lowmem, "1") == 0 || strcmp(lowmem, "true") == 0))
+            accel += ",tb-size=16";
         if (a6) {
             // More options for A/B runs, last so that they win (e.g. LT_A6_TCG=thread=single).
             if (const char *extra = getenv("LT_A6_TCG"); extra && *extra)
