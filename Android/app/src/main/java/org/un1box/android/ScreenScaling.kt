@@ -64,6 +64,9 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** The screen's pixels standing upright, by board (the desktop's device_frame::screen_pixels). */
+internal fun guestPixels(settings: AppSettings, board: String?): IntSize =
+    if (settings.customResolution) IntSize(settings.customResolutionWidth, settings.customResolutionHeight) else screenPixels(board)
+
 internal fun screenPixels(board: String?): IntSize = when {
     board == null -> IntSize(320, 480)
     board.startsWith("n81") || board.startsWith("n90") -> IntSize(640, 960)
@@ -309,10 +312,7 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
     val s = host.settings
     val colors = MaterialTheme.colorScheme
     var screen by rememberSaveable { mutableStateOf(PreviewScreen.forBoard(host.selected?.board)) }
-    var customResolution by rememberSaveable { mutableStateOf(false) }
-    var customWidth by rememberSaveable { mutableIntStateOf(320) }
-    var customHeight by rememberSaveable { mutableIntStateOf(480) }
-    val pixels = if (customResolution) IntSize(customWidth, customHeight) else screen.pixels
+    val pixels = if (s.customResolution) IntSize(s.customResolutionWidth, s.customResolutionHeight) else screen.pixels
     var picture by rememberSaveable { mutableStateOf(PreviewPicture.PIXEL_ART) }
     // Turned by its rotate button: 0 portrait, 1 Home on the right, 2 Home on the left (the device page's order).
     var turned by rememberSaveable { mutableStateOf(0) }
@@ -322,8 +322,8 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
     val squares = picture == PreviewPicture.SQUARES
     val method = s.scaling
     val skin = screen.skin
-    val source = remember(screen, picture, customResolution, customWidth, customHeight) {
-        if (customResolution) Bitmap.createBitmap(customWidth, customHeight, Bitmap.Config.ARGB_8888)
+    val source = remember(screen, picture, s.customResolution, s.customResolutionWidth, s.customResolutionHeight) {
+        if (s.customResolution) Bitmap.createBitmap(s.customResolutionWidth, s.customResolutionHeight, Bitmap.Config.ARGB_8888)
         else {
             val file = picture.file ?: PreviewPicture.PIXEL_ART.file
             try {
@@ -347,13 +347,13 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
     GlassSurface(modifier) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = customResolution, onCheckedChange = { customResolution = it })
+                Checkbox(checked = s.customResolution, onCheckedChange = { s.customResolution = it })
                 Text("Custom resolution", style = MaterialTheme.typography.bodyMedium)
-                if (customResolution) {
+                if (s.customResolution) {
                     Spacer(Modifier.width(8.dp))
-                    OutlinedTextField(value = customWidth.toString(), onValueChange = { customWidth = it.toIntOrNull()?.takeIf { v -> v > 0 } ?: customWidth }, modifier = Modifier.width(80.dp), label = { Text("W") })
+                    OutlinedTextField(value = s.customResolutionWidth.toString(), onValueChange = { s.customResolutionWidth = it.toIntOrNull()?.takeIf { v -> v > 0 } ?: s.customResolutionWidth }, modifier = Modifier.width(80.dp), label = { Text("W") })
                     Spacer(Modifier.width(4.dp))
-                    OutlinedTextField(value = customHeight.toString(), onValueChange = { customHeight = it.toIntOrNull()?.takeIf { v -> v > 0 } ?: customHeight }, modifier = Modifier.width(80.dp), label = { Text("H") })
+                    OutlinedTextField(value = s.customResolutionHeight.toString(), onValueChange = { s.customResolutionHeight = it.toIntOrNull()?.takeIf { v -> v > 0 } ?: s.customResolutionHeight }, modifier = Modifier.width(80.dp), label = { Text("H") })
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -500,7 +500,7 @@ private fun FullPreview(source: Bitmap, method: ScreenScaling, screen: PreviewSc
                 real != null -> real
                 else -> fit
             }
-            PreviewDevice(screen.skin, screen.pixels, scale, degrees, landscape, Modifier.fillMaxSize()) { at ->
+            PreviewDevice(screen.skin, pixels, scale, degrees, landscape, Modifier.fillMaxSize()) { at ->
                 ScaledPicture(source, method, scale, 0f, at)
             }
             // How it's scaled, and how to leave, on a dark pill: readable over the device or the backdrop.
@@ -603,8 +603,8 @@ private fun sampleScale(method: ScreenScaling, screen: PreviewScreen, pixels: In
         return here.toFloat() to Shown("Pixel perfect", detail, times(k.toFloat()))
     }
     // Real size is always the real size, cropped where it's larger than the room; otherwise the device view's size.
-    val real = realPx?.let { it * skin.screenWidth / screen.pixels.width }
-    val wanted = real ?: (view.scale * density * skin.screenWidth / screen.pixels.width)
+    val real = realPx?.let { it * skin.screenWidth / pixels.width }
+    val wanted = real ?: (view.scale * density * skin.screenWidth / pixels.width)
     val scale = if (real != null) wanted else min(wanted, fit)
     var detail = rendered(wanted)
     if (real != null) {

@@ -528,6 +528,7 @@ internal object I18nZh {
         put("Device worker exited during import", "导入过程中设备工作进程退出")
         put("Fewer pauses when opening iOS apps", "打开 iOS 应用时减少停顿")
         put("Low memory", "低内存模式")
+        put("Custom resolution", "自定义分辨率")
         put("The app executable is unsupported.", "不支持该应用的可执行文件。")
         put("touch dropped: no input generation", "触摸被丢弃：无输入代次")
         put("A fresh firmware worker is required", "需要新的固件工作进程")

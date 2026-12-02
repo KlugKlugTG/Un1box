@@ -528,6 +528,7 @@ internal object I18nRu {
         put("Device worker exited during import", "Рабочий процесс устройства завершился во время импорта")
         put("Fewer pauses when opening iOS apps", "Меньше пауз при открытии приложений iOS")
         put("Low memory", "Мало памяти")
+        put("Custom resolution", "Своё разрешение")
         put("The app executable is unsupported.", "Исполняемый файл приложения не поддерживается.")
         put("touch dropped: no input generation", "касание отброшено: нет поколения ввода")
         put("A fresh firmware worker is required", "Требуется новый рабочий процесс прошивки")

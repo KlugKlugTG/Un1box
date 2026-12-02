@@ -127,6 +127,10 @@ pub struct Settings {
     pub fewer_app_pauses: bool,
     /// Use less host memory: shrink the engine's translated-code cache and skip huge pages (read at start).
     pub low_memory: bool,
+    /// Run the guest on a custom panel instead of the device's own (read at start).
+    pub custom_resolution: bool,
+    pub custom_width: u32,
+    pub custom_height: u32,
     /// Saved as `screen_scaling`; `scaling` keeps smooth or sharp for older versions (see `load`).
     #[serde(rename = "screen_scaling", deserialize_with = "lenient")]
     pub scaling: Scaling,
@@ -185,6 +189,9 @@ impl Default for Settings {
             microphone: false,
             fewer_app_pauses: false,
             low_memory: false,
+            custom_resolution: false,
+            custom_width: 320,
+            custom_height: 480,
             scaling: Scaling::Smooth,
             integer_scale: 0,
             legacy_scaling: LegacyScaling::Smooth,

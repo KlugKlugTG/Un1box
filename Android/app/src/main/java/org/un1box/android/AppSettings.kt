@@ -112,6 +112,14 @@ class AppSettings(private val context: Context) {
     private val lowMemoryState = mutableStateOf(prefs.getBoolean("lowMemory", false))
     var lowMemory: Boolean get() = lowMemoryState.value; set(v) { lowMemoryState.value = v; prefs.edit().putBoolean("lowMemory", v).apply() }
 
+    /* The guest's own panel size instead of the selected device's, in pixels. Applies at the next guest start. */
+    private val customResolutionState = mutableStateOf(prefs.getBoolean("customResolution", false))
+    var customResolution: Boolean get() = customResolutionState.value; set(v) { customResolutionState.value = v; prefs.edit().putBoolean("customResolution", v).apply() }
+    private val customResolutionWidthState = mutableIntStateOf(prefs.getInt("customResolutionWidth", 320))
+    var customResolutionWidth: Int get() = customResolutionWidthState.value; set(v) { customResolutionWidthState.value = v; prefs.edit().putInt("customResolutionWidth", v).apply() }
+    private val customResolutionHeightState = mutableIntStateOf(prefs.getInt("customResolutionHeight", 480))
+    var customResolutionHeight: Int get() = customResolutionHeightState.value; set(v) { customResolutionHeightState.value = v; prefs.edit().putInt("customResolutionHeight", v).apply() }
+
     /** True when this APK carries the bundled provider (see [angleProviderBundled]). */
     val angleProviderBundled: Boolean = angleProviderBundled(context)
 

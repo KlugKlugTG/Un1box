@@ -136,7 +136,7 @@ private fun DeviceStage(host: GuestHost, screen: @Composable (Modifier) -> Unit)
     }, contentAlignment = Alignment.Center) {
         DeviceFrame(DeviceSkin.forBoard(host.selected?.board), enabled = host.running, button = host::button,
             screen = screen, modifier = Modifier.fillMaxSize(), haptics = host.settings.haptics,
-            pixels = screenPixels(host.selected?.board).takeIf { host.settings.scaling == ScreenScaling.PIXEL_PERFECT },
+            pixels = guestPixels(host.settings, host.selected?.board).takeIf { host.settings.scaling == ScreenScaling.PIXEL_PERFECT },
             multiple = host.settings.integerScale, realPxPerMm = host.settings.realPxPerMm(host.selected?.board))
     }
 }

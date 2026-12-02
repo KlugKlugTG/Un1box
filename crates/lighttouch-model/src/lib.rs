@@ -706,6 +706,12 @@ impl Model {
                 // (or left over from an earlier run) cannot leak into this one.
                 env.push(("LT_LOW_MEMORY".into(), if self.settings.low_memory { "on" } else { "" }.into()));
                 env.push(("LT_RAM_HUGEPAGE".into(), if self.settings.low_memory { "off" } else { "" }.into()));
+                // A custom guest panel; empty when off so an earlier run's value cannot leak in.
+                let custom_panel = self.settings.custom_resolution
+                    && self.settings.custom_width > 0
+                    && self.settings.custom_height > 0;
+                env.push(("LT_PANEL_WIDTH".into(), if custom_panel { self.settings.custom_width.to_string() } else { String::new() }));
+                env.push(("LT_PANEL_HEIGHT".into(), if custom_panel { self.settings.custom_height.to_string() } else { String::new() }));
                 env
             },
             usb: usb_args(&self.dirs, &self.resources, &device.id),

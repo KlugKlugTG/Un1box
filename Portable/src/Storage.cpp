@@ -2,6 +2,7 @@
 #include "Carrier.hpp"
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <fcntl.h>
 #include <fstream>
 #ifdef __linux__
@@ -1771,6 +1772,16 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
         const bool image_store = route.family != lt::BootFamily::A4 && lt::image_store_in_place(d->base / "nand");
         std::string machine = c->machine;
         auto option = [&](const std::string &k, const std::string &v) { machine += "," + k + "=" + escape(v); };
+        // A custom guest panel (Settings > Screen scaling) replaces the board's own geometry. The engine
+        // validates it against the board's panel_min/step/max and refuses the machine when it cannot fit.
+        if (const char *width_text = std::getenv("LT_PANEL_WIDTH"); width_text && *width_text) {
+            const char *height_text = std::getenv("LT_PANEL_HEIGHT");
+            char *width_end = nullptr, *height_end = nullptr;
+            const long width = std::strtol(width_text, &width_end, 10);
+            const long height = height_text ? std::strtol(height_text, &height_end, 10) : 0;
+            if (width_end && *width_end == '\0' && height_end && *height_end == '\0' && width > 0 && height > 0)
+                option("panel", std::to_string(width) + "x" + std::to_string(height));
+        }
         if (n72) {
             option("boot-args", "amfi_allow_any_signature=1 cs_enforcement_disable=1");
             option("direct-iboot", route.strategy == "iboot" ? (d->base / "iBoot.bin").string() : "");

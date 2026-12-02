@@ -185,6 +185,23 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                         widgets::switch(ui, &p, &mut settings.low_memory);
                     },
                 );
+                widgets::setting_row(
+                    ui,
+                    &p,
+                    icons::GAUGE,
+                    "Custom resolution",
+                    "Runs the guest on a panel of this size instead of the device's own. The emulator refuses sizes the board's display cannot take. Applies the next time the device starts",
+                    |ui| {
+                        ui.horizontal(|ui| {
+                            widgets::switch(ui, &p, &mut settings.custom_resolution);
+                            if settings.custom_resolution {
+                                ui.add(egui::DragValue::new(&mut settings.custom_width).range(1..=4096).speed(1));
+                                ui.label("×");
+                                ui.add(egui::DragValue::new(&mut settings.custom_height).range(1..=4096).speed(1));
+                            }
+                        });
+                    },
+                );
             });
 
 

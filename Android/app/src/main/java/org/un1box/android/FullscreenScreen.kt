@@ -53,7 +53,7 @@ internal fun FullscreenScreen(host: GuestHost, guestSurface: @Composable (Modifi
         // when it can hold them; the guest shrinks a little to make room before they float instead.
         val bar = 88.dp
         val fit = with(LocalDensity.current) {
-            fullscreenFit(skin, screenPixels(host.selected?.board), maxWidth.toPx(), maxHeight.toPx(), bar.toPx(),
+            fullscreenFit(skin, guestPixels(host.settings, host.selected?.board), maxWidth.toPx(), maxHeight.toPx(), bar.toPx(),
                 host.settings.scaling, host.settings.integerScale, host.settings.realPxPerMm(host.selected?.board))
         }
         val docked = fit.docked
