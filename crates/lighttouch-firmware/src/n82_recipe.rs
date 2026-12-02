@@ -188,8 +188,8 @@ impl Board for N82Board {
         machine.insert("wifi-mac".into(), json!(mac));
         machine.insert("bt-mac".into(), json!(bt));
         machine.insert("ecid".into(), json!(ecid));
-        // The board's own machine option: the decrypted LLB the machine enters instead of the SecureROM.
-        machine.insert("llb".into(), json!("llb.bin"));
+        // No "llb" machine option: the LLB is the boot strategy's file, and the host passes the base's own
+        // path for it (the lock records it under outputs; a machine option here would be a relative path).
         if let Some(imei) = ident.get("imei") {
             machine.insert("imei".into(), json!(imei));
         }
