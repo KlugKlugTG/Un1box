@@ -16,10 +16,11 @@ public static class BootRecipe
         if (!Boards.All.TryGetValue(boardId, out var board)) throw new InvalidDataException($"Unknown board: {boardId}");
         var first = boardId is "m68ap" or "n45ap";
         var second = boardId == "n72ap";
-        var strategy = root.TryGetProperty("boot_strategy", out var s) ? s.GetString() : first || second ? "iboot" : "kboot";
-        if (strategy is not ("iboot" or "kboot" or "bootrom")) throw new InvalidDataException("Invalid boot_strategy.");
-        if ((first && strategy != "iboot") || (second && strategy == "kboot") ||
-            (!first && !second && boardId != "k48ap" && strategy != "kboot"))
+        var third = boardId == "n82ap";  // iPhone 3G, S5L8900 with llb strategy
+        var strategy = root.TryGetProperty("boot_strategy", out var s) ? s.GetString() : first || second ? "iboot" : third ? "llb" : "kboot";
+        if (strategy is not ("iboot" or "kboot" or "bootrom" or "llb")) throw new InvalidDataException("Invalid boot_strategy.");
+        if ((first && strategy != "iboot") || (second && strategy == "kboot") || (third && strategy != "llb") ||
+            (!first && !second && !third && boardId != "k48ap" && strategy != "kboot"))
             throw new InvalidDataException($"Unsupported boot strategy {strategy} for {boardId}.");
         string FileAt(string name)
         {
@@ -44,7 +45,7 @@ public static class BootRecipe
             BaseAdmission.VerifyPackedNand(packed, record.GetProperty("pages").GetInt64());
         }
         // A kboot device has a NOR only for 4.x data protection (and always on the S5L8920).
-        var hasNor = File.Exists(Path.Combine(device.BasePath, "nor.bin")) || first || second || strategy != "kboot";
+        var hasNor = File.Exists(Path.Combine(device.BasePath, "nor.bin")) || first || second || third || strategy != "kboot";
         var norSource = hasNor ? FileAt("nor.bin") : "";
         var nor = Path.Combine(Path.GetFullPath(state), "nor.bin");
         var overlay = Path.Combine(Path.GetFullPath(state), "overlay");
@@ -60,13 +61,21 @@ public static class BootRecipe
             if (!File.Exists(guestPackage)) throw new FileNotFoundException("Guest package not found.", guestPackage);
             // Offer creation follows state identity validation below.
         }
-        if (first || second)
+        if (first || second || third)
         {
             if (!File.Exists(device.RomPath)) throw new FileNotFoundException("Select the matching SecureROM file.", device.RomPath);
             Option("bootrom", Path.GetFullPath(device.RomPath));
-            Option(first ? "iboot" : "direct-iboot", strategy == "bootrom" ? "" : FileAt("iBoot.bin"));
-            if (second)
+            if (first)
+                Option("iboot", strategy == "bootrom" ? "" : FileAt("iBoot.bin"));
+            else if (third)
             {
+                // S5L8900 llb route (iPhone 3G): the LLB decrypts the NOR's iBoot with the GID key.
+                Option("llb", FileAt("llb.bin"));
+                Option("gid-blobs", FileAt("gid-blobs.bin"));
+            }
+            else if (second)
+            {
+                Option("direct-iboot", strategy == "bootrom" ? "" : FileAt("iBoot.bin"));
                 Option("direct-llb", ""); Option("osk", "on"); Option("nor", norSource); Option("nor-rw", nor);
                 Option("gid-blobs", FileAt("gid-blobs.bin"));
                 Option("boot-args", "amfi_allow_any_signature=1 cs_enforcement_disable=1");
@@ -81,11 +90,15 @@ public static class BootRecipe
         }
         Option("nand", nand); Option(second ? "nandrw" : "nand-overlay", overlay);
         Option("wifi", wifi ? "on" : "off");
-        if (board.Cellular && !first) Option("baseband", "on");
+        if (board.Cellular && !first && !third) Option("baseband", "on");
         if (root.TryGetProperty("machine", out var options))
         {
             foreach (var p in options.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal))
             {
+                // The S5L8900 (iPhone 3G) has no llb/bt-mac/ecid machine properties: older prepared bases still
+                // record them, so skip rather than reject (Portable/src/Storage.cpp does the same).
+                if (third && (p.Name == "llb" || p.Name == "bt-mac" || p.Name == "ecid"))
+                    continue;
                 if (reserved.Contains(p.Name) || p.Name.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-'))
                     throw new InvalidDataException($"Unsafe or conflicting machine option: {p.Name}");
                 var value = p.Value.ValueKind switch {
@@ -98,19 +111,19 @@ public static class BootRecipe
         }
         // HostRuntime gets the die-id from identity.json; do not silently change a device's hardware identity.
         var identityPath = Path.Combine(device.BasePath, "identity.json");
-        if (!first && !second && File.Exists(identityPath))
+        if (!first && !second && !third && File.Exists(identityPath))
         {
             using var identity = JsonDocument.Parse(File.ReadAllText(identityPath));
             if (identity.RootElement.TryGetProperty("die-id", out var die) && die.ValueKind == JsonValueKind.Array)
                 Option("die-id", string.Join(":", die.EnumerateArray().Select(v => v.GetString())));
         }
-        if (!first && !second && !string.IsNullOrEmpty(device.RomPath))
+        if (!first && !second && !third && !string.IsNullOrEmpty(device.RomPath))
             throw new InvalidDataException($"{boardId} boots its prepared files; clear the separate SecureROM selection.");
         var args = new List<string> { "-M", machine, "-display", "sdl,gl=off,show-cursor=on", "-audio", "driver=sdl", "-no-shutdown" };
         // Chain TCG jumps across guest pages, as the other ports do (Portable/src/Storage.cpp has the measurements).
         args.AddRange(["-accel", "tcg,cross-page-chain=on,indirect-cache=on"]);
         if (second) args.AddRange(["-m", "128M"]);
-        if (first) args.AddRange(["-drive", $"if=pflash,format=raw,file={Escape(nor)}"]);
+        if (first || third) args.AddRange(["-drive", $"if=pflash,format=raw,file={Escape(nor)}"]);
         if (board.UsbKeyboard) args.AddRange(["-device", "usb-kbd,bus=usb-bus.0,max-power=20"]);
         if (wifi) args.AddRange(["-netdev", "user,id=wifi0,restrict=on"]);
         if (board.Cellular) args.AddRange(["-netdev", "user,id=cell0,restrict=on"]);
@@ -121,7 +134,7 @@ public static class BootRecipe
             // Bind this private state to the exact imported path and recipe; identical
             // lock files in different bases must not silently share writable NAND.
             var identity = Path.GetFullPath(device.BasePath) + "\n" + File.ReadAllText(Path.Combine(device.BasePath, "device.lock.json"));
-            if (first || second) identity += "\n" + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(device.RomPath)));
+            if (first || second || third) identity += "\n" + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(device.RomPath)));
             var fingerprint = Convert.ToHexString(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(identity)));
             var pin = Path.Combine(state, "base.sha256");
             if (File.Exists(pin) && File.ReadAllText(pin) != fingerprint)

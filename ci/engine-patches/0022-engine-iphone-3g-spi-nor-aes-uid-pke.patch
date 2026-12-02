@@ -169,16 +169,6 @@
      s->sysic = IPOD_TOUCH_SYSIC(dev);
      memory_region_add_subregion(sysmem, N45_SYSIC_BASE, &s->sysic->iomem);
      busdev = SYS_BUS_DEVICE(dev);
-@@ -997,6 +1064,9 @@
-                                          N45_UART3_BASE, N45_UART4_BASE };
-         dev = qdev_new("exynos4210.uart");
-         qdev_prop_set_bit(dev, "s5l8720-irq", true);
-+        if (s->board == &n82_board && i == 0) {
-+            qdev_prop_set_bit(dev, "short-circuit-rx", true);
-+        }
-         /* The M68's UART3: the CSR BlueCore that BTServer's BlueTool brings up (the N45 has no Bluetooth). */
-         qdev_prop_set_chr(dev, "chardev", i == 1 && modem ? modem :
-                           i == 3 && s5l8900_board_is_phone(s->board) ? it_bt_csr_chardev(serial_hd(3)) : serial_hd(i));
 @@ -1018,8 +1088,29 @@
          sysbus_connect_irq(SYS_BUS_DEVICE(dev), 0, n45_irq(s, N45_UART0_IRQ + i));
      }
