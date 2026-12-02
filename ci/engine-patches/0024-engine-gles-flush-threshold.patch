@@ -1,0 +1,11 @@
+--- a/hw/arm/gles-host.c
++++ b/hw/arm/gles-host.c
+@@ -12436,7 +12436,7 @@
+         return;
+     }
+     last_ctx = ctx;
+-    if (tcg_code_size() < 128 * MiB || (last_ns && now - last_ns < 30 * NANOSECONDS_PER_SECOND)) {
++    if (tcg_code_size() < 256 * MiB || (last_ns && now - last_ns < 30 * NANOSECONDS_PER_SECOND)) {
+         return;
+     }
+     last_ns = now;
