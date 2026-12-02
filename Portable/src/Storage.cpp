@@ -1783,9 +1783,13 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
             option("wifi", "on");
         } else if (s5l8900) {
             option("bootrom", c->bootrom_path);
-            if (route.strategy == "llb")
+            if (route.strategy == "llb") {
                 option("llb", (d->base / "llb.bin").string());
-            else
+                // As the 2G's route does (above): the LLB decrypts the NOR's iBoot with the GID key, and the
+                // engine's built-in blob table only holds the images it was recorded from, so the records
+                // firmwarekit wrote for this base go along with the machine.
+                option("gid-blobs", (d->base / "gid-blobs.bin").string());
+            } else
                 option("iboot", (d->base / "iBoot.bin").string());
             if (!image_store)
                 option("nand-overlay", (d->state / "nand").string());

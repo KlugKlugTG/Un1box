@@ -348,6 +348,8 @@ int main() {
     assert(args.find("wifi-mac=02:ec:ea:1f:04:1c") != std::string::npos);
     assert(args.find("llb=" + n82base + "/llb.bin") != std::string::npos);
     assert(args.find(",llb=llb.bin") == std::string::npos);
+    // The LLB decrypts the NOR's iBoot with the GID key: the base's own records go to the machine, as the 2G's do.
+    assert(args.find("gid-blobs=" + n82base + "/gid-blobs.bin") != std::string::npos);
     assert(args.find("bt-mac") == std::string::npos && args.find("ecid") == std::string::npos);
     lt_device_close(d);
     archive(root / "bad.itbase", "{\"entries\":[{\"name\":\"../escape\",\"size\":1,\"mode\":420}]}", "a");
