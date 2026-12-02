@@ -1834,9 +1834,11 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
                             "invalid machine option value");
                 static const std::set<std::string> safe_options = {"wifi-mac", "bt-mac", "ecid", "aes-uid",
                                                                    "rtc-epoch", "imei"};
-                // The LLB is boot routing, not an identity option: the base's path is passed above. A lock from the
-                // iPhone 3G recipe that still records the name must not add it again as a relative path.
-                if (s5l8900 && v.first == "llb")
+                // Boot routing and the board's identity, not machine options: the LLB's path is passed above, and
+                // the S5L8900 machine defines neither "bt-mac" nor "ecid" (the unit's Bluetooth address lives in
+                // the NOR's syscfg), so QEMU would refuse the machine before it started. A lock prepared by an
+                // earlier package still records all three, so they are skipped rather than sent.
+                if (s5l8900 && (v.first == "llb" || v.first == "bt-mac" || v.first == "ecid"))
                     continue;
                 // The iPhone 5's: its PPN store, its cameras and a boot without the verbose handoff (N42Board).
                 static const std::set<std::string> a6_options = {"ppn", "camera", "quiet-boot", "imei"};

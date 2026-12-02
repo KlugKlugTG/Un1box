@@ -326,10 +326,13 @@ int main() {
     assert(drive);
     lt_device_close(d);
     // An iPhone 3G boots the LLB its base carries: a lock that still names "llb" among its machine options (the
-    // recipe used to write it) must not add a second, relative one, and the LLB is a staged file, not a drive.
+    // recipe used to write it) must not add a second, relative one, and the LLB is a staged file, not a drive. The
+    // S5L8900 machine has no "bt-mac" or "ecid" property, so those never reach QEMU (which would refuse the
+    // machine: "Property 'iPhone-3G-machine.bt-mac' not found").
     std::string n82base = prepared("n82",
         "{\"format\":1,\"board\":\"n82ap\",\"build\":\"7A341\",\"boot_strategy\":\"llb\",\"machine\":"
-        "{\"aes-uid\":\"hardware\",\"wifi-mac\":\"02:ec:ea:1f:04:1c\",\"ecid\":\"0x123\",\"llb\":\"llb.bin\"},"
+        "{\"aes-uid\":\"hardware\",\"wifi-mac\":\"02:ec:ea:1f:04:1c\",\"bt-mac\":\"02:ec:ea:1f:04:1d\","
+        "\"ecid\":\"0x123\",\"llb\":\"llb.bin\"},"
         "\"outputs\":{\"nor\":{\"path\":\"nor.bin\",\"sha256\":\"" +
             hash(nor) + "\"},\"llb\":{\"path\":\"llb.bin\",\"sha256\":\"" + hash("llb-image") +
             "\"},\"gid_blobs\":{\"path\":\"gid-blobs.bin\",\"sha256\":\"" + hash(gid) +
@@ -342,8 +345,10 @@ int main() {
     assert(lt_device_boot_argv(d, &n82boot, &argc, &argv, &e) == LT_OK);
     args = argv[2];
     assert(args.find("aes-uid=hardware") != std::string::npos);
+    assert(args.find("wifi-mac=02:ec:ea:1f:04:1c") != std::string::npos);
     assert(args.find("llb=" + n82base + "/llb.bin") != std::string::npos);
     assert(args.find(",llb=llb.bin") == std::string::npos);
+    assert(args.find("bt-mac") == std::string::npos && args.find("ecid") == std::string::npos);
     lt_device_close(d);
     archive(root / "bad.itbase", "{\"entries\":[{\"name\":\"../escape\",\"size\":1,\"mode\":420}]}", "a");
     source = (root / "bad.itbase").string();

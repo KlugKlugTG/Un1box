@@ -181,15 +181,15 @@ impl Board for N82Board {
     fn lock(&mut self, c: &Context) -> Result<Value> {
         let i = &self.inner;
         let ident = i.ident.as_ref().ok_or_else(|| filled("the identity"))?;
-        let (Some(mac), Some(bt), Some(ecid)) = (ident.get("wifi-mac"), ident.get("bt-mac"), ident.get("unique-chip-id")) else {
-            return Err(crate::internal!("{}: the identity has no Wi-Fi MAC, Bluetooth MAC or ECID", c.e().id));
+        let Some(mac) = ident.get("wifi-mac") else {
+            return Err(crate::internal!("{}: the identity has no Wi-Fi MAC", c.e().id));
         };
         let mut machine: Map<String, Value> = MACHINE.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
         machine.insert("wifi-mac".into(), json!(mac));
-        machine.insert("bt-mac".into(), json!(bt));
-        machine.insert("ecid".into(), json!(ecid));
-        // No "llb" machine option: the LLB is the boot strategy's file, and the host passes the base's own
-        // path for it (the lock records it under outputs; a machine option here would be a relative path).
+        // Only the options this board's machine defines. It has no "bt-mac" or "ecid" (the unit's Bluetooth
+        // address lives in the NOR's syscfg, n82nor), and QEMU refuses the machine before it starts for an
+        // option it does not know. No "llb" either: the LLB is the boot strategy's file and the host passes
+        // the base's own path (the lock records it under outputs; a machine option here would be relative).
         if let Some(imei) = ident.get("imei") {
             machine.insert("imei".into(), json!(imei));
         }
