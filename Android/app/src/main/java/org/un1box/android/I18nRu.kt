@@ -742,6 +742,18 @@ internal object I18nRu {
         put("Emulation boots the IPA inside the device; HyperHLE hands it to the external HyperHLE-Reborn app.", "Эмуляция: запускает IPA внутри устройства; HyperHLE: передаёт его внешнему приложению HyperHLE-Reborn.")
         put("Open in HyperHLE", "Открыть в HyperHLE")
         put("HyperHLE-Reborn is not installed or cannot open this file.", "HyperHLE-Reborn не установлен или не может открыть этот файл.")
+        put("Open IPA in HyperHLE", "Открыть IPA в HyperHLE")
+        put("Hands the chosen IPA to the external HyperHLE-Reborn app", "Передаёт выбранный IPA внешнему приложению HyperHLE-Reborn")
+        put("Grant folder access", "Разрешить доступ к папке")
+        put("Apps", "Приложения")
+        put("No apps yet. Pick an IPA above to add it.", "Приложений пока нет. Выберите IPA выше, чтобы добавить его.")
+        put("Choose HyperHLE's folder to add the IPA", "Выберите папку HyperHLE, чтобы добавить IPA")
+        put("Pick the folder under HyperHLE in the picker's sidebar", "Выберите папку внутри HyperHLE в боковой панели выбора")
+        put("HyperHLE folder granted", "Доступ к папке HyperHLE разрешён")
+        put("Couldn't copy the IPA into HyperHLE's folder", "Не удалось скопировать IPA в папку HyperHLE")
+        put("Couldn't open HyperHLE-Reborn", "Не удалось открыть HyperHLE-Reborn")
+        put("HyperHLE-Reborn isn't installed. Opening its download page.", "HyperHLE-Reborn не установлен. Открываю страницу загрузки.")
+        put("HyperHLE-Reborn is installed but its window would not open. Open it from your home screen.", "HyperHLE-Reborn установлен, но его окно не открылось. Запустите его с главного экрана.")
         put("Device record not found", "Запись устройства не найдена")
         put("Guest uses the host clock from the next start", "Гостевая система использует часы хоста с следующего запуска")
         put("Guest clock pinned; applies at the next start", "Часы гостевой системы зафиксированы; применится при следующем запуске")
@@ -1021,6 +1033,8 @@ internal object I18nRu {
         Regex("^Carrier: (.+)\$") to "Оператор: \$1",
         Regex("^To (.+)\$") to "Кому: \$1",
         Regex("^Remove (.+)\\?\$") to "Удалить \$1?",
+        Regex("^Remove ([^?].*)\$") to "Удалить \$1",
+        Regex("^Removed (.+)\$") to "Удалено: \$1",
         Regex("^Couldn't remove it: (.+)\$") to "Не удалось удалить: \$1",
         Regex("^Import ended: (.+)\$") to "Импорт завершён: \$1",
         Regex("^Couldn't import the device: (.+)\$") to "Не удалось импортировать устройство: \$1",

@@ -350,18 +350,83 @@ internal const val HYPERHLE_RELEASES_URL = "https://github.com/KlugKlugTG/HyperH
 private const val HYPERHLE_APPS_DIR = "HyperHLE_apps"
 private const val HYPERHLE_LEGACY_APPS_DIR = "touchHLE_apps"
 
-/** Finds the installed HyperHLE-Reborn package (any branding suffix) via its documents provider. */
+/** Package names HyperHLE has shipped under; a fork keeps its own applicationId, so all are tried. */
+private val HYPERHLE_PACKAGES = listOf(
+    "org.hyperhle.reborn", "org.hyperhle.reborn.unofficial", "org.touchhle.android"
+)
+
+/** HyperHLE's launcher activity: the fork reuses touchHLE's, whatever its package is called. */
+private const val HYPERHLE_MAIN_ACTIVITY = "org.touchhle.android.MainActivity"
+
+/**
+ * Finds the installed HyperHLE-Reborn package, whatever branding or applicationId the fork uses:
+ * through its documents provider first (its authority names it), then the package names it is
+ * known by, then any launcher app that calls itself HyperHLE.
+ */
 fun findHyperHlePackage(context: android.content.Context): String? {
-    val byProvider = runCatching {
-        context.packageManager.queryIntentContentProviders(
-            Intent("android.content.action.DOCUMENTS_PROVIDER"), 0
-        ).mapNotNull { it.providerInfo }
-            .firstOrNull { it.authority?.contains("hyperhle.reborn") == true }
-            ?.packageName
-    }.getOrNull()
+    val pm = context.packageManager
+    val providers = runCatching {
+        pm.queryIntentContentProviders(Intent("android.content.action.DOCUMENTS_PROVIDER"), 0)
+            .mapNotNull { it.providerInfo }
+    }.getOrDefault(emptyList())
+    // HyperHLE-Reborn itself first; plain touchHLE also exposes touchHLE_apps, so it only counts
+    // when nothing named HyperHLE is installed.
+    val byProvider = (providers.firstOrNull { info ->
+        info.authority.orEmpty().lowercase().contains("hyperhle") || info.packageName.lowercase().contains("hyperhle")
+    } ?: providers.firstOrNull { info ->
+        info.authority.orEmpty().lowercase().contains("touchhle") || info.packageName.lowercase().contains("touchhle")
+    })?.packageName
     if (byProvider != null) return byProvider
-    return listOf("org.hyperhle.reborn", "org.hyperhle.reborn.unofficial")
-        .firstOrNull { pkg -> runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess }
+    for (pkg in HYPERHLE_PACKAGES.take(2)) {
+        if (runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess) return pkg
+    }
+    val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    return runCatching {
+        pm.queryIntentActivities(launcher, 0).firstOrNull { info ->
+            val pkg = info.activityInfo.packageName.lowercase()
+            pkg.contains("hyperhle") || pkg.contains("touchhle") ||
+                info.loadLabel(pm).toString().lowercase().contains("hyperhle")
+        }?.activityInfo?.packageName
+    }.getOrNull()
+}
+
+/**
+ * Starts HyperHLE's own window. startActivity() is not limited by package visibility, so this tries
+ * the real launch intents instead of trusting a package query, and only reports failure when every
+ * one of them threw: its launcher intent, its known activity, then MAIN/LAUNCHER for the package.
+ * Callers must never send the user to a browser from here; a browser is only for the download page.
+ */
+internal fun launchHyperHle(context: android.content.Context): Boolean {
+    val pm = context.packageManager
+    val candidates = buildList {
+        findHyperHlePackage(context)?.let { add(it) }
+        runCatching {
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                .map { it.activityInfo.packageName }
+                .filter { p -> p.lowercase().let { it.contains("hyperhle") || it.contains("touchhle") } }
+        }.getOrDefault(emptyList()).forEach { add(it) }
+        HYPERHLE_PACKAGES.forEach { add(it) }
+    }.distinct()
+
+    for (pkg in candidates) {
+        val intents = listOfNotNull(
+            runCatching { pm.getLaunchIntentForPackage(pkg) }.getOrNull()
+                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            Intent(Intent.ACTION_MAIN).setClassName(pkg, HYPERHLE_MAIN_ACTIVITY).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                setPackage(pkg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+        )
+        for (intent in intents) {
+            if (runCatching { context.startActivity(intent) }.isSuccess) return true
+        }
+    }
+    return false
 }
 
 /** The persisted SAF tree the user granted for HyperHLE's files directory, if any. */
@@ -565,19 +630,25 @@ internal class HyperHleBridge(private val context: android.content.Context) {
         } else {
             hyperHleToast(context, "Couldn't copy the IPA into HyperHLE's folder", long = true)
         }
-        findHyperHlePackage(context)?.let { launch(it) }
+        if (!launchHyperHle(context)) {
+            hyperHleToast(context, "Couldn't open HyperHLE-Reborn", long = true)
+        }
     }
 
     /** Opens HyperHLE itself, which lists the folder's apps. A browser is only for the download page. */
     fun launch(pkg: String) {
-        try {
-            context.startActivity(Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_LAUNCHER)
-                setPackage(pkg)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            })
-        } catch (e: Exception) {
+        if (launchHyperHle(context)) return
+        // Only an absent app is a download problem; an installed one that would not open is not,
+        // and sending that user to a browser is exactly what made this look broken.
+        if (findHyperHlePackage(context) == null) {
+            hyperHleToast(context, "HyperHLE-Reborn isn't installed. Opening its download page.", long = true)
             openDownloadPage()
+        } else {
+            hyperHleToast(
+                context,
+                "HyperHLE-Reborn is installed but its window would not open. Open it from your home screen.",
+                long = true
+            )
         }
     }
 

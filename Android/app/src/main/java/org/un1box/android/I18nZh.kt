@@ -742,6 +742,18 @@ internal object I18nZh {
         put("Emulation boots the IPA inside the device; HyperHLE hands it to the external HyperHLE-Reborn app.", "模拟：在设备内运行 IPA；HyperHLE：交由外部 HyperHLE-Reborn 应用运行。")
         put("Open in HyperHLE", "在 HyperHLE 中打开")
         put("HyperHLE-Reborn is not installed or cannot open this file.", "未安装 HyperHLE-Reborn，或无法打开此文件。")
+        put("Open IPA in HyperHLE", "在 HyperHLE 中打开 IPA")
+        put("Hands the chosen IPA to the external HyperHLE-Reborn app", "将所选 IPA 交给外部 HyperHLE-Reborn 应用")
+        put("Grant folder access", "授予文件夹访问权限")
+        put("Apps", "应用")
+        put("No apps yet. Pick an IPA above to add it.", "还没有应用。请在上方选择 IPA 来添加。")
+        put("Choose HyperHLE's folder to add the IPA", "选择 HyperHLE 的文件夹以添加 IPA")
+        put("Pick the folder under HyperHLE in the picker's sidebar", "在选择器侧边栏中选择 HyperHLE 下的文件夹")
+        put("HyperHLE folder granted", "已获得 HyperHLE 文件夹的访问权限")
+        put("Couldn't copy the IPA into HyperHLE's folder", "无法将 IPA 复制到 HyperHLE 的文件夹")
+        put("Couldn't open HyperHLE-Reborn", "无法打开 HyperHLE-Reborn")
+        put("HyperHLE-Reborn isn't installed. Opening its download page.", "未安装 HyperHLE-Reborn。正在打开其下载页面。")
+        put("HyperHLE-Reborn is installed but its window would not open. Open it from your home screen.", "已安装 HyperHLE-Reborn，但无法打开其窗口。请从主屏幕打开它。")
         put("Device record not found", "未找到设备记录")
         put("Guest uses the host clock from the next start", "客户机从下次启动起使用主机时钟")
         put("Guest clock pinned; applies at the next start", "客户机时钟已固定；下次启动时生效")
@@ -1021,6 +1033,8 @@ internal object I18nZh {
         Regex("^Carrier: (.+)\$") to "运营商：\$1",
         Regex("^To (.+)\$") to "发送至 \$1",
         Regex("^Remove (.+)\\?\$") to "移除 \$1？",
+        Regex("^Remove ([^?].*)\$") to "移除 \$1",
+        Regex("^Removed (.+)\$") to "已移除 \$1",
         Regex("^Couldn't remove it: (.+)\$") to "无法移除：\$1",
         Regex("^Import ended: (.+)\$") to "导入结束：\$1",
         Regex("^Couldn't import the device: (.+)\$") to "无法导入设备：\$1",

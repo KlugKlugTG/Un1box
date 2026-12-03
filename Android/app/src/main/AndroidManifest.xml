@@ -15,8 +15,14 @@
         <intent>
             <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
         </intent>
+        <!-- Also finds a HyperHLE fork published under another applicationId by its launcher entry. -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
         <package android:name="org.hyperhle.reborn" />
         <package android:name="org.hyperhle.reborn.unofficial" />
+        <package android:name="org.touchhle.android" />
     </queries>
     <!-- The Jailbreak tab fetches package indexes from repositories the user types in, and those
          for these systems are http:// (Cydia's own sources are): Android refuses cleartext

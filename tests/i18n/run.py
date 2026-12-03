@@ -36,6 +36,8 @@ ACTIVITY = SRC / "MainActivity.kt"
 KEEP_ENGLISH = {
     "Un1box", "iOS", "iPad", "iPhone", "iPod", "Payload", "Info.plist", "Legacy Store",
     "English", "简体中文", "Русский", "ANGLE", "ARM64", "x86-64", "HTTP", "GPU", "GL", "vCPU", "CPU",
+    # an external app's own name, shown as it is branded
+    "HyperHLE Reborn", "HyperHLE",
     # glue a sentence is assembled from; the whole sentence is translated instead
     "Installing ", "Downloading ", " of ", "and ", " else ",
 }
