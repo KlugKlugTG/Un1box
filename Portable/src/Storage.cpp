@@ -1737,6 +1737,17 @@ static fs::path live_image_store(const fs::path &base, const fs::path &state) {
     return live;
 }
 }  // namespace lt
+// The panel= sizes a board's display can scan out (the engine's own limits: contrib/ios-app/qemu-ios-ui.c's
+// ios_devices): the CLCD boards take an even width of 64..1024 by 64..511 rows, the A4 pipe's width a multiple of
+// 16 with both sides 64..2047 inside iBoot's 9 MB display region (4 bytes a pixel), and the iPhone 5's panel is
+// fixed at 640x1136 -- its machine has no panel= property at all.
+struct PanelLimit {
+    long min_side, max_width, max_height, width_step, max_pixels;
+};
+static bool panel_fits(const PanelLimit &l, long width, long height) {
+    return width >= l.min_side && height >= l.min_side && width <= l.max_width && height <= l.max_height &&
+           width % l.width_step == 0 && (!l.max_pixels || width * height <= l.max_pixels);
+}
 lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, const char *const **argv, lt_error *e) {
     return lt::guard(e, [&] {
         lt::require(d && argc && argv, "null boot output");
@@ -1772,15 +1783,29 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
         const bool image_store = route.family != lt::BootFamily::A4 && lt::image_store_in_place(d->base / "nand");
         std::string machine = c->machine;
         auto option = [&](const std::string &k, const std::string &v) { machine += "," + k + "=" + escape(v); };
-        // A custom guest panel (Settings > Screen scaling) replaces the board's own geometry. The engine
-        // validates it against the board's panel_min/step/max and refuses the machine when it cannot fit.
+        // A custom guest panel (Settings > Screen scaling) replaces the board's own geometry. Check it here, not in
+        // the engine: the engine's panel= refusals are fatal machine-option errors, and the app runs the engine
+        // in-process, so its exit() would tear this process down while the engine's publisher still locks it
+        // (bionic's "pthread_mutex_lock called on a destroyed mutex"). Failing the boot says why instead.
         if (const char *width_text = std::getenv("LT_PANEL_WIDTH"); width_text && *width_text) {
             const char *height_text = std::getenv("LT_PANEL_HEIGHT");
             char *width_end = nullptr, *height_end = nullptr;
             const long width = std::strtol(width_text, &width_end, 10);
             const long height = height_text ? std::strtol(height_text, &height_end, 10) : 0;
-            if (width_end && *width_end == '\0' && height_end && *height_end == '\0' && width > 0 && height > 0)
+            if (width_end && *width_end == '\0' && height_end && *height_end == '\0' && width > 0 && height > 0) {
+                const std::string size = std::to_string(width) + " x " + std::to_string(height);
+                if (board == "n42ap")
+                    lt::require(false, "this device's display is fixed at 640 x 1136, so a " + size +
+                                            " panel cannot run on it (turn Custom resolution off)");
+                const bool a4 = board == "k48ap" || board == "n81ap" || board == "n90ap";
+                const PanelLimit limit = a4 ? PanelLimit{64, 2047, 2047, 16, 0x900000 / 4}
+                                            : PanelLimit{64, 1024, 511, 2, 0};
+                lt::require(panel_fits(limit, width, height),
+                            "this device cannot run a " + size + " panel: " +
+                                (a4 ? "its width must be a multiple of 16, both sides 64 to 2047, at most 2359296 pixels"
+                                    : "its width must be even, 64 to 1024 wide by 64 to 511 high"));
                 option("panel", std::to_string(width) + "x" + std::to_string(height));
+            }
         }
         if (n72) {
             option("boot-args", "amfi_allow_any_signature=1 cs_enforcement_disable=1");
