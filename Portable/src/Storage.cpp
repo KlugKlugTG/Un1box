@@ -1897,6 +1897,18 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
                        v.second.kind == lt::Json::Boolean ? (v.second.text == "true" ? "on" : "off") : v.second.text);
             }
         }
+        // A user-pinned guest clock (rtc-epoch, Unix seconds) lives in the device state, outside the
+        // prepared base, so editing it does not invalidate the base identity digest. 0 / absent = host clock.
+        if (!a6) {
+            std::ifstream rtc_file((d->state / "rtc-epoch").string());
+            std::string rtc_value;
+            if (rtc_file && std::getline(rtc_file, rtc_value)) {
+                // trim whitespace
+                while (!rtc_value.empty() && (rtc_value.back() == '\n' || rtc_value.back() == '\r' || rtc_value.back() == ' ')) rtc_value.pop_back();
+                if (!rtc_value.empty() && rtc_value != "0")
+                    option("rtc-epoch", rtc_value);
+            }
+        }
         // iOS then routes sound to the jack: stereo, without its speaker EQ and limiter (which cost guest CPU). The
         // iPhone 5 plays through its codec's port instead of the speaker amplifier's (engine hw/arm/cs42l65.c).
         if (c->headphones)

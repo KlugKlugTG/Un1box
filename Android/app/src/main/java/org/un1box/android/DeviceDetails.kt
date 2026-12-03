@@ -180,14 +180,17 @@ private fun Section(title: String, note: String? = null, content: @Composable Co
 internal fun pinGuestClock(context: Context, deviceId: String, epochSeconds: Long): String {
     if (deviceId.isEmpty()) return "Select a device first"
     return try {
-        val file = File(context.filesDir, "library/records/$deviceId/base/device.lock.json")
-        if (!file.isFile) return "Device record not found"
-        val lock = JSONObject(file.readText())
-        val machine = lock.optJSONObject("machine") ?: JSONObject().also { lock.put("machine", it) }
-        if (epochSeconds <= 0L) machine.remove("rtc-epoch") else machine.put("rtc-epoch", epochSeconds)
-        lock.put("machine", machine)
-        file.writeText(lock.toString())
-        if (epochSeconds <= 0L) "Guest uses the host clock from the next start" else "Guest clock pinned; applies at the next start"
+        val stateDir = File(context.filesDir, "library/records/$deviceId/state")
+        if (!File(context.filesDir, "library/records/$deviceId/base/device.lock.json").isFile) return "Device record not found"
+        stateDir.mkdirs()
+        val file = File(stateDir, "rtc-epoch")
+        if (epochSeconds <= 0L) {
+            file.delete()
+            "Guest uses the host clock from the next start"
+        } else {
+            file.writeText(epochSeconds.toString())
+            "Guest clock pinned; applies at the next start"
+        }
     } catch (e: Exception) {
         "Failed: ${e.message}"
     }
