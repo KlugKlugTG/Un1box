@@ -115,27 +115,36 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
     var fakeBattery by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var pinClock by remember { mutableStateOf(false) }
-    val hyperhleDownloadUrl = "https://github.com/KlugKlugTG/HyperHLE-Reborn/releases/download/v1.5.1/HyperHLE_Android_AArch64.zip"
-    val hyperhleInstalled = remember {
+    val hyperhleReleasesUrl = "https://github.com/KlugKlugTG/HyperHLE-Reborn/releases/latest"
+    val hyperhlePackages = listOf("org.hyperhle.reborn", "org.hyperhle.reborn.unofficial")
+    val hyperhlePackage = remember {
         val pm = context.packageManager
-        listOf("org.hyperhle.reborn", "org.hyperhle.reborn.unofficial").any { pkg ->
-            runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess
-        }
+        hyperhlePackages.firstOrNull { pkg -> runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess }
     }
     val hyperhleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        if (!hyperhleInstalled) {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hyperhleDownloadUrl)))
+        val pkg = hyperhlePackage
+        if (pkg == null) {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hyperhleReleasesUrl)))
             return@rememberLauncherForActivityResult
         }
         try {
             val intent = Intent(Intent.ACTION_VIEW, uri).apply {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 type = "application/octet-stream"
+                setPackage(pkg)
             }
             context.startActivity(intent)
         } catch (e: Exception) {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hyperhleDownloadUrl)))
+            try {
+                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    type = "application/octet-stream"
+                }
+                context.startActivity(intent)
+            } catch (e2: Exception) {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hyperhleReleasesUrl)))
+            }
         }
     }
     // The cellular drives need a modem: the iPhone boards have one, the iPods and the iPad not.
