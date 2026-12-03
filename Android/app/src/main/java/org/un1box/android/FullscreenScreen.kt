@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.ui.platform.testTag
 import java.util.Calendar
 import java.time.Instant
@@ -114,8 +115,19 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
     var fakeBattery by remember { mutableStateOf(false) }
     val context = LocalContext.current
     var pinClock by remember { mutableStateOf(false) }
+    val hyperhleDownloadUrl = "https://github.com/KlugKlugTG/HyperHLE-Reborn/releases/download/v1.5.1/HyperHLE_Android_AArch64.zip"
+    val hyperhleInstalled = remember {
+        val pm = context.packageManager
+        listOf("org.hyperhle.reborn", "org.hyperhle.reborn.unofficial").any { pkg ->
+            runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess
+        }
+    }
     val hyperhleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        if (!hyperhleInstalled) {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hyperhleDownloadUrl)))
+            return@rememberLauncherForActivityResult
+        }
         try {
             val intent = Intent(Intent.ACTION_VIEW, uri).apply {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -123,7 +135,7 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
             }
             context.startActivity(intent)
         } catch (e: Exception) {
-            android.widget.Toast.makeText(context, "HyperHLE-Reborn is not installed or cannot open this file.", android.widget.Toast.LENGTH_LONG).show()
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hyperhleDownloadUrl)))
         }
     }
     // The cellular drives need a modem: the iPhone boards have one, the iPods and the iPad not.
