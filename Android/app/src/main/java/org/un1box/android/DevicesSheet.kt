@@ -55,10 +55,15 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var renaming by remember { mutableStateOf<DeviceSummary?>(null) }
     var deleting by remember { mutableStateOf<DeviceSummary?>(null) }
-    val hyperhlePackages = listOf("org.hyperhle.reborn", "org.hyperhle.reborn.unofficial")
     val hyperhlePackage = remember {
         val pm = context.packageManager
-        hyperhlePackages.firstOrNull { pkg -> pm != null && runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess }
+        runCatching {
+            pm.getInstalledPackages(0).map { it.packageName }
+                .firstOrNull { it == "org.hyperhle.reborn" || it.startsWith("org.hyperhle.reborn.") }
+        }.getOrNull()
+            ?: listOf("org.hyperhle.reborn", "org.hyperhle.reborn.unofficial").firstOrNull { pkg ->
+                runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess
+            }
     }
     val hyperhleReleasesUrl = "https://github.com/KlugKlugTG/HyperHLE-Reborn/releases/latest"
     val hyperhleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -69,17 +74,19 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
             return@rememberLauncherForActivityResult
         }
         try {
-            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                type = "application/octet-stream"
-                setPackage(pkg)
+            val intent = Intent().apply {
+                component = android.content.ComponentName(pkg, "org.touchhle.android.MainActivity")
+                action = Intent.ACTION_VIEW
+                data = uri
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(intent)
         } catch (e: Exception) {
             try {
-                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    type = "application/octet-stream"
+                val intent = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_LAUNCHER)
+                    setPackage(pkg)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(intent)
             } catch (e2: Exception) {

@@ -116,10 +116,15 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
     val context = LocalContext.current
     var pinClock by remember { mutableStateOf(false) }
     val hyperhleReleasesUrl = "https://github.com/KlugKlugTG/HyperHLE-Reborn/releases/latest"
-    val hyperhlePackages = listOf("org.hyperhle.reborn", "org.hyperhle.reborn.unofficial")
     val hyperhlePackage = remember {
         val pm = context.packageManager
-        hyperhlePackages.firstOrNull { pkg -> runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess }
+        runCatching {
+            pm.getInstalledPackages(0).map { it.packageName }
+                .firstOrNull { it == "org.hyperhle.reborn" || it.startsWith("org.hyperhle.reborn.") }
+        }.getOrNull()
+            ?: listOf("org.hyperhle.reborn", "org.hyperhle.reborn.unofficial").firstOrNull { pkg ->
+                runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess
+            }
     }
     val hyperhleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -129,17 +134,22 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
             return@rememberLauncherForActivityResult
         }
         try {
-            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                type = "application/octet-stream"
-                setPackage(pkg)
+            // HyperHLE-Reborn does not register an intent filter for IPA files, so an
+            // ACTION_VIEW with the IPA uri never resolves. Launch its main activity by
+            // component name instead, handing the IPA uri along in case a future build reads it.
+            val intent = Intent().apply {
+                component = android.content.ComponentName(pkg, "org.touchhle.android.MainActivity")
+                action = Intent.ACTION_VIEW
+                data = uri
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             context.startActivity(intent)
         } catch (e: Exception) {
             try {
-                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    type = "application/octet-stream"
+                val intent = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_LAUNCHER)
+                    setPackage(pkg)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
                 context.startActivity(intent)
             } catch (e2: Exception) {
