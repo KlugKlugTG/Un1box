@@ -303,9 +303,6 @@ private fun PinClockDialog(host: GuestHost, onDismiss: () -> Unit) {
             DatePicker(state = dpState)
             Spacer(Modifier.height(8.dp))
             TimePicker(state = tpState)
-            Spacer(Modifier.height(8.dp))
-            Text("Pins the guest's RTC at boot via rtc-epoch; applies at the next start. Use \"Host clock\" for the real time.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             result?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         } },
         confirmButton = {

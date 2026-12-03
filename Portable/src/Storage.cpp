@@ -1911,7 +1911,11 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
             if (rtc_file && std::getline(rtc_file, rtc_value)) {
                 // trim whitespace
                 while (!rtc_value.empty() && (rtc_value.back() == '\n' || rtc_value.back() == '\r' || rtc_value.back() == ' ')) rtc_value.pop_back();
-                if (!rtc_value.empty() && rtc_value != "0")
+                // Only a non-negative integer is a valid epoch; anything else (garbage, a date string,
+                // a negative) is treated as "host clock" rather than handed to QEMU.
+                bool numeric = !rtc_value.empty();
+                for (char c : rtc_value) if (c < '0' || c > '9') { numeric = false; break; }
+                if (numeric && rtc_value != "0")
                     option("rtc-epoch", rtc_value);
             }
         }
