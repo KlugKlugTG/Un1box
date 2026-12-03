@@ -36,7 +36,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.ui.platform.testTag
 import java.util.Calendar
 import java.time.Instant
@@ -114,35 +116,8 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
     var fakeCall by remember { mutableStateOf(false) }
     var fakeSms by remember { mutableStateOf(false) }
     var fakeBattery by remember { mutableStateOf(false) }
-    val context = LocalContext.current
     var pinClock by remember { mutableStateOf(false) }
-    val hyperhleReleasesUrl = "https://github.com/KlugKlugTG/HyperHLE-Reborn/releases/latest"
-    val hyperhlePackage = remember { findHyperHlePackage(context) }
-    val hyperhleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val pkg = hyperhlePackage
-        if (pkg == null) {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hyperhleReleasesUrl)))
-            return@rememberLauncherForActivityResult
-        }
-        // Auto-place the IPA into HyperHLE's touchHLE_apps dir (shows in its picker), without running it.
-        val placed = placeIpaInHyperHle(context, uri)
-        if (placed) {
-            android.widget.Toast.makeText(context, "Placed in HyperHLE apps", android.widget.Toast.LENGTH_SHORT).show()
-        } else if (hyperHleTreeUri(context) == null) {
-            android.widget.Toast.makeText(context, "Grant HyperHLE folder access in the Devices sheet first", android.widget.Toast.LENGTH_LONG).show()
-        }
-        try {
-            val intent = Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_LAUNCHER)
-                setPackage(pkg)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-        } catch (e: Exception) {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hyperhleReleasesUrl)))
-        }
-    }
+    val hyperHle = rememberHyperHleBridge()
     // The cellular drives need a modem: the iPhone boards have one, the iPods and the iPad not.
     val cellular = host.selected?.board in setOf("m68ap", "n82ap", "n88ap", "n90ap")
     val enabled = host.running
@@ -194,7 +169,7 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
                         onClick = { menu = false; pinClock = true }, enabled = host.selected != null, modifier = Modifier.testTag("pin_clock"))
                     if (host.settings.executionMode == ExecutionMode.HYPERHLE) {
                         DropdownMenuItem(text = { Text("Open in HyperHLE") }, leadingIcon = { Icon(LtIcons.Play, null) },
-                            onClick = { menu = false; hyperhleLauncher.launch("*/*") }, modifier = Modifier.testTag("open_hyperhle"))
+                            onClick = { menu = false; hyperHle.start() }, modifier = Modifier.testTag("open_hyperhle"))
                     }
                     DropdownMenuItem(text = { Text("Inspect frames") }, leadingIcon = { Icon(LtIcons.Timeline, null) },
                         onClick = { menu = false; host.openHitch() }, enabled = host.status in listOf("running", "paused"))
@@ -366,6 +341,14 @@ private fun PinClockDialog(host: GuestHost, onDismiss: () -> Unit) {
 
 private const val HYPERHLE_PREFS = "hyperhle"
 private const val HYPERHLE_TREE_KEY = "treeUri"
+internal const val HYPERHLE_RELEASES_URL = "https://github.com/KlugKlugTG/HyperHLE-Reborn/releases/latest"
+
+/**
+ * The folder HyperHLE-Reborn's app picker lists apps from. This fork renamed it from
+ * touchHLE_apps and copies the old one forward on its first run, so both names are looked for.
+ */
+private const val HYPERHLE_APPS_DIR = "HyperHLE_apps"
+private const val HYPERHLE_LEGACY_APPS_DIR = "touchHLE_apps"
 
 /** Finds the installed HyperHLE-Reborn package (any branding suffix) via its documents provider. */
 fun findHyperHlePackage(context: android.content.Context): String? {
@@ -388,29 +371,88 @@ fun hyperHleTreeUri(context: android.content.Context): Uri? {
     return runCatching { Uri.parse(raw) }.getOrNull()
 }
 
-/** Persists a folder grant made through ACTION_OPEN_DOCUMENT_TREE (HyperHLE's files directory). */
+/**
+ * The document the folder picker opens at: HyperHLE's own files folder, addressed through its
+ * documents provider. Android 11+ will not let the picker anywhere near Android/data by path (and
+ * MANAGE_EXTERNAL_STORAGE does not help either), but HyperHLE publishes that same directory as a
+ * documents-provider root, and a folder picked there is granted to us normally. The apps folder
+ * inside it is the actual target; this root always exists, even before HyperHLE's first run.
+ */
+private fun hyperHleAppsDocumentUri(context: android.content.Context): Uri? {
+    val pkg = findHyperHlePackage(context) ?: return null
+    return runCatching { DocumentsContract.buildDocumentUri("$pkg.provider", "root") }.getOrNull()
+}
+
+/** ACTION_OPEN_DOCUMENT_TREE, opened inside HyperHLE's apps folder so the user just confirms it. */
+internal class HyperHleFolderContract : ActivityResultContract<Unit?, Uri?>() {
+    override fun createIntent(context: android.content.Context, input: Unit?): Intent {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+        )
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            hyperHleAppsDocumentUri(context)?.let { intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, it) }
+        }
+        return intent
+    }
+
+    override fun parseResult(resultCode: Int, intent: Intent?): Uri? =
+        if (resultCode == android.app.Activity.RESULT_OK) intent?.data else null
+}
+
+/** Whether [uri] is a tree inside HyperHLE's own directory rather than some other folder. */
+private fun isHyperHleTree(context: android.content.Context, uri: Uri): Boolean {
+    val pkg = findHyperHlePackage(context) ?: return false
+    if (uri.authority == "$pkg.provider") return true
+    // A folder picked through internal storage still counts, as long as it is HyperHLE's own dir
+    // (older devices let the picker there; Android 11+ refuses before we ever see it).
+    val treeId = runCatching { DocumentsContract.getTreeDocumentId(uri) }.getOrNull() ?: return false
+    return uri.authority == "com.android.externalstorage.documents" && treeId.contains(pkg)
+}
+
+/**
+ * Persists a folder grant for HyperHLE's apps folder, after checking it really is that folder and
+ * that the grant actually works both ways.
+ */
 fun rememberHyperHleTree(context: android.content.Context, uri: Uri): Boolean {
-    return try {
+    if (!isHyperHleTree(context, uri)) return false
+    val kept = try {
         context.contentResolver.takePersistableUriPermission(
             uri,
             Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         )
-        context.getSharedPreferences(HYPERHLE_PREFS, android.content.Context.MODE_PRIVATE)
-            .edit().putString(HYPERHLE_TREE_KEY, uri.toString()).apply()
         true
     } catch (e: Exception) {
         false
     }
+    if (!kept) return false
+    val usable = hyperHleAppsDir(context, uri)?.let { it.canRead() && it.canWrite() } == true
+    if (!usable) {
+        runCatching {
+            context.contentResolver.releasePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
+        return false
+    }
+    context.getSharedPreferences(HYPERHLE_PREFS, android.content.Context.MODE_PRIVATE)
+        .edit().putString(HYPERHLE_TREE_KEY, uri.toString()).apply()
+    return true
 }
 
-private fun hyperHleAppsDir(context: android.content.Context): androidx.documentfile.provider.DocumentFile? {
-    val tree = hyperHleTreeUri(context) ?: return null
+private fun hyperHleAppsDir(context: android.content.Context, tree: Uri? = hyperHleTreeUri(context)): androidx.documentfile.provider.DocumentFile? {
+    if (tree == null) return null
     val root = runCatching { androidx.documentfile.provider.DocumentFile.fromTreeUri(context, tree) }.getOrNull()
         ?: return null
-    return root.findFile("touchHLE_apps")?.takeIf { it.isDirectory } ?: root.createDirectory("touchHLE_apps")
+    // The picker may have handed over the apps folder itself, or HyperHLE's files folder holding it.
+    if (root.name == HYPERHLE_APPS_DIR || root.name == HYPERHLE_LEGACY_APPS_DIR) return root
+    val existing = listOf(HYPERHLE_APPS_DIR, HYPERHLE_LEGACY_APPS_DIR)
+        .firstNotNullOfOrNull { name -> root.findFile(name)?.takeIf { it.isDirectory } }
+    if (existing != null) return existing
+    return runCatching { root.createDirectory(HYPERHLE_APPS_DIR) }.getOrNull()
 }
 
-/** Copies [ipaUri] into HyperHLE-Reborn's touchHLE_apps directory (via the granted folder), so it
+/** Copies [ipaUri] into HyperHLE-Reborn's apps directory (via the granted folder), so it
  *  shows up in HyperHLE's app picker. Returns true on success. Does not launch/run the app. */
 fun placeIpaInHyperHle(context: android.content.Context, ipaUri: Uri): Boolean {
     return try {
@@ -433,7 +475,7 @@ fun placeIpaInHyperHle(context: android.content.Context, ipaUri: Uri): Boolean {
     }
 }
 
-/** Lists the file names in HyperHLE-Reborn's touchHLE_apps directory (via the granted folder). */
+/** Lists the file names in HyperHLE-Reborn's apps directory (via the granted folder). */
 fun listHyperHleApps(context: android.content.Context): List<String> {
     return try {
         hyperHleAppsDir(context)?.listFiles()?.mapNotNull { it.name }?.sorted() ?: emptyList()
@@ -442,11 +484,124 @@ fun listHyperHleApps(context: android.content.Context): List<String> {
     }
 }
 
-/** Deletes [name] from HyperHLE-Reborn's touchHLE_apps directory (via the granted folder). */
+/** Deletes [name] from HyperHLE-Reborn's apps directory (via the granted folder). */
 fun removeHyperHleApp(context: android.content.Context, name: String): Boolean {
     return try {
         hyperHleAppsDir(context)?.findFile(name)?.delete() ?: false
     } catch (e: Exception) {
         false
     }
+}
+
+private fun hyperHleToast(context: android.content.Context, text: String, long: Boolean = false) {
+    android.widget.Toast.makeText(
+        context, text, if (long) android.widget.Toast.LENGTH_LONG else android.widget.Toast.LENGTH_SHORT
+    ).show()
+}
+
+/**
+ * The HyperHLE side of the mode, shared by the full-screen menu and the Devices sheet: pick an IPA,
+ * copy it into HyperHLE's apps folder without running it, and open HyperHLE so it shows up in its
+ * picker. HyperHLE takes no file through an intent (its view filter is commented out), so the copy
+ * has to be ours, and it goes through the one grant Android 11+ still allows: HyperHLE's own
+ * documents-provider folder, picked once through the folder picker.
+ */
+internal class HyperHleBridge(private val context: android.content.Context) {
+    /** Bumped when the folder grant or its contents change, so a listing can key off it. */
+    var revision by mutableStateOf(0)
+        private set
+
+    /** Set by [rememberHyperHleBridge] to the pickers this composition owns. */
+    var pickIpa: () -> Unit = {}
+    var pickFolder: () -> Unit = {}
+    private var pendingIpa: Uri? = null
+
+    fun hasFolder(): Boolean = hyperHleTreeUri(context) != null
+    fun apps(): List<String> = listHyperHleApps(context)
+    fun refresh() { revision++ }
+    fun openFolderPicker() = pickFolder()
+
+    fun remove(name: String) {
+        if (removeHyperHleApp(context, name)) {
+            hyperHleToast(context, "Removed $name")
+            revision++
+        }
+    }
+
+    /** "Open IPA in HyperHLE": download page when it isn't installed, otherwise choose an IPA. */
+    fun start() {
+        if (findHyperHlePackage(context) == null) {
+            openDownloadPage()
+            return
+        }
+        pickIpa()
+    }
+
+    fun acceptIpa(uri: Uri) {
+        val pkg = findHyperHlePackage(context) ?: run { openDownloadPage(); return }
+        if (placeIpaInHyperHle(context, uri)) {
+            hyperHleToast(context, "Placed in HyperHLE apps")
+            revision++
+            launch(pkg)
+            return
+        }
+        // No usable folder yet: keep the IPA, ask for the folder once, then place it.
+        pendingIpa = uri
+        hyperHleToast(context, "Choose HyperHLE's folder to add the IPA", long = true)
+        pickFolder()
+    }
+
+    fun acceptFolder(tree: Uri) {
+        if (!rememberHyperHleTree(context, tree)) {
+            hyperHleToast(context, "Pick the folder under HyperHLE in the picker's sidebar", long = true)
+            return
+        }
+        revision++
+        val ipa = pendingIpa ?: run { hyperHleToast(context, "HyperHLE folder granted"); return }
+        pendingIpa = null
+        if (placeIpaInHyperHle(context, ipa)) {
+            hyperHleToast(context, "Placed in HyperHLE apps")
+            revision++
+        } else {
+            hyperHleToast(context, "Couldn't copy the IPA into HyperHLE's folder", long = true)
+        }
+        findHyperHlePackage(context)?.let { launch(it) }
+    }
+
+    /** Opens HyperHLE itself, which lists the folder's apps. A browser is only for the download page. */
+    fun launch(pkg: String) {
+        try {
+            context.startActivity(Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                setPackage(pkg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+        } catch (e: Exception) {
+            openDownloadPage()
+        }
+    }
+
+    private fun openDownloadPage() {
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(HYPERHLE_RELEASES_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }
+    }
+}
+
+/** The bridge with its two pickers attached; the IPA and folder pickers survive recomposition. */
+@Composable
+internal fun rememberHyperHleBridge(): HyperHleBridge {
+    val context = LocalContext.current
+    val bridge = remember { HyperHleBridge(context) }
+    val ipaPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) bridge.acceptIpa(uri)
+    }
+    val folderPicker = rememberLauncherForActivityResult(HyperHleFolderContract()) { tree ->
+        if (tree != null) bridge.acceptFolder(tree)
+    }
+    bridge.pickIpa = { ipaPicker.launch("*/*") }
+    bridge.pickFolder = { folderPicker.launch(Unit) }
+    return bridge
 }
