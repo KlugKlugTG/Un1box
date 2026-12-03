@@ -196,8 +196,10 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
                     }
                     DropdownMenuItem(text = { Text("Pin clock/date") }, leadingIcon = { Icon(LtIcons.History, null) },
                         onClick = { menu = false; pinClock = true }, enabled = host.selected != null, modifier = Modifier.testTag("pin_clock"))
-                    DropdownMenuItem(text = { Text("Open in HyperHLE") }, leadingIcon = { Icon(LtIcons.Play, null) },
-                        onClick = { menu = false; hyperhleLauncher.launch("*/*") }, modifier = Modifier.testTag("open_hyperhle"))
+                    if (host.settings.executionMode == ExecutionMode.HYPERHLE) {
+                        DropdownMenuItem(text = { Text("Open in HyperHLE") }, leadingIcon = { Icon(LtIcons.Play, null) },
+                            onClick = { menu = false; hyperhleLauncher.launch("*/*") }, modifier = Modifier.testTag("open_hyperhle"))
+                    }
                     DropdownMenuItem(text = { Text("Inspect frames") }, leadingIcon = { Icon(LtIcons.Timeline, null) },
                         onClick = { menu = false; host.openHitch() }, enabled = host.status in listOf("running", "paused"))
                     DropdownMenuItem(text = { Text("Performance overlay: ${host.settings.overlay.label}") }, leadingIcon = { Icon(LtIcons.Speed, null) },
