@@ -49,7 +49,7 @@ const val FAKE_SMS_OFFERED = false
 /** Whether the fullscreen menu offers the fake battery. Not offered: the write reaches the
  *  machine (no refusal, the model's gauge and PMU voltage follow), but the guest does not show
  *  the level -- the iOS 7.1.2 side needs the power-event nudge the TODO records. */
-const val FAKE_BATTERY_OFFERED = false
+const val FAKE_BATTERY_OFFERED = true
 
 /** Whether Settings offers the bundled ANGLE provider. It is staged, selectable and permitted in
  *  code, but not offered: choosing it boots the guest and then a null GL entry on the engine's
