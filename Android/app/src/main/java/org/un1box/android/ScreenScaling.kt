@@ -80,7 +80,8 @@ internal fun resolutionPresets(board: String?): List<IntSize> = when {
     board == null -> listOf(IntSize(320, 480))
     board.startsWith("k48") -> listOf(IntSize(768, 1024), IntSize(1024, 768))
     board.startsWith("n81") || board.startsWith("n90") -> listOf(IntSize(640, 960), IntSize(960, 640))
-    else -> listOf(screenPixels(board)) // CLCD / iPhone 5: only the native panel boots
+    board.startsWith("n42") -> listOf(IntSize(640, 1136))
+    else -> listOf(IntSize(320, 480), IntSize(480, 320)) // CLCD: native + landscape (free-form allowed up to engine limits)
 }
 
 /** The largest whole multiple of [pixels] that fits a room of so many physical pixels; 0 when not even 1x does. */

@@ -1738,9 +1738,9 @@ static fs::path live_image_store(const fs::path &base, const fs::path &state) {
 }
 }  // namespace lt
 // The panel= sizes a board's display can scan out (the engine's own limits: contrib/ios-app/qemu-ios-ui.c's
-// ios_devices): the A4 pipe's width a multiple of 16 with both sides 64..2047 inside iBoot's 9 MB display region
-// (4 bytes a pixel), and the CLCD boards' and the iPhone 5's panels are fixed -- only their native sizes boot
-// cleanly (a larger CLCD panel distorts iBoot's logo and leaves a black screen), so any custom panel is rejected.
+// ios_devices): the CLCD boards take an even width of 64..1024 by 64..511 rows, the A4 pipe's width a multiple of
+// 16 with both sides 64..2047 inside iBoot's 9 MB display region (4 bytes a pixel), and the iPhone 5's panel is
+// fixed at 640x1136 -- its machine has no panel= property at all.
 struct PanelLimit {
     long min_side, max_width, max_height, width_step, max_pixels;
 };
@@ -1798,13 +1798,12 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
                     lt::require(false, "this device's display is fixed at 640 x 1136, so a " + size +
                                             " panel cannot run on it (turn Custom resolution off)");
                 const bool a4 = board == "k48ap" || board == "n81ap" || board == "n90ap";
-                if (!a4)
-                    lt::require(false, "this device's display is fixed at 320 x 480, so a " + size +
-                                            " panel cannot run on it (turn Custom resolution off)");
-                const PanelLimit limit = PanelLimit{64, 2047, 2047, 16, 0x900000 / 4};
+                const PanelLimit limit = a4 ? PanelLimit{64, 2047, 2047, 16, 0x900000 / 4}
+                                            : PanelLimit{64, 1024, 511, 2, 0};
                 lt::require(panel_fits(limit, width, height),
                             "this device cannot run a " + size + " panel: " +
-                                "its width must be a multiple of 16, both sides 64 to 2047, at most 2359296 pixels");
+                                (a4 ? "its width must be a multiple of 16, both sides 64 to 2047, at most 2359296 pixels"
+                                    : "its width must be even, 64 to 1024 wide by 64 to 511 high"));
                 option("panel", std::to_string(width) + "x" + std::to_string(height));
             }
         }
