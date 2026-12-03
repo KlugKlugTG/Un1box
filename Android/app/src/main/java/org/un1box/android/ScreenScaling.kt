@@ -458,9 +458,10 @@ private fun PreviewDevice(skin: DeviceSkin, pixels: IntSize, scale: Float, degre
         val (uprightW, uprightH) = if (landscape) h to w else w to h
         val up = with(LocalDensity.current) { uprightW.toDp() to uprightH.toDp() }
         Box(Modifier.requiredSize(up.first, up.second).graphicsLayer { rotationZ = degrees }, contentAlignment = Alignment.Center) {
-            val place = if (fits) Modifier else Modifier.wrapContentSize(unbounded = true).then(centredOnScreen(skin, mmScale))
+            val placement = skin.screenPlacement(pixels)
+            val place = if (fits) Modifier else Modifier.wrapContentSize(unbounded = true).then(centredOnScreen(skin, mmScale, placement))
             val size = with(LocalDensity.current) { screenPx.width.toDp() to screenPx.height.toDp() }
-            DeviceBody(skin, mmScale, size, place, controls = false, screen = content)
+            DeviceBody(skin, mmScale, size, place, controls = false, placement = placement, screen = content)
         }
     }
 }

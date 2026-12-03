@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 
 /** Hardware button ids shared with the runtime (QEMU_IOS_BUTTON_*). */
 internal object GuestButton { const val HOME = 0; const val POWER = 1; const val VOLUME_UP = 2; const val VOLUME_DOWN = 3 }
@@ -73,14 +74,33 @@ internal data class DeviceSkin(
 }
 
 /**
+ * The glass rectangle the guest panel fills, in millimetres: the skin's own screen area when the panel has the
+ * board's aspect, else the largest rectangle of the panel's aspect centred in it, so a custom resolution draws a
+ * screen that shape instead of the board's.
+ */
+internal data class ScreenPlacement(val left: Float, val top: Float, val width: Float, val height: Float)
+
+internal fun DeviceSkin.screenPlacement(pixels: IntSize?): ScreenPlacement {
+    val placement = ScreenPlacement(screenLeft, screenTop, screenWidth, screenHeight)
+    if (pixels == null || pixels.width <= 0 || pixels.height <= 0) return placement
+    val panelAspect = pixels.width.toFloat() / pixels.height
+    val screenAspect = screenWidth / screenHeight
+    if (abs(panelAspect - screenAspect) < 0.001f) return placement
+    val width: Float; val height: Float
+    if (panelAspect > screenAspect) { width = screenWidth; height = screenWidth / panelAspect }
+    else { height = screenHeight; width = screenHeight * panelAspect }
+    return ScreenPlacement(screenLeft + (screenWidth - width) / 2, screenTop + (screenHeight - height) / 2, width, height)
+}
+
+/**
  * The guest screen inside a drawn device, scaled to the largest size that fits, with its
  * Home, Sleep/Wake and volume buttons as real controls (press and hold is forwarded as
  * held, so the power-off slider and screenshots work as on hardware).
  */
 @Composable
 internal fun DeviceFrame(skin: DeviceSkin, enabled: Boolean, button: (Int, Boolean) -> Unit, screen: @Composable (Modifier) -> Unit,
-                         modifier: Modifier = Modifier, haptics: Boolean = true, pixels: IntSize? = null, multiple: Int = 0,
-                         realPxPerMm: Float? = null) {
+                         modifier: Modifier = Modifier, haptics: Boolean = true, pixels: IntSize? = null, panel: IntSize? = null,
+                         multiple: Int = 0, realPxPerMm: Float? = null) {
     // Not clipped: the device page lets the drawn device run under its dock and off the screen's edges.
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val density = LocalDensity.current.density
@@ -89,7 +109,8 @@ internal fun DeviceFrame(skin: DeviceSkin, enabled: Boolean, button: (Int, Boole
         SideEffect { DeviceViewRoom.size = room }
         // Pixel perfect (pixels given): a whole multiple of the screen's pixels, the screen exactly that many physical
         // pixels (the drawn millimetres are a hair off the panel's aspect). Real size: the phone's measured density.
-        val fit = deviceViewFit(skin, pixels ?: IntSize(320, 480), maxWidth.value, maxHeight.value, density,
+        val placement = skin.screenPlacement(panel)
+        val fit = deviceViewFit(skin, panel ?: pixels ?: IntSize(320, 480), maxWidth.value, maxHeight.value, density,
             if (pixels != null) ScreenScaling.PIXEL_PERFECT else ScreenScaling.SMOOTH, multiple, realPxPerMm)
         val whole = fit.whole
         val scale = fit.scale
@@ -97,16 +118,16 @@ internal fun DeviceFrame(skin: DeviceSkin, enabled: Boolean, button: (Int, Boole
         val feedback = LocalHapticFeedback.current
         val haptic = { if (haptics) feedback.performHapticFeedback(HapticFeedbackType.LongPress) }
         // When only the screen fits, the device is drawn around it centred on the screen and cut off at the edges.
-        val crop = if (fit.cropped) Modifier.wrapContentSize(unbounded = true).then(centredOnScreen(skin, scale)) else Modifier
-        DeviceBody(skin, scale, screenSize, crop, controls = true, enabled = enabled, button = button, haptic = haptic, screen = screen)
+        val crop = if (fit.cropped) Modifier.wrapContentSize(unbounded = true).then(centredOnScreen(skin, scale, placement)) else Modifier
+        DeviceBody(skin, scale, screenSize, crop, controls = true, placement = placement, enabled = enabled, button = button, haptic = haptic, screen = screen)
     }
 }
 
 /** The offset that puts the drawn device's screen, rather than its body, in the middle of its room. */
-internal fun centredOnScreen(skin: DeviceSkin, scale: Float): Modifier {
+internal fun centredOnScreen(skin: DeviceSkin, scale: Float, placement: ScreenPlacement = skin.screenPlacement(null)): Modifier {
     val m = DEVICE_MARGIN
-    return Modifier.offset(((skin.width + 2 * m) / 2 - (m + skin.screenLeft + skin.screenWidth / 2)).times(scale).dp,
-        ((skin.height + 2 * m) / 2 - (m + skin.screenTop + skin.screenHeight / 2)).times(scale).dp)
+    return Modifier.offset(((skin.width + 2 * m) / 2 - (m + placement.left + placement.width / 2)).times(scale).dp,
+        ((skin.height + 2 * m) / 2 - (m + placement.top + placement.height / 2)).times(scale).dp)
 }
 
 /**
@@ -116,6 +137,7 @@ internal fun centredOnScreen(skin: DeviceSkin, scale: Float): Modifier {
  */
 @Composable
 internal fun DeviceBody(skin: DeviceSkin, scale: Float, screenSize: Pair<Dp, Dp>?, modifier: Modifier, controls: Boolean,
+                        placement: ScreenPlacement = skin.screenPlacement(null),
                         enabled: Boolean = false, button: (Int, Boolean) -> Unit = { _, _ -> }, haptic: () -> Unit = {},
                         screen: @Composable (Modifier) -> Unit) {
     val margin = DEVICE_MARGIN
@@ -139,8 +161,8 @@ internal fun DeviceBody(skin: DeviceSkin, scale: Float, screenSize: Pair<Dp, Dp>
             .shadow(mm(4f), body, ambientColor = Color.Black, spotColor = Color.Black)
             .background(Brush.linearGradient(skin.rim), body).padding(mm(skin.rimWidth))
             .background(skin.face, RoundedCornerShape(mm(skin.corner - skin.rimWidth)))) {
-            screen(Modifier.offset(mm(skin.screenLeft - skin.rimWidth), mm(skin.screenTop - skin.rimWidth))
-                .size(screenSize?.first ?: mm(skin.screenWidth), screenSize?.second ?: mm(skin.screenHeight)))
+            screen(Modifier.offset(mm(placement.left - skin.rimWidth), mm(placement.top - skin.rimWidth))
+                .size(screenSize?.first ?: mm(placement.width), screenSize?.second ?: mm(placement.height)))
             HomeButton(Modifier.offset(mm(skin.width / 2 - skin.homeDiameter / 2 - skin.rimWidth), mm(skin.homeCenterY - skin.homeDiameter / 2 - skin.rimWidth))
                 .size(mm(skin.homeDiameter)), controls, enabled, button, haptic)
         }
