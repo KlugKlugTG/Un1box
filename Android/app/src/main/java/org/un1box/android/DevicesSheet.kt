@@ -73,25 +73,19 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hyperhleReleasesUrl)))
             return@rememberLauncherForActivityResult
         }
+        val placed = placeIpaInHyperHle(context, pkg, uri)
+        if (placed) {
+            android.widget.Toast.makeText(context, "Placed in HyperHLE apps", android.widget.Toast.LENGTH_SHORT).show()
+        }
         try {
-            val intent = Intent().apply {
-                component = android.content.ComponentName(pkg, "org.touchhle.android.MainActivity")
-                action = Intent.ACTION_VIEW
-                data = uri
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val intent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                setPackage(pkg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
         } catch (e: Exception) {
-            try {
-                val intent = Intent(Intent.ACTION_MAIN).apply {
-                    addCategory(Intent.CATEGORY_LAUNCHER)
-                    setPackage(pkg)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
-            } catch (e2: Exception) {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hyperhleReleasesUrl)))
-            }
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hyperhleReleasesUrl)))
         }
     }
     BackHandler(onBack = onDismiss)

@@ -36,6 +36,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import java.io.FileOutputStream
 import androidx.compose.ui.platform.testTag
 import java.util.Calendar
 import java.time.Instant
@@ -133,28 +136,20 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hyperhleReleasesUrl)))
             return@rememberLauncherForActivityResult
         }
+        // Auto-place the IPA into HyperHLE's touchHLE_apps dir (shows in its picker), without running it.
+        val placed = placeIpaInHyperHle(context, pkg, uri)
+        if (placed) {
+            android.widget.Toast.makeText(context, "Placed in HyperHLE apps", android.widget.Toast.LENGTH_SHORT).show()
+        }
         try {
-            // HyperHLE-Reborn does not register an intent filter for IPA files, so an
-            // ACTION_VIEW with the IPA uri never resolves. Launch its main activity by
-            // component name instead, handing the IPA uri along in case a future build reads it.
-            val intent = Intent().apply {
-                component = android.content.ComponentName(pkg, "org.touchhle.android.MainActivity")
-                action = Intent.ACTION_VIEW
-                data = uri
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val intent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_LAUNCHER)
+                setPackage(pkg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
         } catch (e: Exception) {
-            try {
-                val intent = Intent(Intent.ACTION_MAIN).apply {
-                    addCategory(Intent.CATEGORY_LAUNCHER)
-                    setPackage(pkg)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
-            } catch (e2: Exception) {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hyperhleReleasesUrl)))
-            }
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hyperhleReleasesUrl)))
         }
     }
     // The cellular drives need a modem: the iPhone boards have one, the iPods and the iPad not.
@@ -376,4 +371,64 @@ private fun PinClockDialog(host: GuestHost, onDismiss: () -> Unit) {
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } })
+}
+
+/** Copies [ipaUri] into HyperHLE-Reborn's touchHLE_apps directory via its exported DocumentsProvider,
+ *  so it shows up in HyperHLE's app picker. Returns true on success. Does not launch/run the app. */
+fun placeIpaInHyperHle(context: android.content.Context, pkg: String, ipaUri: Uri): Boolean {
+    return try {
+        val authority = "$pkg.provider"
+        val rootDocId = "root"
+        val rootUri = DocumentsContract.buildDocumentUri(authority, rootDocId)
+
+        // Find or create touchHLE_apps under the root.
+        var appsUri: Uri? = null
+        context.contentResolver.query(
+            DocumentsContract.buildChildDocumentsUriUsingTree(rootUri, rootDocId),
+            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE),
+            null, null, null
+        )?.use { c ->
+            val nameIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            val idIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            while (c.moveToNext()) {
+                if (nameIdx >= 0 && mimeIdx >= 0 && idIdx >= 0 &&
+                    c.getString(nameIdx) == "touchHLE_apps" &&
+                    c.getString(mimeIdx) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    val id = c.getString(idIdx)
+                    appsUri = DocumentsContract.buildDocumentUri(authority, id)
+                }
+            }
+        }
+        if (appsUri == null) {
+            appsUri = DocumentsContract.createDocument(
+                context.contentResolver, rootUri,
+                DocumentsContract.Document.MIME_TYPE_DIR, "touchHLE_apps"
+            )
+        }
+        if (appsUri == null) return false
+
+        // Derive a file name from the picked uri.
+        var fileName = "imported.ipa"
+        context.contentResolver.query(ipaUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) c.getString(idx)?.let { if (it.isNotBlank()) fileName = it }
+            }
+        }
+
+        val newDocUri = DocumentsContract.createDocument(
+            context.contentResolver, appsUri, "application/octet-stream", fileName
+        ) ?: return false
+
+        context.contentResolver.openFileDescriptor(newDocUri, "w")?.use { pfd ->
+            FileOutputStream(pfd.fileDescriptor).use { out ->
+                context.contentResolver.openInputStream(ipaUri)?.use { inp -> inp.copyTo(out) }
+                    ?: return false
+            }
+        } ?: return false
+        true
+    } catch (e: Exception) {
+        false
+    }
 }
