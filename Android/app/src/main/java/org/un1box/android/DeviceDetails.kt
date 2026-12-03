@@ -176,6 +176,23 @@ private fun Section(title: String, note: String? = null, content: @Composable Co
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp)) }
 }
 
+/** Pin (or clear) the guest's RTC via the device lock's machine.rtc-epoch; applied at the next start (0 = host clock). */
+internal fun pinGuestClock(context: Context, deviceId: String, epochSeconds: Long): String {
+    if (deviceId.isEmpty()) return "Select a device first"
+    return try {
+        val file = File(context.filesDir, "library/records/$deviceId/base/device.lock.json")
+        if (!file.isFile) return "Device record not found"
+        val lock = JSONObject(file.readText())
+        val machine = lock.optJSONObject("machine") ?: JSONObject().also { lock.put("machine", it) }
+        if (epochSeconds <= 0L) machine.remove("rtc-epoch") else machine.put("rtc-epoch", epochSeconds)
+        lock.put("machine", machine)
+        file.writeText(lock.toString())
+        if (epochSeconds <= 0L) "Guest uses the host clock from the next start" else "Guest clock pinned; applies at the next start"
+    } catch (e: Exception) {
+        "Failed: ${e.message}"
+    }
+}
+
 @Composable
 private fun Fact(label: String, value: String) {
     Column {

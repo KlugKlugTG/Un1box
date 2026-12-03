@@ -14,6 +14,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -26,7 +31,12 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import java.util.Calendar
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -34,7 +44,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberCoroutineScope
 
 /**
  * Full screen: the guest as large as the panel allows at its own aspect, with no device drawn.
@@ -95,6 +109,7 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
     var fakeCall by remember { mutableStateOf(false) }
     var fakeSms by remember { mutableStateOf(false) }
     var fakeBattery by remember { mutableStateOf(false) }
+    var pinClock by remember { mutableStateOf(false) }
     // The cellular drives need a modem: the iPhone boards have one, the iPods and the iPad not.
     val cellular = host.selected?.board in setOf("m68ap", "n82ap", "n88ap", "n90ap")
     val enabled = host.running
@@ -122,6 +137,7 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
                 if (fakeCall) FakeCallDialog(host) { fakeCall = false }
                 if (FAKE_SMS_OFFERED && fakeSms) FakeSmsDialog(host) { fakeSms = false }
                 if (FAKE_BATTERY_OFFERED && fakeBattery) FakeBatteryDialog(host) { fakeBattery = false }
+                if (pinClock) PinClockDialog(host) { pinClock = false }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text("Exit full screen") }, leadingIcon = { Icon(LtIcons.FullscreenExit, null) },
                         onClick = { menu = false; host.navigate(Screen.HOME) }, modifier = Modifier.testTag("exit_fullscreen"))
@@ -141,6 +157,8 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
                         DropdownMenuItem(text = { Text("Fake battery") }, leadingIcon = { Icon(LtIcons.Battery, null) },
                             onClick = { menu = false; fakeBattery = true }, enabled = host.status in listOf("running", "paused"), modifier = Modifier.testTag("fake_battery"))
                     }
+                    DropdownMenuItem(text = { Text("Pin clock/date") }, leadingIcon = { Icon(LtIcons.History, null) },
+                        onClick = { menu = false; pinClock = true }, enabled = host.selected != null, modifier = Modifier.testTag("pin_clock"))
                     DropdownMenuItem(text = { Text("Inspect frames") }, leadingIcon = { Icon(LtIcons.Timeline, null) },
                         onClick = { menu = false; host.openHitch() }, enabled = host.status in listOf("running", "paused"))
                     DropdownMenuItem(text = { Text("Performance overlay: ${host.settings.overlay.label}") }, leadingIcon = { Icon(LtIcons.Speed, null) },
@@ -266,4 +284,48 @@ private fun FakeBatteryDialog(host: GuestHost, onDismiss: () -> Unit) {
             host.setBattery(level, charging); onDismiss()
         }, modifier = Modifier.testTag("fake_battery_apply")) { Text("Apply") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
+}
+
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun PinClockDialog(host: GuestHost, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val now = System.currentTimeMillis()
+    val cal = Calendar.getInstance()
+    val dpState = rememberDatePickerState(initialSelectedDateMillis = now)
+    val tpState = rememberTimePickerState(initialHour = cal.get(Calendar.HOUR_OF_DAY), initialMinute = cal.get(Calendar.MINUTE))
+    var result by remember { mutableStateOf<String?>(null) }
+    AlertDialog(onDismissRequest = onDismiss, modifier = DialogTags, icon = { Icon(LtIcons.History, null) },
+        title = { Text("Pin clock/date", style = MaterialTheme.typography.titleMedium) },
+        text = { Column {
+            DatePicker(state = dpState)
+            Spacer(Modifier.height(8.dp))
+            TimePicker(state = tpState)
+            Spacer(Modifier.height(8.dp))
+            Text("Pins the guest's RTC at boot via rtc-epoch; applies at the next start. Use \"Host clock\" for the real time.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            result?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        } },
+        confirmButton = {
+            Row {
+                TextButton(onClick = {
+                    scope.launch {
+                        result = withContext(Dispatchers.IO) { pinGuestClock(context, host.selected?.id ?: "", 0L) }
+                    }
+                }) { Text("Host clock") }
+                Button(onClick = {
+                    val dateMillis = dpState.selectedDateMillis ?: now
+                    val zone = ZoneId.systemDefault()
+                    val localDate = Instant.ofEpochMilli(dateMillis).atZone(ZoneOffset.UTC).toLocalDate()
+                    val localDateTime = localDate.atTime(tpState.hour, tpState.minute)
+                    val epoch = localDateTime.atZone(zone).toEpochSecond()
+                    scope.launch {
+                        result = withContext(Dispatchers.IO) { pinGuestClock(context, host.selected?.id ?: "", epoch) }
+                    }
+                }, modifier = Modifier.testTag("pin_clock_apply")) { Text("Pin") }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } })
 }
