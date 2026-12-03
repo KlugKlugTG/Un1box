@@ -9,6 +9,9 @@ import androidx.compose.runtime.setValue
 
 enum class ThemeMode(val label: String) { SYSTEM("System"), DARK("Dark"), LIGHT("Light") }
 enum class OverlayLevel(val label: String) { OFF("Off"), FPS("FPS"), COMPACT("Basic"), FULL("Full") }
+
+/** Whether IPAs are run inside the emulated iOS device or handed to the external HyperHLE-Reborn app. */
+enum class ExecutionMode(val label: String) { EMULATION("Emulation"), HYPERHLE("HyperHLE") }
 enum class OverlayCorner(val label: String, val glyph: String) { TOP_LEFT("Top left", "↖"), TOP_RIGHT("Top right", "↗"), BOTTOM_LEFT("Bottom left", "↙"), BOTTOM_RIGHT("Bottom right", "↘") }
 enum class OverlayGraph(val label: String) { FRAME_TIME("Frame time"), FPS("Frame rate") }
 /**
@@ -70,6 +73,9 @@ class AppSettings(private val context: Context) {
 
     private inline fun <reified E : Enum<E>> enumPref(key: String, default: E) =
         mutableStateOf(prefs.getString(key, null)?.let { name -> enumValues<E>().firstOrNull { it.name == name } } ?: default)
+
+    private val executionModeState = enumPref("executionMode", ExecutionMode.EMULATION)
+    var executionMode: ExecutionMode get() = executionModeState.value; set(v) { executionModeState.value = v; prefs.edit().putString("executionMode", v.name).apply() }
 
     private val languageState = enumPref("language", UiLanguage.AUTO)
     var language: UiLanguage get() = languageState.value; set(v) { languageState.value = v; prefs.edit().putString("language", v.name).apply() }

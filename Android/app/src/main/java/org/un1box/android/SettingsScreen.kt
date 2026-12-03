@@ -51,6 +51,10 @@ internal fun SettingsScreen(host: GuestHost, onBack: () -> Unit) {
             Ios6NavBar("Settings",
                 start = { Ios6BackButton("Back", onBack, tag = "settings_back") })
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).testTag("settings")) {
+                SettingsGroup("Mode") {
+                    ChoiceRow(LtIcons.Play, "Run IPAs in", ExecutionMode.entries, s.executionMode, { it.label },
+                        "Emulation boots the IPA inside the device; HyperHLE hands it to the external HyperHLE-Reborn app.", tag = "execution_mode") { s.executionMode = it }
+                }
                 SettingsGroup("Language") {
                     // Four languages in one row: the segmented labels drop the row's indent
                     // and use the smaller label style, and the follow-system one is the short
