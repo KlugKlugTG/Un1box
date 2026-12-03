@@ -1866,6 +1866,9 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
         if (!package.empty())
             option("guest-package", lt::guest_offer(d, package.c_str()));
         std::string imei;
+        // A user pin (state/rtc-epoch) overrides any rtc-epoch the prepared base recorded, so the two
+        // never both land on the -M line (duplicate rtc-epoch= would be ambiguous to the machine).
+        const bool rtc_override = !a6 && lt::fs::exists(d->state / "rtc-epoch");
         if (const auto *m = d->lock.find("machine")) {
             lt::require(m->kind == lt::Json::Object, "invalid machine metadata");
             for (const auto &v : m->object) {
@@ -1893,13 +1896,16 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
                 // FirmwareKit leaves a property the unit has no value for empty: the machine's default then.
                 if (v.second.kind == lt::Json::String && v.second.string().empty())
                     continue;
+                // The state pin wins over a prepared-base rtc-epoch; skip the latter to avoid a duplicate.
+                if (rtc_override && v.first == "rtc-epoch")
+                    continue;
                 option(v.first,
                        v.second.kind == lt::Json::Boolean ? (v.second.text == "true" ? "on" : "off") : v.second.text);
             }
         }
         // A user-pinned guest clock (rtc-epoch, Unix seconds) lives in the device state, outside the
         // prepared base, so editing it does not invalidate the base identity digest. 0 / absent = host clock.
-        if (!a6) {
+        if (rtc_override) {
             std::ifstream rtc_file((d->state / "rtc-epoch").string());
             std::string rtc_value;
             if (rtc_file && std::getline(rtc_file, rtc_value)) {
