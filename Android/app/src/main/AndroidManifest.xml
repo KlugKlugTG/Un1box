@@ -9,6 +9,15 @@
     <!-- Settings > Vibration: the phone vibrates while an emulated iPhone runs its vibration motor. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Android 11+ package visibility: without this Un1box cannot see the installed
+         HyperHLE-Reborn, so opening an IPA fell back to the browser. -->
+    <queries>
+        <intent>
+            <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+        </intent>
+        <package android:name="org.hyperhle.reborn" />
+        <package android:name="org.hyperhle.reborn.unofficial" />
+    </queries>
     <!-- The Jailbreak tab fetches package indexes from repositories the user types in, and those
          for these systems are http:// (Cydia's own sources are): Android refuses cleartext
          without this, which is what "Cleartext HTTP traffic to apt.saurik.com not permitted"

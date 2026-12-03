@@ -36,9 +36,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import android.net.Uri
-import android.provider.DocumentsContract
 import android.provider.OpenableColumns
-import java.io.FileOutputStream
 import androidx.compose.ui.platform.testTag
 import java.util.Calendar
 import java.time.Instant
@@ -119,16 +117,7 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
     val context = LocalContext.current
     var pinClock by remember { mutableStateOf(false) }
     val hyperhleReleasesUrl = "https://github.com/KlugKlugTG/HyperHLE-Reborn/releases/latest"
-    val hyperhlePackage = remember {
-        val pm = context.packageManager
-        runCatching {
-            pm.getInstalledPackages(0).map { it.packageName }
-                .firstOrNull { it == "org.hyperhle.reborn" || it.startsWith("org.hyperhle.reborn.") }
-        }.getOrNull()
-            ?: listOf("org.hyperhle.reborn", "org.hyperhle.reborn.unofficial").firstOrNull { pkg ->
-                runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess
-            }
-    }
+    val hyperhlePackage = remember { findHyperHlePackage(context) }
     val hyperhleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val pkg = hyperhlePackage
@@ -137,9 +126,11 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
             return@rememberLauncherForActivityResult
         }
         // Auto-place the IPA into HyperHLE's touchHLE_apps dir (shows in its picker), without running it.
-        val placed = placeIpaInHyperHle(context, pkg, uri)
+        val placed = placeIpaInHyperHle(context, uri)
         if (placed) {
             android.widget.Toast.makeText(context, "Placed in HyperHLE apps", android.widget.Toast.LENGTH_SHORT).show()
+        } else if (hyperHleTreeUri(context) == null) {
+            android.widget.Toast.makeText(context, "Grant HyperHLE folder access in the Devices sheet first", android.widget.Toast.LENGTH_LONG).show()
         }
         try {
             val intent = Intent(Intent.ACTION_MAIN).apply {
@@ -373,42 +364,57 @@ private fun PinClockDialog(host: GuestHost, onDismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } })
 }
 
-/** Copies [ipaUri] into HyperHLE-Reborn's touchHLE_apps directory via its exported DocumentsProvider,
- *  so it shows up in HyperHLE's app picker. Returns true on success. Does not launch/run the app. */
-fun placeIpaInHyperHle(context: android.content.Context, pkg: String, ipaUri: Uri): Boolean {
+private const val HYPERHLE_PREFS = "hyperhle"
+private const val HYPERHLE_TREE_KEY = "treeUri"
+
+/** Finds the installed HyperHLE-Reborn package (any branding suffix) via its documents provider. */
+fun findHyperHlePackage(context: android.content.Context): String? {
+    val byProvider = runCatching {
+        context.packageManager.queryIntentContentProviders(
+            Intent("android.content.action.DOCUMENTS_PROVIDER"), 0
+        ).mapNotNull { it.providerInfo }
+            .firstOrNull { it.authority?.contains("hyperhle.reborn") == true }
+            ?.packageName
+    }.getOrNull()
+    if (byProvider != null) return byProvider
+    return listOf("org.hyperhle.reborn", "org.hyperhle.reborn.unofficial")
+        .firstOrNull { pkg -> runCatching { context.packageManager.getPackageInfo(pkg, 0) }.isSuccess }
+}
+
+/** The persisted SAF tree the user granted for HyperHLE's files directory, if any. */
+fun hyperHleTreeUri(context: android.content.Context): Uri? {
+    val raw = context.getSharedPreferences(HYPERHLE_PREFS, android.content.Context.MODE_PRIVATE)
+        .getString(HYPERHLE_TREE_KEY, null) ?: return null
+    return runCatching { Uri.parse(raw) }.getOrNull()
+}
+
+/** Persists a folder grant made through ACTION_OPEN_DOCUMENT_TREE (HyperHLE's files directory). */
+fun rememberHyperHleTree(context: android.content.Context, uri: Uri): Boolean {
     return try {
-        val authority = "$pkg.provider"
-        val rootDocId = "root"
-        val rootUri = DocumentsContract.buildDocumentUri(authority, rootDocId)
+        context.contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        )
+        context.getSharedPreferences(HYPERHLE_PREFS, android.content.Context.MODE_PRIVATE)
+            .edit().putString(HYPERHLE_TREE_KEY, uri.toString()).apply()
+        true
+    } catch (e: Exception) {
+        false
+    }
+}
 
-        // Find or create touchHLE_apps under the root.
-        var appsUri: Uri? = null
-        context.contentResolver.query(
-            DocumentsContract.buildChildDocumentsUri(authority, rootDocId),
-            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE),
-            null, null, null
-        )?.use { c ->
-            val nameIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-            val mimeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-            val idIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-            while (c.moveToNext()) {
-                if (nameIdx >= 0 && mimeIdx >= 0 && idIdx >= 0 &&
-                    c.getString(nameIdx) == "touchHLE_apps" &&
-                    c.getString(mimeIdx) == DocumentsContract.Document.MIME_TYPE_DIR) {
-                    val id = c.getString(idIdx)
-                    appsUri = DocumentsContract.buildDocumentUri(authority, id)
-                }
-            }
-        }
-        if (appsUri == null) {
-            appsUri = DocumentsContract.createDocument(
-                context.contentResolver, rootUri,
-                DocumentsContract.Document.MIME_TYPE_DIR, "touchHLE_apps"
-            )
-        }
-        if (appsUri == null) return false
+private fun hyperHleAppsDir(context: android.content.Context): androidx.documentfile.provider.DocumentFile? {
+    val tree = hyperHleTreeUri(context) ?: return null
+    val root = runCatching { androidx.documentfile.provider.DocumentFile.fromTreeUri(context, tree) }.getOrNull()
+        ?: return null
+    return root.findFile("touchHLE_apps")?.takeIf { it.isDirectory } ?: root.createDirectory("touchHLE_apps")
+}
 
-        // Derive a file name from the picked uri.
+/** Copies [ipaUri] into HyperHLE-Reborn's touchHLE_apps directory (via the granted folder), so it
+ *  shows up in HyperHLE's app picker. Returns true on success. Does not launch/run the app. */
+fun placeIpaInHyperHle(context: android.content.Context, ipaUri: Uri): Boolean {
+    return try {
+        val dir = hyperHleAppsDir(context) ?: return false
         var fileName = "imported.ipa"
         context.contentResolver.query(ipaUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) {
@@ -416,16 +422,10 @@ fun placeIpaInHyperHle(context: android.content.Context, pkg: String, ipaUri: Ur
                 if (idx >= 0) c.getString(idx)?.let { if (it.isNotBlank()) fileName = it }
             }
         }
-
-        val newDocUri = DocumentsContract.createDocument(
-            context.contentResolver, appsUri, "application/octet-stream", fileName
-        ) ?: return false
-
-        context.contentResolver.openFileDescriptor(newDocUri, "w")?.use { pfd ->
-            FileOutputStream(pfd.fileDescriptor).use { out ->
-                context.contentResolver.openInputStream(ipaUri)?.use { inp -> inp.copyTo(out) }
-                    ?: return false
-            }
+        val target = dir.findFile(fileName) ?: dir.createFile("application/octet-stream", fileName)
+            ?: return false
+        context.contentResolver.openOutputStream(target.uri, "w")?.use { out ->
+            context.contentResolver.openInputStream(ipaUri)?.use { inp -> inp.copyTo(out) } ?: return false
         } ?: return false
         true
     } catch (e: Exception) {
@@ -433,84 +433,19 @@ fun placeIpaInHyperHle(context: android.content.Context, pkg: String, ipaUri: Ur
     }
 }
 
-/** Lists the file names in HyperHLE-Reborn's touchHLE_apps directory via its exported DocumentsProvider. */
-fun listHyperHleApps(context: android.content.Context, pkg: String): List<String> {
+/** Lists the file names in HyperHLE-Reborn's touchHLE_apps directory (via the granted folder). */
+fun listHyperHleApps(context: android.content.Context): List<String> {
     return try {
-        val authority = "$pkg.provider"
-        val rootDocId = "root"
-        var appsDocId: String? = null
-        context.contentResolver.query(
-            DocumentsContract.buildChildDocumentsUri(authority, rootDocId),
-            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE),
-            null, null, null
-        )?.use { c ->
-            val nameIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-            val mimeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-            val idIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-            while (c.moveToNext()) {
-                if (nameIdx >= 0 && mimeIdx >= 0 && idIdx >= 0 &&
-                    c.getString(nameIdx) == "touchHLE_apps" &&
-                    c.getString(mimeIdx) == DocumentsContract.Document.MIME_TYPE_DIR) {
-                    appsDocId = c.getString(idIdx)
-                }
-            }
-        } ?: return emptyList()
-        val dirId = appsDocId ?: return emptyList()
-        val names = mutableListOf<String>()
-        context.contentResolver.query(
-            DocumentsContract.buildChildDocumentsUri(authority, dirId),
-            arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
-            null, null, null
-        )?.use { c ->
-            while (c.moveToNext()) c.getString(0)?.let { names.add(it) }
-        }
-        names.sorted()
+        hyperHleAppsDir(context)?.listFiles()?.mapNotNull { it.name }?.sorted() ?: emptyList()
     } catch (e: Exception) {
         emptyList()
     }
 }
 
-/** Deletes [name] from HyperHLE-Reborn's touchHLE_apps directory via its exported DocumentsProvider. */
-fun removeHyperHleApp(context: android.content.Context, pkg: String, name: String): Boolean {
+/** Deletes [name] from HyperHLE-Reborn's touchHLE_apps directory (via the granted folder). */
+fun removeHyperHleApp(context: android.content.Context, name: String): Boolean {
     return try {
-        val authority = "$pkg.provider"
-        var appsDocId: String? = null
-        context.contentResolver.query(
-            DocumentsContract.buildChildDocumentsUri(authority, "root"),
-            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE),
-            null, null, null
-        )?.use { c ->
-            val nameIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-            val mimeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
-            val idIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-            while (c.moveToNext()) {
-                if (nameIdx >= 0 && mimeIdx >= 0 && idIdx >= 0 &&
-                    c.getString(nameIdx) == "touchHLE_apps" &&
-                    c.getString(mimeIdx) == DocumentsContract.Document.MIME_TYPE_DIR) {
-                    appsDocId = c.getString(idIdx)
-                }
-            }
-        }
-        val dirId = appsDocId ?: return false
-        var targetId: String? = null
-        context.contentResolver.query(
-            DocumentsContract.buildChildDocumentsUri(authority, dirId),
-            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
-            null, null, null
-        )?.use { c ->
-            val nameIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-            val idIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
-            while (c.moveToNext()) {
-                if (nameIdx >= 0 && idIdx >= 0 && c.getString(nameIdx) == name) {
-                    targetId = c.getString(idIdx)
-                }
-            }
-        }
-        val id = targetId ?: return false
-        DocumentsContract.deleteDocument(
-            context.contentResolver,
-            DocumentsContract.buildDocumentUri(authority, id)
-        )
+        hyperHleAppsDir(context)?.findFile(name)?.delete() ?: false
     } catch (e: Exception) {
         false
     }

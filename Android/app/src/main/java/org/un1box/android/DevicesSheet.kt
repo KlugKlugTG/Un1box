@@ -57,21 +57,20 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var renaming by remember { mutableStateOf<DeviceSummary?>(null) }
     var deleting by remember { mutableStateOf<DeviceSummary?>(null) }
-    val hyperhlePackage = remember {
-        val pm = context.packageManager
-        runCatching {
-            pm.getInstalledPackages(0).map { it.packageName }
-                .firstOrNull { it == "org.hyperhle.reborn" || it.startsWith("org.hyperhle.reborn.") }
-        }.getOrNull()
-            ?: listOf("org.hyperhle.reborn", "org.hyperhle.reborn.unofficial").firstOrNull { pkg ->
-                runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess
-            }
-    }
+    val hyperhlePackage = remember { findHyperHlePackage(context) }
     val hyperhleReleasesUrl = "https://github.com/KlugKlugTG/HyperHLE-Reborn/releases/latest"
     var hyperhleRefresh by remember { mutableStateOf(0) }
-    val hyperhleApps = remember(hyperhlePackage, hyperhleRefresh) {
-        val pkg = hyperhlePackage
-        if (pkg == null) emptyList() else listHyperHleApps(context, pkg)
+    val hyperhleApps = remember(hyperhleRefresh) { listHyperHleApps(context) }
+    val hyperhleTreeGranted = remember(hyperhleRefresh) { hyperHleTreeUri(context) != null }
+    val hyperhleTreeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) {
+            if (rememberHyperHleTree(context, tree)) {
+                android.widget.Toast.makeText(context, "HyperHLE folder granted", android.widget.Toast.LENGTH_SHORT).show()
+                hyperhleRefresh++
+            } else {
+                android.widget.Toast.makeText(context, "Could not keep folder access", android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
     }
     val hyperhleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -80,10 +79,12 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hyperhleReleasesUrl)))
             return@rememberLauncherForActivityResult
         }
-        val placed = placeIpaInHyperHle(context, pkg, uri)
+        val placed = placeIpaInHyperHle(context, uri)
         if (placed) {
             android.widget.Toast.makeText(context, "Placed in HyperHLE apps", android.widget.Toast.LENGTH_SHORT).show()
             hyperhleRefresh++
+        } else if (!hyperhleTreeGranted) {
+            android.widget.Toast.makeText(context, "Grant HyperHLE folder access first", android.widget.Toast.LENGTH_LONG).show()
         }
         try {
             val intent = Intent(Intent.ACTION_MAIN).apply {
@@ -183,6 +184,24 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
                                     color = Ios6.Ink.copy(alpha = 0.66f))
                             }
                         }
+                        if (!hyperhleTreeGranted) {
+                            Row(Modifier.fillMaxWidth().padding(top = 2.dp)
+                                .ios6Lacquer(RoundedCornerShape(10.dp), Ios6.GrayButtonTop, Ios6.GrayButtonBottom, Ios6.GrayButtonEdge)
+                                .clickable { hyperhleTreeLauncher.launch(null) }
+                                .padding(12.dp).testTag("hyperhle_grant_folder"),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(40.dp).ios6Lacquer(RoundedCornerShape(9.dp), Ios6.ButtonTop, Ios6.ButtonBottom, Ios6.ButtonEdge),
+                                    contentAlignment = Alignment.Center) {
+                                    Icon(LtIcons.Download, null, tint = Color.White)
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text("Grant folder access", style = MaterialTheme.typography.titleSmall, color = Ios6.Ink)
+                                    Text("Pick HyperHLE's files folder once so Un1box can add apps to it", style = MaterialTheme.typography.bodySmall,
+                                        color = Ios6.Ink.copy(alpha = 0.66f))
+                                }
+                            }
+                        }
                         Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp, end = 4.dp),
                             verticalAlignment = Alignment.CenterVertically) {
                             Text(if (hyperhleApps.isEmpty()) "Apps" else "Apps (${hyperhleApps.size})",
@@ -208,8 +227,7 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
                                         Text(name, style = MaterialTheme.typography.bodySmall, color = Ios6.Ink,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                         IconButton(onClick = {
-                                            val pkg = hyperhlePackage
-                                            if (pkg != null && removeHyperHleApp(context, pkg, name)) {
+                                            if (removeHyperHleApp(context, name)) {
                                                 android.widget.Toast.makeText(context, "Removed $name", android.widget.Toast.LENGTH_SHORT).show()
                                                 hyperhleRefresh++
                                             }
