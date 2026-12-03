@@ -1,6 +1,8 @@
 package org.un1box.android
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -32,6 +34,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalContext
+import android.content.Intent
 import androidx.compose.ui.platform.testTag
 import java.util.Calendar
 import java.time.Instant
@@ -109,7 +112,20 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
     var fakeCall by remember { mutableStateOf(false) }
     var fakeSms by remember { mutableStateOf(false) }
     var fakeBattery by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     var pinClock by remember { mutableStateOf(false) }
+    val hyperhleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                type = "application/octet-stream"
+            }
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            android.widget.Toast.makeText(context, "HyperHLE-Reborn is not installed or cannot open this file.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     // The cellular drives need a modem: the iPhone boards have one, the iPods and the iPad not.
     val cellular = host.selected?.board in setOf("m68ap", "n82ap", "n88ap", "n90ap")
     val enabled = host.running
@@ -159,6 +175,8 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
                     }
                     DropdownMenuItem(text = { Text("Pin clock/date") }, leadingIcon = { Icon(LtIcons.History, null) },
                         onClick = { menu = false; pinClock = true }, enabled = host.selected != null, modifier = Modifier.testTag("pin_clock"))
+                    DropdownMenuItem(text = { Text("Open in HyperHLE") }, leadingIcon = { Icon(LtIcons.Play, null) },
+                        onClick = { menu = false; hyperhleLauncher.launch("*/*") }, modifier = Modifier.testTag("open_hyperhle"))
                     DropdownMenuItem(text = { Text("Inspect frames") }, leadingIcon = { Icon(LtIcons.Timeline, null) },
                         onClick = { menu = false; host.openHitch() }, enabled = host.status in listOf("running", "paused"))
                     DropdownMenuItem(text = { Text("Performance overlay: ${host.settings.overlay.label}") }, leadingIcon = { Icon(LtIcons.Speed, null) },

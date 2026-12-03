@@ -735,6 +735,8 @@ internal object I18nZh {
         put("Fake call", "伪造来电")
         put("Fake SMS", "伪造短信")
         put("Fake battery", "伪造电量")
+        put("Open in HyperHLE", "在 HyperHLE 中打开")
+        put("HyperHLE-Reborn is not installed or cannot open this file.", "未安装 HyperHLE-Reborn，或无法打开此文件。")
         put("Device record not found", "未找到设备记录")
         put("Guest uses the host clock from the next start", "客户机从下次启动起使用主机时钟")
         put("Guest clock pinned; applies at the next start", "客户机时钟已固定；下次启动时生效")

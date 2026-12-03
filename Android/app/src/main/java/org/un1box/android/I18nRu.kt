@@ -735,6 +735,8 @@ internal object I18nRu {
         put("Fake call", "Фейковый звонок")
         put("Fake SMS", "Фейковое SMS")
         put("Fake battery", "Фейковая батарея")
+        put("Open in HyperHLE", "Открыть в HyperHLE")
+        put("HyperHLE-Reborn is not installed or cannot open this file.", "HyperHLE-Reborn не установлен или не может открыть этот файл.")
         put("Device record not found", "Запись устройства не найдена")
         put("Guest uses the host clock from the next start", "Гостевая система использует часы хоста с следующего запуска")
         put("Guest clock pinned; applies at the next start", "Часы гостевой системы зафиксированы; применится при следующем запуске")
