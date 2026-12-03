@@ -223,23 +223,21 @@ class EngineService : Service() {
             // Before the engine starts: its USB controller dials the bridge when the guest brings the port up.
             usbError = usbThread.submit<String?> { usb.start(recordId, appPairs = row?.getOrNull(2) == "n42ap",
                 pairingSeed = File(libraryRoot, "records/$recordId/base/pairing").takeIf { it.isDirectory }) }.get() ?: ""
-            val reduceAppSwitchPauses = getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
-                .getBoolean("reduceAppSwitchPauses", true)
-            val flushCodeCacheOnApp = if (reduceAppSwitchPauses) "off" else "on"
+            // The start-time preferences, read through AppSettings rather than this worker's own
+            // SharedPreferences keys, so the sizes and switches agree with what Settings shows.
+            val settings = AppSettings(this@EngineService)
+            val flushCodeCacheOnApp = if (settings.reduceAppSwitchPauses) "off" else "on"
             android.system.Os.setenv("LT_FLUSH_ON_APP", flushCodeCacheOnApp, true)
             android.system.Os.setenv("LT_FLUSH_SETTLE", flushCodeCacheOnApp, true)
-            val lowMemory = getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
-                .getBoolean("lowMemory", false)
+            val lowMemory = settings.lowMemory
             // Always set both, even when off, so a value left in this process by an earlier
             // (low-memory) run cannot leak into a later run that has the option turned off.
             android.system.Os.setenv("LT_LOW_MEMORY", if (lowMemory) "on" else "", true)
             android.system.Os.setenv("LT_RAM_HUGEPAGE", if (lowMemory) "off" else "", true)
-            val resolution = getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
-            val customResolution = resolution.getBoolean("customResolution", false)
-            val customWidth = resolution.getInt("customResolutionWidth", 0)
-            val customHeight = resolution.getInt("customResolutionHeight", 0)
+            val customWidth = settings.customResolutionWidth
+            val customHeight = settings.customResolutionHeight
             // Empty when off, so a custom panel from an earlier run cannot leak into this one.
-            val customPanel = customResolution && customWidth > 0 && customHeight > 0
+            val customPanel = settings.customResolution && customWidth > 0 && customHeight > 0
             android.system.Os.setenv("LT_PANEL_WIDTH", if (customPanel) customWidth.toString() else "", true)
             android.system.Os.setenv("LT_PANEL_HEIGHT", if (customPanel) customHeight.toString() else "", true)
             // Perf work on debug builds (create these with run-as): files/debug-vcpu-accounting logs the
@@ -254,10 +252,10 @@ class EngineService : Service() {
                 }
             }
             // The Settings switch (AppSettings.headphones); the engine applies it only on boards that model the jack.
-            val headphones = getSharedPreferences("ui", MODE_PRIVATE).getBoolean("headphones", true)
-            microphoneWanted = getSharedPreferences("ui", MODE_PRIVATE).getBoolean("microphone", false)
+            val headphones = settings.headphones
+            microphoneWanted = settings.microphone
             microphoneError = ""
-            vibration = getSharedPreferences("ui", MODE_PRIVATE).getBoolean("vibration", true)
+            vibration = settings.vibration
             // The ISP is the engine's camera machine property, off by default: off, the board unmatches the
             // device tree's isp node and the guest has no camera at all. IT_CAMERA is the engine's switch for a
             // session the app starts, and it has to be set before the machine is created, which is what the
