@@ -469,3 +469,49 @@ fun listHyperHleApps(context: android.content.Context, pkg: String): List<String
         emptyList()
     }
 }
+
+/** Deletes [name] from HyperHLE-Reborn's touchHLE_apps directory via its exported DocumentsProvider. */
+fun removeHyperHleApp(context: android.content.Context, pkg: String, name: String): Boolean {
+    return try {
+        val authority = "$pkg.provider"
+        var appsDocId: String? = null
+        context.contentResolver.query(
+            DocumentsContract.buildChildDocumentsUri(authority, "root"),
+            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE),
+            null, null, null
+        )?.use { c ->
+            val nameIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            val idIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            while (c.moveToNext()) {
+                if (nameIdx >= 0 && mimeIdx >= 0 && idIdx >= 0 &&
+                    c.getString(nameIdx) == "touchHLE_apps" &&
+                    c.getString(mimeIdx) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    appsDocId = c.getString(idIdx)
+                }
+            }
+        }
+        val dirId = appsDocId ?: return false
+        var targetId: String? = null
+        context.contentResolver.query(
+            DocumentsContract.buildChildDocumentsUri(authority, dirId),
+            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+            null, null, null
+        )?.use { c ->
+            val nameIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val idIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            while (c.moveToNext()) {
+                if (nameIdx >= 0 && idIdx >= 0 && c.getString(nameIdx) == name) {
+                    targetId = c.getString(idIdx)
+                }
+            }
+        }
+        val id = targetId ?: return false
+        DocumentsContract.deleteDocument(
+            context.contentResolver,
+            DocumentsContract.buildDocumentUri(authority, id)
+        )
+    } catch (e: Exception) {
+        false
+    }
+}

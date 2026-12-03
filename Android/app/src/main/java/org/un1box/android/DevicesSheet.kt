@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -181,22 +183,39 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
                                     color = Ios6.Ink.copy(alpha = 0.66f))
                             }
                         }
+                        Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (hyperhleApps.isEmpty()) "Apps" else "Apps (${hyperhleApps.size})",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f).testTag("hyperhle_apps_count"))
+                            TextButton(onClick = { hyperhleRefresh++ }, modifier = Modifier.testTag("hyperhle_apps_refresh").height(32.dp)) {
+                                Text("Refresh", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                         if (hyperhleApps.isEmpty()) {
                             Text("No apps yet. Pick an IPA above to add it.", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(start = 4.dp, top = 2.dp).testTag("hyperhle_apps_empty"))
                         } else {
-                            Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-                                Text("Apps (${hyperhleApps.size})", style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp).testTag("hyperhle_apps_count"))
+                            Column(Modifier.fillMaxWidth().heightIn(max = 200.dp)
+                                .verticalScroll(rememberScrollState()).testTag("hyperhle_apps_list")) {
                                 hyperhleApps.forEach { name ->
                                     Row(Modifier.fillMaxWidth()
                                         .ios6Lacquer(RoundedCornerShape(8.dp), Ios6.GrayButtonTop, Ios6.GrayButtonBottom, Ios6.GrayButtonEdge)
-                                        .padding(horizontal = 10.dp, vertical = 8.dp).testTag("hyperhle_app_row"),
+                                        .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp).testTag("hyperhle_app_row"),
                                         verticalAlignment = Alignment.CenterVertically) {
                                         Text(name, style = MaterialTheme.typography.bodySmall, color = Ios6.Ink,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                        IconButton(onClick = {
+                                            val pkg = hyperhlePackage
+                                            if (pkg != null && removeHyperHleApp(context, pkg, name)) {
+                                                android.widget.Toast.makeText(context, "Removed $name", android.widget.Toast.LENGTH_SHORT).show()
+                                                hyperhleRefresh++
+                                            }
+                                        }, modifier = Modifier.size(36.dp).testTag("hyperhle_app_remove")) {
+                                            Icon(Icons.Filled.Delete, "Remove $name", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                        }
                                     }
                                     Spacer(Modifier.height(2.dp))
                                 }
