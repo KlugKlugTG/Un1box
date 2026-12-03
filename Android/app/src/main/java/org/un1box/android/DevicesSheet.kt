@@ -1,6 +1,8 @@
 package org.un1box.android
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -28,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -39,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import android.content.Intent
+import android.net.Uri
 
 /**
  * The device library, as an iOS 6 sheet: a blue title bar with Done, a lacquered white table of
@@ -47,8 +52,41 @@ import androidx.compose.ui.window.DialogProperties
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
+    val context = LocalContext.current
     var renaming by remember { mutableStateOf<DeviceSummary?>(null) }
     var deleting by remember { mutableStateOf<DeviceSummary?>(null) }
+    val hyperhlePackages = listOf("org.hyperhle.reborn", "org.hyperhle.reborn.unofficial")
+    val hyperhlePackage = remember {
+        val pm = context.packageManager
+        hyperhlePackages.firstOrNull { pkg -> pm != null && runCatching { pm.getPackageInfo(pkg, 0) }.isSuccess }
+    }
+    val hyperhleReleasesUrl = "https://github.com/KlugKlugTG/HyperHLE-Reborn/releases/latest"
+    val hyperhleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val pkg = hyperhlePackage
+        if (pkg == null) {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hyperhleReleasesUrl)))
+            return@rememberLauncherForActivityResult
+        }
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                type = "application/octet-stream"
+                setPackage(pkg)
+            }
+            context.startActivity(intent)
+        } catch (e: Exception) {
+            try {
+                val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    type = "application/octet-stream"
+                }
+                context.startActivity(intent)
+            } catch (e2: Exception) {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hyperhleReleasesUrl)))
+            }
+        }
+    }
     BackHandler(onBack = onDismiss)
     // Whichever of the two knows the phone's own bar, the sheet keeps its floor above it: the
     // dialog window reports the inset but lays its content out underneath it, and the activity's
@@ -111,6 +149,29 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
                                     DropdownMenuItem(text = { Text("Import device") }, leadingIcon = { Icon(LtIcons.Download, null) }, enabled = canImport,
                                         onClick = { addMenu = false; onDismiss(); host.importDevice() }, modifier = Modifier.testTag("import_device"))
                                 }
+                            }
+                        }
+                    }
+                }
+                if (host.settings.executionMode == ExecutionMode.HYPERHLE) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
+                        Text("HyperHLE Reborn", style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, bottom = 4.dp).testTag("hyperhle_section"))
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                            .ios6Lacquer(RoundedCornerShape(10.dp), Ios6.GrayButtonTop, Ios6.GrayButtonBottom, Ios6.GrayButtonEdge)
+                            .clickable { hyperhleLauncher.launch("*/*") }
+                            .padding(12.dp).testTag("open_hyperhle_devices"),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(40.dp).ios6Lacquer(RoundedCornerShape(9.dp), Ios6.ButtonTop, Ios6.ButtonBottom, Ios6.ButtonEdge),
+                                contentAlignment = Alignment.Center) {
+                                Icon(LtIcons.Play, null, tint = Color.White)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Open IPA in HyperHLE", style = MaterialTheme.typography.titleSmall, color = Ios6.Ink)
+                                Text("Hands the chosen IPA to the external HyperHLE-Reborn app", style = MaterialTheme.typography.bodySmall,
+                                    color = Ios6.Ink.copy(alpha = 0.66f))
                             }
                         }
                     }
