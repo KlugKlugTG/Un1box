@@ -384,7 +384,7 @@ fun placeIpaInHyperHle(context: android.content.Context, pkg: String, ipaUri: Ur
         // Find or create touchHLE_apps under the root.
         var appsUri: Uri? = null
         context.contentResolver.query(
-            DocumentsContract.buildChildDocumentsUriUsingTree(rootUri, rootDocId),
+            DocumentsContract.buildChildDocumentsUri(authority, rootDocId),
             arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE),
             null, null, null
         )?.use { c ->
@@ -430,5 +430,42 @@ fun placeIpaInHyperHle(context: android.content.Context, pkg: String, ipaUri: Ur
         true
     } catch (e: Exception) {
         false
+    }
+}
+
+/** Lists the file names in HyperHLE-Reborn's touchHLE_apps directory via its exported DocumentsProvider. */
+fun listHyperHleApps(context: android.content.Context, pkg: String): List<String> {
+    return try {
+        val authority = "$pkg.provider"
+        val rootDocId = "root"
+        var appsDocId: String? = null
+        context.contentResolver.query(
+            DocumentsContract.buildChildDocumentsUri(authority, rootDocId),
+            arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE),
+            null, null, null
+        )?.use { c ->
+            val nameIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+            val mimeIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            val idIdx = c.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            while (c.moveToNext()) {
+                if (nameIdx >= 0 && mimeIdx >= 0 && idIdx >= 0 &&
+                    c.getString(nameIdx) == "touchHLE_apps" &&
+                    c.getString(mimeIdx) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    appsDocId = c.getString(idIdx)
+                }
+            }
+        } ?: return emptyList()
+        val dirId = appsDocId ?: return emptyList()
+        val names = mutableListOf<String>()
+        context.contentResolver.query(
+            DocumentsContract.buildChildDocumentsUri(authority, dirId),
+            arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+            null, null, null
+        )?.use { c ->
+            while (c.moveToNext()) c.getString(0)?.let { names.add(it) }
+        }
+        names.sorted()
+    } catch (e: Exception) {
+        emptyList()
     }
 }

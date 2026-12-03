@@ -66,6 +66,11 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
             }
     }
     val hyperhleReleasesUrl = "https://github.com/KlugKlugTG/HyperHLE-Reborn/releases/latest"
+    var hyperhleRefresh by remember { mutableStateOf(0) }
+    val hyperhleApps = remember(hyperhlePackage, hyperhleRefresh) {
+        val pkg = hyperhlePackage
+        if (pkg == null) emptyList() else listHyperHleApps(context, pkg)
+    }
     val hyperhleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val pkg = hyperhlePackage
@@ -76,6 +81,7 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
         val placed = placeIpaInHyperHle(context, pkg, uri)
         if (placed) {
             android.widget.Toast.makeText(context, "Placed in HyperHLE apps", android.widget.Toast.LENGTH_SHORT).show()
+            hyperhleRefresh++
         }
         try {
             val intent = Intent(Intent.ACTION_MAIN).apply {
@@ -173,6 +179,27 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
                                 Text("Open IPA in HyperHLE", style = MaterialTheme.typography.titleSmall, color = Ios6.Ink)
                                 Text("Hands the chosen IPA to the external HyperHLE-Reborn app", style = MaterialTheme.typography.bodySmall,
                                     color = Ios6.Ink.copy(alpha = 0.66f))
+                            }
+                        }
+                        if (hyperhleApps.isEmpty()) {
+                            Text("No apps yet. Pick an IPA above to add it.", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 4.dp, top = 2.dp).testTag("hyperhle_apps_empty"))
+                        } else {
+                            Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                                Text("Apps (${hyperhleApps.size})", style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 4.dp, bottom = 2.dp).testTag("hyperhle_apps_count"))
+                                hyperhleApps.forEach { name ->
+                                    Row(Modifier.fillMaxWidth()
+                                        .ios6Lacquer(RoundedCornerShape(8.dp), Ios6.GrayButtonTop, Ios6.GrayButtonBottom, Ios6.GrayButtonEdge)
+                                        .padding(horizontal = 10.dp, vertical = 8.dp).testTag("hyperhle_app_row"),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text(name, style = MaterialTheme.typography.bodySmall, color = Ios6.Ink,
+                                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    }
+                                    Spacer(Modifier.height(2.dp))
+                                }
                             }
                         }
                     }
