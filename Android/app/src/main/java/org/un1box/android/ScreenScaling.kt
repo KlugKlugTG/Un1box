@@ -75,6 +75,14 @@ internal fun screenPixels(board: String?): IntSize = when {
     else -> IntSize(320, 480)
 }
 
+/** Known-working panel sizes a board can use for a custom resolution (AEmulator Plus-style presets). */
+internal fun resolutionPresets(board: String?): List<IntSize> = when {
+    board == null -> listOf(IntSize(320, 480))
+    board.startsWith("k48") -> listOf(IntSize(768, 1024), IntSize(1024, 768))
+    board.startsWith("n81") || board.startsWith("n90") -> listOf(IntSize(640, 960), IntSize(960, 640))
+    else -> listOf(screenPixels(board)) // CLCD / iPhone 5: only the native panel boots
+}
+
 /** The largest whole multiple of [pixels] that fits a room of so many physical pixels; 0 when not even 1x does. */
 internal fun largestMultiple(pixels: IntSize, roomWidth: Float, roomHeight: Float): Int =
     (12 downTo 1).firstOrNull { pixels.width * it <= roomWidth + 0.5f && pixels.height * it <= roomHeight + 0.5f } ?: 0
@@ -356,9 +364,39 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
                 Text("Custom resolution", style = MaterialTheme.typography.bodyMedium)
                 if (s.customResolution) {
                     Spacer(Modifier.width(8.dp))
+                    // AEmulator Plus-style curated presets: pick a known-working size instead of typing one
+                    // that may not boot (e.g. 1024×511 distorts iBoot's logo and leaves a black screen).
+                    val presets = resolutionPresets(host.selected?.board)
+                    if (presets.size > 1) {
+                        var menuOpen by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { menuOpen = true }, modifier = Modifier.width(150.dp)) {
+                                Text("${s.customResolutionWidth}×${s.customResolutionHeight}", maxLines = 1)
+                                Text(" ▾")
+                            }
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                presets.forEach { p ->
+                                    DropdownMenuItem(
+                                        text = { Text("${p.width}×${p.height}") },
+                                        onClick = {
+                                            s.customResolutionWidth = p.width
+                                            s.customResolutionHeight = p.height
+                                            menuOpen = false
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(4.dp))
+                    }
                     OutlinedTextField(value = s.customResolutionWidth.toString(), onValueChange = { s.customResolutionWidth = it.toIntOrNull()?.takeIf { v -> v > 0 } ?: s.customResolutionWidth }, modifier = Modifier.width(80.dp), label = { Text("W") })
                     Spacer(Modifier.width(4.dp))
                     OutlinedTextField(value = s.customResolutionHeight.toString(), onValueChange = { s.customResolutionHeight = it.toIntOrNull()?.takeIf { v -> v > 0 } ?: s.customResolutionHeight }, modifier = Modifier.width(80.dp), label = { Text("H") })
+                    if (presets.size <= 1) {
+                        Spacer(Modifier.width(8.dp))
+                        Text("Only the native panel boots on this device.", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
