@@ -179,10 +179,14 @@ private fun Section(title: String, note: String? = null, content: @Composable Co
 /** Pin (or clear) the guest's RTC via the device lock's machine.rtc-epoch; applied at the next start (0 = host clock). */
 internal fun pinGuestClock(context: Context, deviceId: String, epochSeconds: Long): String {
     if (deviceId.isEmpty()) return "Select a device first"
+    return pinGuestClock(File(context.filesDir, "library/records/$deviceId"), epochSeconds)
+}
+
+/** Testable core: [recordDir] is the device's record directory (containing base/ and state/). */
+internal fun pinGuestClock(recordDir: File, epochSeconds: Long): String {
     return try {
-        val stateDir = File(context.filesDir, "library/records/$deviceId/state")
-        if (!File(context.filesDir, "library/records/$deviceId/base/device.lock.json").isFile) return "Device record not found"
-        stateDir.mkdirs()
+        if (!File(recordDir, "base/device.lock.json").isFile) return "Device record not found"
+        val stateDir = File(recordDir, "state"); stateDir.mkdirs()
         val file = File(stateDir, "rtc-epoch")
         if (epochSeconds <= 0L) {
             file.delete()
