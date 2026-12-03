@@ -140,7 +140,12 @@ internal data class FullscreenFit(val width: Float, val height: Float, val docke
  */
 internal fun fullscreenFit(skin: DeviceSkin, pixels: IntSize, width: Float, height: Float, bar: Float, method: ScreenScaling, fixed: Int,
                            realPxPerMm: Float? = null): FullscreenFit {
-    val aspect = skin.screenWidth / skin.screenHeight
+    // A custom resolution may have an aspect unlike the board's own panel: size the guest to the panel's
+    // aspect (pixels) so it is never stretched. The real-size path below only applies to the board's native
+    // panel, since the measured density is for that physical screen.
+    val aspect = pixels.width.toFloat() / pixels.height.coerceAtLeast(1)
+    val nativeAspect = skin.screenWidth / skin.screenHeight
+    val customPanel = kotlin.math.abs(aspect - nativeAspect) > 0.001f
     val fitHeight = width / aspect
     val docked = (height - fitHeight) / 2 >= bar * 0.8f
     val room = if (docked) height - bar * 2 else height
@@ -148,7 +153,7 @@ internal fun fullscreenFit(skin: DeviceSkin, pixels: IntSize, width: Float, heig
         val whole = wholeMultiple(pixels, width, room, fixed)
         return FullscreenFit((whole * pixels.width).toFloat(), (whole * pixels.height).toFloat(), docked)
     }
-    if (realPxPerMm != null && skin.screenWidth * realPxPerMm <= width + 0.5f && skin.screenHeight * realPxPerMm <= room + 0.5f)
+    if (!customPanel && realPxPerMm != null && skin.screenWidth * realPxPerMm <= width + 0.5f && skin.screenHeight * realPxPerMm <= room + 0.5f)
         return FullscreenFit(skin.screenWidth * realPxPerMm, skin.screenHeight * realPxPerMm, docked)
     val h = min(fitHeight, room)
     return FullscreenFit(h * aspect, h, docked)
