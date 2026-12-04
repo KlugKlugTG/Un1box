@@ -30,6 +30,12 @@ enum class ScreenScaling(val label: String, val about: String, val native: Int) 
 enum class RealSize(val label: String) { OFF("Off"), IPADS("iPads"), ALL("All") }
 
 /**
+ * Settings -> Screen scaling -> Custom resolution: the device drawn around a custom panel. NATIVE keeps the board's
+ * own frame; IPOD and IPAD draw the panel as that device, so an iPod touch can show an iPad's screen and vice versa.
+ */
+enum class CustomPanel(val label: String) { NATIVE("This device"), IPOD("iPod touch"), IPAD("iPad") }
+
+/**
  * Settings -> Graphics -> GPU driver. [PLATFORM] hands the guest to Android's own EGL/GLES driver
  * (provider 0 in un1box_jni.cpp), which is the route every phone's GPU -- Mali included -- runs
  * fastest, and the one the engine's GLES work targets. [ANGLE] is the packaged translator: never the
@@ -126,6 +132,18 @@ class AppSettings(private val context: Context) {
     private val customResolutionHeightState = mutableIntStateOf(prefs.getInt("customResolutionHeight", 480))
     var customResolutionHeight: Int get() = customResolutionHeightState.value; set(v) { customResolutionHeightState.value = v; prefs.edit().putInt("customResolutionHeight", v).apply() }
 
+    /* The frame a custom panel is drawn in; the virtual device follows it, so an iPod touch can look like an iPad. */
+    private val customPanelState = enumPref("customPanel", CustomPanel.NATIVE)
+    var customPanel: CustomPanel get() = customPanelState.value; set(v) { customPanelState.value = v; prefs.edit().putString("customPanel", v.name).apply() }
+
+    /** Picks a custom panel's frame together with the panel size that frame is drawn for. */
+    fun pickCustomPanel(panel: CustomPanel, board: String?) {
+        customPanel = panel
+        val pixels = customPanelPixels(panel, board)
+        customResolutionWidth = pixels.width
+        customResolutionHeight = pixels.height
+    }
+
     /** True when this APK carries the bundled provider (see [angleProviderBundled]). */
     val angleProviderBundled: Boolean = angleProviderBundled(context)
 
@@ -164,7 +182,8 @@ class AppSettings(private val context: Context) {
     /** Pixels per millimetre when [board] shows at its real size; null when it doesn't (Pixel perfect sets its own size). */
     fun realPxPerMm(board: String?): Float? = when {
         scaling == ScreenScaling.PIXEL_PERFECT -> null
-        realSize == RealSize.ALL || (realSize == RealSize.IPADS && board?.startsWith("k48") == true) -> pxPerMm
+        realSize == RealSize.ALL || (realSize == RealSize.IPADS && (board?.startsWith("k48") == true ||
+            (customResolution && customPanel == CustomPanel.IPAD))) -> pxPerMm
         else -> null
     }
 

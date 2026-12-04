@@ -75,14 +75,48 @@ internal fun screenPixels(board: String?): IntSize = when {
     else -> IntSize(320, 480)
 }
 
-/** Known-working panel sizes a board can use for a custom resolution (AEmulator Plus-style presets). */
+/**
+ * Known-working panel sizes a board can use for a custom resolution (AEmulator Plus-style presets). The A4 boards
+ * accept a panel of either shape, so an iPod touch can be given the iPad's 1024 x 768 screen and an iPad the iPod
+ * touch's 640 x 960 one (Portable's Storage.cpp refuses other panels on the other boards).
+ */
 internal fun resolutionPresets(board: String?): List<IntSize> = when {
     board == null -> listOf(IntSize(320, 480))
-    board.startsWith("k48") -> listOf(IntSize(768, 1024), IntSize(1024, 768))
-    board.startsWith("n81") || board.startsWith("n90") -> listOf(IntSize(640, 960), IntSize(960, 640))
+    board.startsWith("k48") -> listOf(IntSize(768, 1024), IntSize(1024, 768), IntSize(640, 960))
+    board.startsWith("n81") || board.startsWith("n90") -> listOf(IntSize(640, 960), IntSize(960, 640), IntSize(768, 1024))
     board.startsWith("n42") -> listOf(IntSize(640, 1136))
     else -> listOf(IntSize(320, 480)) // CLCD: only the native 320x480 panel is verified to boot cleanly
 }
+
+/** The frames a custom panel can be drawn in on [board]: its own, and on the A4 boards the other device's too. */
+internal fun customPanelChoices(board: String?): List<CustomPanel> = when {
+    board != null && (board.startsWith("k48") || board.startsWith("n81") || board.startsWith("n90")) ->
+        listOf(CustomPanel.NATIVE, CustomPanel.IPOD, CustomPanel.IPAD)
+    else -> listOf(CustomPanel.NATIVE)
+}
+
+/** The panel size [panel] is drawn for: the board's own, the iPod touch's 3:2, or the iPad's 4:3. */
+internal fun customPanelPixels(panel: CustomPanel, board: String?): IntSize = when (panel) {
+    CustomPanel.NATIVE -> screenPixels(board)
+    CustomPanel.IPOD -> IntSize(640, 960)
+    CustomPanel.IPAD -> IntSize(768, 1024)
+}
+
+/** The frame a size belongs to, so a preset picks the drawn device as well as the panel. */
+internal fun customPanelForPixels(pixels: IntSize, board: String?): CustomPanel = when (pixels) {
+    IntSize(768, 1024), IntSize(1024, 768) -> CustomPanel.IPAD
+    IntSize(640, 960), IntSize(960, 640) -> CustomPanel.IPOD
+    screenPixels(board) -> CustomPanel.NATIVE
+    else -> CustomPanel.NATIVE
+}
+
+/** The device drawn around the guest: the chosen frame for a custom panel, else the board's own device. */
+internal fun deviceSkin(settings: AppSettings, board: String?): DeviceSkin =
+    if (settings.customResolution) when (settings.customPanel) {
+        CustomPanel.IPOD -> DeviceSkin.ipodTouch4
+        CustomPanel.IPAD -> DeviceSkin.ipad
+        CustomPanel.NATIVE -> DeviceSkin.forBoard(board)
+    } else DeviceSkin.forBoard(board)
 
 /** The largest whole multiple of [pixels] that fits a room of so many physical pixels; 0 when not even 1x does. */
 internal fun largestMultiple(pixels: IntSize, roomWidth: Float, roomHeight: Float): Int =
@@ -302,7 +336,7 @@ private fun RealSizeRows(host: GuestHost, onMeasure: () -> Unit) {
         val room = DeviceViewRoom.size
         val px = s.realPxPerMm(device?.board)
         if (px != null && room.width > 0) {
-            val skin = DeviceSkin.forBoard(device?.board)
+            val skin = deviceSkin(s, device?.board)
             if (skin.screenWidth * px > room.width + 0.5f || skin.screenHeight * px > room.height + 0.5f)
                 Text("${device?.model ?: "This device"} is larger than this screen at its real size, so it's fitted instead.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -335,7 +369,9 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
     val degrees = when (turned) { 1 -> -90f; 2 -> 90f; else -> 0f }
     val squares = picture == PreviewPicture.SQUARES
     val method = s.scaling
-    val skin = screen.skin
+    // A custom panel can be drawn as another device: the frame follows the panel, not the board.
+    val skin = if (s.customResolution && s.customPanel != CustomPanel.NATIVE) deviceSkin(s, host.selected?.board) else screen.skin
+    val ipad = screen.ipad || (s.customResolution && s.customPanel == CustomPanel.IPAD)
     val source = remember(screen, picture, s.customResolution, s.customResolutionWidth, s.customResolutionHeight) {
         if (s.customResolution) Bitmap.createBitmap(s.customResolutionWidth, s.customResolutionHeight, Bitmap.Config.ARGB_8888)
         else {
@@ -352,7 +388,7 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
         ?: IntSize(((window.screenWidthDp - 40) * density).toInt(), ((window.screenHeightDp - 260) * density).toInt())
     val realPx = when {
         method == ScreenScaling.PIXEL_PERFECT || s.realSize == RealSize.OFF -> null
-        s.realSize == RealSize.IPADS && !screen.ipad -> null
+        s.realSize == RealSize.IPADS && !ipad -> null
         else -> s.pxPerMm
     }
     // Turned, the device view's room turns with it: its width is the screen's height.
@@ -363,15 +399,27 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = s.customResolution, onCheckedChange = { s.customResolution = it })
                 Text("Custom resolution", style = MaterialTheme.typography.bodyMedium)
-                if (s.customResolution) {
-                    Spacer(Modifier.width(8.dp))
+            }
+            if (s.customResolution) {
+                val board = host.selected?.board
+                // Turn the panel into another device: the frame and the panel's size change together, so an
+                // iPod touch shows the iPad's 4:3 screen and an iPad the iPod touch's 3:2 one.
+                val panels = customPanelChoices(board)
+                if (panels.size > 1) SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("custom_panel")) {
+                    panels.forEachIndexed { i, panel ->
+                        SegmentedButton(selected = s.customPanel == panel, onClick = { s.pickCustomPanel(panel, board) },
+                            shape = SegmentedButtonDefaults.itemShape(i, panels.size), icon = {},
+                            label = { Text(panel.label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp)) })
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     // AEmulator Plus-style curated presets: pick a known-working size instead of typing one
                     // that may not boot (e.g. 1024×511 distorts iBoot's logo and leaves a black screen).
-                    val presets = resolutionPresets(host.selected?.board)
+                    val presets = resolutionPresets(board)
                     if (presets.size > 1) {
                         var menuOpen by remember { mutableStateOf(false) }
                         Box {
-                            OutlinedButton(onClick = { menuOpen = true }, modifier = Modifier.width(150.dp)) {
+                            OutlinedButton(onClick = { menuOpen = true }, modifier = Modifier.width(130.dp)) {
                                 Text("${s.customResolutionWidth}×${s.customResolutionHeight}", maxLines = 1)
                                 Text(" ▾")
                             }
@@ -382,6 +430,7 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
                                         onClick = {
                                             s.customResolutionWidth = p.width
                                             s.customResolutionHeight = p.height
+                                            s.customPanel = customPanelForPixels(p, board)
                                             menuOpen = false
                                         },
                                     )
@@ -390,10 +439,10 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
                         }
                         Spacer(Modifier.width(4.dp))
                     }
-                    OutlinedTextField(value = s.customResolutionWidth.toString(), onValueChange = { s.customResolutionWidth = it.toIntOrNull()?.takeIf { v -> v > 0 } ?: s.customResolutionWidth }, modifier = Modifier.width(80.dp), label = { Text("W") })
+                    OutlinedTextField(value = s.customResolutionWidth.toString(), onValueChange = { s.customResolutionWidth = it.toIntOrNull()?.takeIf { v -> v > 0 } ?: s.customResolutionWidth }, modifier = Modifier.width(72.dp), label = { Text("W") })
                     Spacer(Modifier.width(4.dp))
-                    OutlinedTextField(value = s.customResolutionHeight.toString(), onValueChange = { s.customResolutionHeight = it.toIntOrNull()?.takeIf { v -> v > 0 } ?: s.customResolutionHeight }, modifier = Modifier.width(80.dp), label = { Text("H") })
-                    if (presets.size <= 1) {
+                    OutlinedTextField(value = s.customResolutionHeight.toString(), onValueChange = { s.customResolutionHeight = it.toIntOrNull()?.takeIf { v -> v > 0 } ?: s.customResolutionHeight }, modifier = Modifier.width(72.dp), label = { Text("H") })
+                    if (panels.size <= 1) {
                         Spacer(Modifier.width(8.dp))
                         Text("Only the native panel boots on this device.", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -464,7 +513,7 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
             }
         }
     }
-    if (full) FullPreview(source, method, screen, pixels, landscape, degrees, s.integerScale, realPx) { full = false }
+    if (full) FullPreview(source, method, skin, pixels, landscape, degrees, s.integerScale, realPx) { full = false }
 }
 
 /** The preview panel's backdrop: light in the light theme, and lighter than the device's black glass in the dark. */
@@ -516,7 +565,7 @@ private fun PreviewDevice(skin: DeviceSkin, pixels: IntSize, scale: Float, degre
  * off where it doesn't fit. A tap or Back leaves.
  */
 @Composable
-private fun FullPreview(source: Bitmap, method: ScreenScaling, screen: PreviewScreen, pixels: IntSize, landscape: Boolean, degrees: Float, fixed: Int,
+private fun FullPreview(source: Bitmap, method: ScreenScaling, skin: DeviceSkin, pixels: IntSize, landscape: Boolean, degrees: Float, fixed: Int,
                         realPx: Float?, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         // A dialog's window starts under the status bar, so the picture sat low: cover the whole display instead.
@@ -539,13 +588,13 @@ private fun FullPreview(source: Bitmap, method: ScreenScaling, screen: PreviewSc
             val w = constraints.maxWidth.toFloat(); val h = constraints.maxHeight.toFloat()
             val shown = if (landscape) IntSize(pixels.height, pixels.width) else pixels
             val fit = min(w / shown.width, h / shown.height)
-            val real = realPx?.let { it * screen.skin.screenWidth / pixels.width }
+            val real = realPx?.let { it * skin.screenWidth / pixels.width }
             val scale = when {
                 method == ScreenScaling.PIXEL_PERFECT -> wholeMultiple(shown, w, h, fixed).toFloat()
                 real != null -> real
                 else -> fit
             }
-            PreviewDevice(screen.skin, pixels, scale, degrees, landscape, Modifier.fillMaxSize()) { at ->
+            PreviewDevice(skin, pixels, scale, degrees, landscape, Modifier.fillMaxSize()) { at ->
                 ScaledPicture(source, method, scale, 0f, at)
             }
             // How it's scaled, and how to leave, on a dark pill: readable over the device or the backdrop.
