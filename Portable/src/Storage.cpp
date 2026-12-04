@@ -1742,13 +1742,6 @@ static fs::path live_image_store(const fs::path &base, const fs::path &state) {
 // pixel). The A4 boards and the iPod touch 2G/3G (S5L8720) take a panel; only their native sizes are known to boot
 // cleanly (a larger CLCD panel such as 1024x511 distorts iBoot's logo and leaves a black screen), so the app warns
 // rather than refusing. The original iPod touch/iPhone (S5L8900) and the iPhone 5 keep their fixed panels.
-struct PanelLimit {
-    long min_side, max_width, max_height, width_step, max_pixels;
-};
-static bool panel_fits(const PanelLimit &l, long width, long height) {
-    return width >= l.min_side && height >= l.min_side && width <= l.max_width && height <= l.max_height &&
-           width % l.width_step == 0 && (!l.max_pixels || width * height <= l.max_pixels);
-}
 lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, const char *const **argv, lt_error *e) {
     return lt::guard(e, [&] {
         lt::require(d && argc && argv, "null boot output");
