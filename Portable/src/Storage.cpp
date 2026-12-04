@@ -1802,10 +1802,10 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
                 if (!a4 && !n72)
                     lt::require(false, "this device's display is fixed at 320 x 480, so a " + size +
                                             " panel cannot run on it (turn Custom resolution off)");
-                const PanelLimit limit = PanelLimit{64, 2047, 2047, 16, 0x900000 / 4};
+                const PanelLimit limit = PanelLimit{64, 1024, 1024, 16, 1024 * 768};
                 lt::require(panel_fits(limit, width, height),
                             "this device cannot run a " + size + " panel: " +
-                                "its width must be a multiple of 16, both sides 64 to 2047, at most 2359296 pixels");
+                                "its width must be a multiple of 16, both sides 64 to 1024, at most 786432 pixels (the iPad frame)");
                 option("panel", std::to_string(width) + "x" + std::to_string(height));
             }
         }

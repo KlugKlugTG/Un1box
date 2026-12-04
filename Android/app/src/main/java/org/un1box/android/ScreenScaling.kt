@@ -113,6 +113,11 @@ internal fun customPanelForPixels(pixels: IntSize, board: String?): CustomPanel 
     else -> CustomPanel.NATIVE
 }
 
+/** Whether [width] x [height] fits inside the iPad frame (1024 x 768, either orientation), the largest panel the
+ *  presenter can hand the guest without crashing. */
+internal fun fitsIpadFrame(width: Int, height: Int): Boolean =
+    width in 1..1024 && height in 1..1024 && (width <= 1024 && height <= 768 || width <= 768 && height <= 1024)
+
 /** The device drawn around the guest: the chosen frame for a custom panel, else the board's own device. */
 internal fun deviceSkin(settings: AppSettings, board: String?): DeviceSkin =
     if (settings.customResolution) when (settings.customPanel) {
@@ -442,9 +447,15 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
                         }
                         Spacer(Modifier.width(4.dp))
                     }
-                    OutlinedTextField(value = s.customResolutionWidth.toString(), onValueChange = { s.customResolutionWidth = it.toIntOrNull()?.takeIf { v -> v > 0 } ?: s.customResolutionWidth }, modifier = Modifier.width(72.dp), label = { Text("W") })
+                    OutlinedTextField(value = s.customResolutionWidth.toString(), onValueChange = { v ->
+                        val n = v.toIntOrNull()
+                        if (n != null && n > 0 && fitsIpadFrame(n, s.customResolutionHeight)) s.customResolutionWidth = n
+                    }, modifier = Modifier.width(72.dp), label = { Text("W") })
                     Spacer(Modifier.width(4.dp))
-                    OutlinedTextField(value = s.customResolutionHeight.toString(), onValueChange = { s.customResolutionHeight = it.toIntOrNull()?.takeIf { v -> v > 0 } ?: s.customResolutionHeight }, modifier = Modifier.width(72.dp), label = { Text("H") })
+                    OutlinedTextField(value = s.customResolutionHeight.toString(), onValueChange = { v ->
+                        val n = v.toIntOrNull()
+                        if (n != null && n > 0 && fitsIpadFrame(s.customResolutionWidth, n)) s.customResolutionHeight = n
+                    }, modifier = Modifier.width(72.dp), label = { Text("H") })
                     if (panels.size <= 1) {
                         Spacer(Modifier.width(8.dp))
                         Text("Only the native panel boots on this device.", style = MaterialTheme.typography.bodySmall,
