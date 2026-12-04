@@ -89,12 +89,11 @@ class XmppSession(private val context: Context) {
         savedJid = jid.trim(); savedPassword = password; savedHost = host.trim()
         savedPort = if (port > 0) port else 5222; savedRegister = register
         manualDisconnect = false; reconnectAttempts = 0
+        mainHandler.post { status = if (reconnectAttempts > 0) "reconnecting" else "connecting"; error = "" }
         doConnect(savedJid, savedPassword, savedHost, savedPort, savedRegister)
     }
 
     private fun doConnect(jid: String, password: String, host: String, port: Int, register: Boolean) {
-        status = if (reconnectAttempts > 0) "reconnecting" else "connecting"
-        error = ""
         Thread {
             try {
                 AndroidSmackInitializer.initialize(context)
@@ -209,6 +208,7 @@ class XmppSession(private val context: Context) {
 fun MessagingScreen(host: GuestHost) {
     val context = LocalContext.current
     val session = remember { XmppSession(context) }
+    DisposableEffect(Unit) { onDispose { session.disconnect() } }
     var jid by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var hostName by remember { mutableStateOf("") }
