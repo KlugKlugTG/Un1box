@@ -3,6 +3,9 @@ package org.un1box.android
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -12,11 +15,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Canvas
 import org.jivesoftware.smack.AbstractXMPPConnection
 import org.jivesoftware.smack.ConnectionConfiguration
 import org.jivesoftware.smack.ConnectionListener
@@ -204,6 +217,51 @@ class XmppSession(private val context: Context) {
 }
 
 @Composable
+fun ChatBubble(m: XmppChatMessage, dark: Boolean = Ios6.isDark()) {
+    val outgoing = m.outgoing
+    val topColor = if (outgoing) Ios6.ButtonTop else Ios6.cell(dark)
+    val bottomColor = if (outgoing) Ios6.ButtonBottom else Ios6.cell(dark)
+    val bubbleBrush = Brush.verticalGradient(listOf(topColor, bottomColor))
+    val textColor = if (outgoing) Color.White else Ios6.ink(dark)
+    val tailColor = if (outgoing) Ios6.ButtonBottom else Ios6.cell(dark)
+    val borderColor = if (outgoing) Ios6.ButtonEdge else Ios6.separator(dark)
+    val alignment = if (outgoing) Alignment.End else Alignment.Start
+    Box(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Canvas(
+                Modifier
+                    .size(12.dp, 10.dp)
+                    .align(if (outgoing) Alignment.BottomEnd else Alignment.BottomStart)
+                    .offset(x = if (outgoing) 4.dp else (-4).dp, y = (-1).dp)
+            ) {
+                val path = Path().apply {
+                    if (outgoing) {
+                        moveTo(0f, size.height)
+                        lineTo(size.width, size.height)
+                        lineTo(size.width, 0f)
+                        close()
+                    } else {
+                        moveTo(size.width, size.height)
+                        lineTo(0f, size.height)
+                        lineTo(0f, 0f)
+                        close()
+                    }
+                }
+                drawPath(path, color = tailColor)
+            }
+            Box(
+                Modifier
+                    .align(if (outgoing) Alignment.CenterEnd else Alignment.CenterStart)
+                    .shadow(1.dp, RoundedCornerShape(18.dp))
+                    .background(bubbleBrush, RoundedCornerShape(18.dp))
+                    .border(1.dp, borderColor, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Text(m.body, color = textColor, fontSize = 16.sp)
+            }
+    }
+}
+
+@Composable
 fun MessagingScreen(host: GuestHost) {
     val context = LocalContext.current
     val session = remember { XmppSession(context) }
@@ -216,55 +274,125 @@ fun MessagingScreen(host: GuestHost) {
     var peer by remember { mutableStateOf("") }
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
+    val dark = Ios6.isDark()
 
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Messaging (XMPP)", style = MaterialTheme.typography.titleLarge)
+    Ios6Page {
+        Ios6NavBar(
+            title = "Messages",
+            end = if (session.status == "connected") {
+                { Ios6BarButton(label = "Disconnect", onClick = { session.disconnect() }) }
+            } else null
+        )
         if (session.status != "connected") {
-            OutlinedTextField(jid, { jid = it }, label = { Text("JID (user@server)") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(password, { password = it }, label = { Text("Password") },
-                visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(hostName, { hostName = it }, label = { Text("Host (optional)") }, modifier = Modifier.weight(1f))
-                OutlinedTextField(port, { port = it }, label = { Text("Port") }, modifier = Modifier.weight(0.5f))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = register, onCheckedChange = { register = it })
-                Text("Register new account")
-            }
-            Button(
-                onClick = { session.connect(jid, password, hostName, port.toIntOrNull() ?: 5222, register) },
-                enabled = session.status !in listOf("connecting", "registering", "reconnecting")
+            Column(
+                Modifier.fillMaxSize().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(when (session.status) {
-                    "connecting" -> "Connecting…"
-                    "registering" -> "Registering…"
-                    "reconnecting" -> "Reconnecting…"
-                    else -> if (register) "Register & connect" else "Connect"
-                })
-            }
-            if (session.error.isNotEmpty()) Text(session.error, color = MaterialTheme.colorScheme.error)
-        } else {
-            Text("Connected as ${session.connectedJid}", style = MaterialTheme.typography.bodySmall)
-            OutlinedTextField(peer, { peer = it }, label = { Text("Recipient JID") }, modifier = Modifier.fillMaxWidth())
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
-                items(session.messages) { m ->
-                    Box(Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        contentAlignment = if (m.outgoing) Alignment.CenterEnd else Alignment.CenterStart) {
-                        Surface(color = if (m.outgoing) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(8.dp)) {
-                            Text("${m.from}: ${m.body}", Modifier.padding(8.dp))
-                        }
+                Ios6FieldLabel("JID (user@server)")
+                OutlinedTextField(
+                    value = jid, onValueChange = { jid = it },
+                    placeholder = { Text("user@server") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+                Ios6FieldLabel("Password")
+                OutlinedTextField(
+                    value = password, onValueChange = { password = it },
+                    placeholder = { Text("Password") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Ios6FieldLabel("Host (optional)")
+                        OutlinedTextField(
+                            value = hostName, onValueChange = { hostName = it },
+                            placeholder = { Text("host") },
+                            singleLine = true, modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    Column(Modifier.weight(0.5f)) {
+                        Ios6FieldLabel("Port")
+                        OutlinedTextField(
+                            value = port, onValueChange = { port = it },
+                            singleLine = true, modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(input, { input = it }, label = { Text("Message") }, modifier = Modifier.weight(1f))
-                IconButton(onClick = { session.send(peer, input); input = "" }) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Ios6Switch(checked = register, onCheckedChange = { register = it })
+                    Spacer(Modifier.width(8.dp))
+                    Text("Register new account", color = Ios6.ink(dark))
+                }
+                val enabled = session.status !in listOf("connecting", "registering", "reconnecting")
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .alpha(if (enabled) 1f else 0.5f)
+                        .ios6Lacquer(RoundedCornerShape(10.dp), Ios6.ButtonTop, Ios6.ButtonBottom, Ios6.ButtonEdge, gloss = 0.7f)
+                        .clickable(
+                            enabled = enabled,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { session.connect(jid, password, hostName, port.toIntOrNull() ?: 5222, register) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        when (session.status) {
+                            "connecting" -> "Connecting…"
+                            "registering" -> "Registering…"
+                            "reconnecting" -> "Reconnecting…"
+                            else -> if (register) "Register & connect" else "Connect"
+                        },
+                        color = Color.White, fontWeight = FontWeight.Bold
+                    )
+                }
+                if (session.error.isNotEmpty()) {
+                    Text(session.error, color = Ios6.DestructiveMid, fontSize = 14.sp)
                 }
             }
-            TextButton(onClick = { session.disconnect() }) { Text("Disconnect") }
-            if (session.error.isNotEmpty()) Text(session.error, color = MaterialTheme.colorScheme.error)
+        } else {
+            Column(Modifier.fillMaxSize()) {
+            Text(
+                "Connected as ${session.connectedJid}",
+                color = Ios6.inkSecondary(dark),
+                fontSize = 12.sp,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+            Column(Modifier.padding(horizontal = 12.dp)) {
+                Ios6FieldLabel("Recipient JID")
+                OutlinedTextField(
+                    value = peer, onValueChange = { peer = it },
+                    placeholder = { Text("user@server") },
+                    singleLine = true, modifier = Modifier.fillMaxWidth()
+                )
+            }
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp),
+                state = listState
+            ) {
+                items(session.messages) { m ->
+                    ChatBubble(m, dark)
+                }
+            }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Ios6.GrayButtonTop, Ios6.GrayButtonBottom)))
+                    .padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = input, onValueChange = { input = it },
+                    placeholder = { Text("Message") },
+                    singleLine = true, modifier = Modifier.weight(1f)
+                )
+                Ios6BarButton(label = "Send", onClick = { session.send(peer, input); input = "" })
+            }
+            if (session.error.isNotEmpty()) {
+                Text(session.error, color = Ios6.DestructiveMid, fontSize = 14.sp, modifier = Modifier.padding(8.dp))
+            }
         }
     }
+}
 }
