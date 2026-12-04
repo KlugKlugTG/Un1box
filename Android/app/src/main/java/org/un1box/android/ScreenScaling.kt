@@ -77,20 +77,23 @@ internal fun screenPixels(board: String?): IntSize = when {
 
 /**
  * Known-working panel sizes a board can use for a custom resolution (AEmulator Plus-style presets). The A4 boards
- * accept a panel of either shape, so an iPod touch can be given the iPad's 1024 x 768 screen and an iPad the iPod
- * touch's 640 x 960 one (Portable's Storage.cpp refuses other panels on the other boards).
+ * and the iPod touch 2G/3G accept a panel of either shape, so an iPod touch can be given the iPad's 1024 x 768
+ * screen and an iPad the iPod touch's 640 x 960 one (Portable's Storage.cpp refuses a panel on the original iPod
+ * touch/iPhone and the iPhone 5).
  */
 internal fun resolutionPresets(board: String?): List<IntSize> = when {
     board == null -> listOf(IntSize(320, 480))
     board.startsWith("k48") -> listOf(IntSize(768, 1024), IntSize(1024, 768), IntSize(640, 960))
-    board.startsWith("n81") || board.startsWith("n90") -> listOf(IntSize(640, 960), IntSize(960, 640), IntSize(768, 1024))
+    board.startsWith("n81") || board.startsWith("n90") || board.startsWith("n72") || board.startsWith("n18") ->
+        listOf(IntSize(640, 960), IntSize(960, 640), IntSize(768, 1024))
     board.startsWith("n42") -> listOf(IntSize(640, 1136))
-    else -> listOf(IntSize(320, 480)) // CLCD: only the native 320x480 panel is verified to boot cleanly
+    else -> listOf(IntSize(320, 480))
 }
 
-/** The frames a custom panel can be drawn in on [board]: its own, and on the A4 boards the other device's too. */
+/** The frames a custom panel can be drawn in on [board]: its own, and the other devices' on the boards that take one. */
 internal fun customPanelChoices(board: String?): List<CustomPanel> = when {
-    board != null && (board.startsWith("k48") || board.startsWith("n81") || board.startsWith("n90")) ->
+    board != null && (board.startsWith("k48") || board.startsWith("n81") || board.startsWith("n90") ||
+        board.startsWith("n72") || board.startsWith("n18")) ->
         listOf(CustomPanel.NATIVE, CustomPanel.IPOD, CustomPanel.IPAD)
     else -> listOf(CustomPanel.NATIVE)
 }
@@ -448,6 +451,12 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                // The 2G/3G's older display takes the size but is only known to boot cleanly at its own.
+                if (board != null && (board.startsWith("n72") || board.startsWith("n18")) &&
+                    (s.customResolutionWidth != 320 || s.customResolutionHeight != 480)) Text(
+                    "This older display may boot with a distorted logo or a black screen at another size.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp))
             }
             Spacer(Modifier.height(10.dp))
             DevicePicker(screen) { screen = it }

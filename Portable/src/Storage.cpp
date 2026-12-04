@@ -1738,10 +1738,10 @@ static fs::path live_image_store(const fs::path &base, const fs::path &state) {
 }
 }  // namespace lt
 // The panel= sizes a board's display can scan out (the engine's own limits: contrib/ios-app/qemu-ios-ui.c's
-// ios_devices): the A4 pipe's width a multiple of 16 with both sides 64..2047 inside iBoot's 9 MB display region
-// (4 bytes a pixel), and the CLCD boards' and the iPhone 5's panels are fixed -- only their native sizes boot
-// cleanly (a larger CLCD panel such as 1024x511 distorts iBoot's logo and leaves a black screen), so any custom
-// panel is rejected.
+// ios_devices): the width a multiple of 16 with both sides 64..2047 inside iBoot's 9 MB display region (4 bytes a
+// pixel). The A4 boards and the iPod touch 2G/3G (S5L8720) take a panel; only their native sizes are known to boot
+// cleanly (a larger CLCD panel such as 1024x511 distorts iBoot's logo and leaves a black screen), so the app warns
+// rather than refusing. The original iPod touch/iPhone (S5L8900) and the iPhone 5 keep their fixed panels.
 struct PanelLimit {
     long min_side, max_width, max_height, width_step, max_pixels;
 };
@@ -1799,7 +1799,7 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
                     lt::require(false, "this device's display is fixed at 640 x 1136, so a " + size +
                                             " panel cannot run on it (turn Custom resolution off)");
                 const bool a4 = board == "k48ap" || board == "n81ap" || board == "n90ap";
-                if (!a4)
+                if (!a4 && !n72)
                     lt::require(false, "this device's display is fixed at 320 x 480, so a " + size +
                                             " panel cannot run on it (turn Custom resolution off)");
                 const PanelLimit limit = PanelLimit{64, 2047, 2047, 16, 0x900000 / 4};

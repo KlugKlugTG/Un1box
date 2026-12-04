@@ -529,6 +529,7 @@ internal object I18nZh {
         put("Fewer pauses when opening iOS apps", "打开 iOS 应用时减少停顿")
         put("Low memory", "低内存模式")
         put("Custom resolution", "自定义分辨率")
+        put("This older display may boot with a distorted logo or a black screen at another size.", "这块较老的屏幕在其他尺寸下可能启动时标志扭曲或黑屏。")
         put("The app executable is unsupported.", "不支持该应用的可执行文件。")
         put("touch dropped: no input generation", "触摸被丢弃：无输入代次")
         put("A fresh firmware worker is required", "需要新的固件工作进程")

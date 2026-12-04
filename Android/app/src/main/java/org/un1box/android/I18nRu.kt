@@ -529,6 +529,7 @@ internal object I18nRu {
         put("Fewer pauses when opening iOS apps", "Меньше пауз при открытии приложений iOS")
         put("Low memory", "Мало памяти")
         put("Custom resolution", "Своё разрешение")
+        put("This older display may boot with a distorted logo or a black screen at another size.", "Этот старый экран при другом размере может загрузиться с искажённым логотипом или чёрным экраном.")
         put("The app executable is unsupported.", "Исполняемый файл приложения не поддерживается.")
         put("touch dropped: no input generation", "касание отброшено: нет поколения ввода")
         put("A fresh firmware worker is required", "Требуется новый рабочий процесс прошивки")
