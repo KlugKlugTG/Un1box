@@ -11,8 +11,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,7 +24,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.Canvas
@@ -225,13 +222,12 @@ fun ChatBubble(m: XmppChatMessage, dark: Boolean = Ios6.isDark()) {
     val textColor = if (outgoing) Color.White else Ios6.ink(dark)
     val tailColor = if (outgoing) Ios6.ButtonBottom else Ios6.cell(dark)
     val borderColor = if (outgoing) Ios6.ButtonEdge else Ios6.separator(dark)
-    val alignment = if (outgoing) Alignment.End else Alignment.Start
     Box(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
         Canvas(
                 Modifier
                     .size(12.dp, 10.dp)
                     .align(if (outgoing) Alignment.BottomEnd else Alignment.BottomStart)
-                    .offset(x = if (outgoing) 4.dp else (-4).dp, y = (-1).dp)
+                    .offset(x = if (outgoing) 4.dp else (-4).dp, y = 0.dp)
             ) {
                 val path = Path().apply {
                     if (outgoing) {
