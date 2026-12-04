@@ -67,10 +67,12 @@ dependencies {
     implementation("androidx.compose.material3:material3:1.3.2")
     implementation("androidx.documentfile:documentfile:1.0.1")
     // XMPP messaging (Smack). Android entry point + TCP transport + IM (roster/chat) + extensions (MUC, etc.).
-    implementation("org.igniterealtime.smack:smack-android:4.5.0")
-    implementation("org.igniterealtime.smack:smack-tcp:4.5.0")
-    implementation("org.igniterealtime.smack:smack-im:4.5.0")
-    implementation("org.igniterealtime.smack:smack-extensions:4.5.0")
+    // Exclude xpp3_min: it duplicates org.xmlpull.v1.* classes already provided by org.codelibs:xpp3 (transitive via smack-xmlparser-xpp3),
+    // which fails AGP's checkReleaseDuplicateClasses.
+    implementation("org.igniterealtime.smack:smack-android:4.5.0") { exclude(group = "xpp3", module = "xpp3_min") }
+    implementation("org.igniterealtime.smack:smack-tcp:4.5.0") { exclude(group = "xpp3", module = "xpp3_min") }
+    implementation("org.igniterealtime.smack:smack-im:4.5.0") { exclude(group = "xpp3", module = "xpp3_min") }
+    implementation("org.igniterealtime.smack:smack-extensions:4.5.0") { exclude(group = "xpp3", module = "xpp3_min") }
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("junit:junit:4.13.2")
