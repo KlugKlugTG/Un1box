@@ -94,7 +94,8 @@ internal fun resolutionPresets(board: String?): List<IntSize> = when {
 
 /** The frames a custom panel can be drawn in on [board]: its own, and the other devices' on the boards that take one. */
 internal fun customPanelChoices(board: String?): List<CustomPanel> = when {
-    board != null && (board.startsWith("k48") || board.startsWith("n81") || board.startsWith("n90")) ->
+    board != null && (board.startsWith("k48") || board.startsWith("n81") || board.startsWith("n90") ||
+        board.startsWith("n72") || board.startsWith("n18")) ->
         listOf(CustomPanel.NATIVE, CustomPanel.IPOD, CustomPanel.IPAD)
     else -> listOf(CustomPanel.NATIVE)
 }
