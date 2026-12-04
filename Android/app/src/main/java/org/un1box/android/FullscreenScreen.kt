@@ -170,6 +170,8 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
                     if (host.settings.executionMode == ExecutionMode.HYPERHLE) {
                         DropdownMenuItem(text = { Text("Open in HyperHLE") }, leadingIcon = { Icon(LtIcons.Play, null) },
                             onClick = { menu = false; hyperHle.start() }, modifier = Modifier.testTag("open_hyperhle"))
+                        DropdownMenuItem(text = { Text("Open HyperHLE Reborn") }, leadingIcon = { Icon(LtIcons.Play, null) },
+                            onClick = { menu = false; hyperHle.open() }, modifier = Modifier.testTag("launch_hyperhle"))
                     }
                     DropdownMenuItem(text = { Text("Inspect frames") }, leadingIcon = { Icon(LtIcons.Timeline, null) },
                         onClick = { menu = false; host.openHitch() }, enabled = host.status in listOf("running", "paused"))
@@ -540,6 +542,105 @@ fun placeIpaInHyperHle(context: android.content.Context, ipaUri: Uri): Boolean {
     }
 }
 
+/**
+ * One IPA in HyperHLE-Reborn's apps folder, as the app drawer shows it: the file it is stored as,
+ * the name its own bundle gives it, and its icon when the IPA ships one.
+ */
+internal data class HyperHleApp(
+    val fileName: String,
+    val label: String,
+    val icon: android.graphics.Bitmap?,
+)
+
+/** Where the drawer keeps each app's decoded icon and name, keyed by the IPA it came from. */
+private const val HYPERHLE_ICON_CACHE = "hyperhle_icons"
+
+private fun hyperHleCacheKey(name: String): String = runCatching {
+    java.security.MessageDigest.getInstance("MD5").digest(name.toByteArray())
+        .joinToString("") { "%02x".format(it) }
+}.getOrDefault(name.hashCode().toString())
+
+/**
+ * The icon and display name for one IPA. An IPA is a zip whose app bundle is the first folder
+ * under Payload/, so its name and a PNG called something like Icon@2x.png are read straight from
+ * it. Both are cached against the file's size and date: the ZIP is walked once, not on every open.
+ */
+internal fun hyperHleApp(context: android.content.Context, fileName: String): HyperHleApp {
+    val cache = java.io.File(context.cacheDir, HYPERHLE_ICON_CACHE).apply { mkdirs() }
+    val key = hyperHleCacheKey(fileName)
+    val file = hyperHleAppsDir(context)?.findFile(fileName)
+    val stamp = file?.let { "${it.length()}:${it.lastModified()}" }
+    val meta = java.io.File(cache, "$key.meta")
+    val labelFile = java.io.File(cache, "$key.name")
+    val iconFile = java.io.File(cache, "$key.png")
+    if (stamp != null && meta.isFile && runCatching { meta.readText() }.getOrNull() == stamp) {
+        val cached = runCatching { labelFile.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
+        if (cached != null) {
+            val icon = if (iconFile.isFile) {
+                android.graphics.BitmapFactory.decodeFile(iconFile.path)
+            } else null
+            return HyperHleApp(fileName, cached, icon)
+        }
+    }
+    val (bundle, png) = if (file != null) readHyperHleIpa(context, file) else (null to null)
+    val label = bundle?.takeIf { it.isNotBlank() } ?: fileName.substringBeforeLast('.')
+    val icon = png?.let { decodeHyperHleIcon(it) }
+    if (stamp != null) runCatching {
+        labelFile.writeText(label)
+        meta.writeText(stamp)
+        if (icon != null) {
+            java.io.FileOutputStream(iconFile).use { icon.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        } else {
+            iconFile.delete()
+        }
+    }
+    return HyperHleApp(fileName, label, icon)
+}
+
+/** Walks the IPA once: the name of its Payload/<Name>.app bundle, and its largest icon PNG. */
+private fun readHyperHleIpa(
+    context: android.content.Context,
+    file: androidx.documentfile.provider.DocumentFile,
+): Pair<String?, ByteArray?> {
+    var bundle: String? = null
+    var best: ByteArray? = null
+    var bestSize = 0L
+    runCatching {
+        context.contentResolver.openInputStream(file.uri)?.use { raw ->
+            java.util.zip.ZipInputStream(java.io.BufferedInputStream(raw)).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    val path = entry.name ?: continue
+                    if (!path.startsWith("Payload/")) continue
+                    if (bundle == null) {
+                        val app = path.removePrefix("Payload/").substringBefore('/')
+                        if (app.endsWith(".app", ignoreCase = true)) bundle = app.dropLast(4)
+                    }
+                    // Icons sit in the bundle as Icon.png, Icon@2x.png, AppIcon60x60@2x.png and so on;
+                    // the largest one is the sharpest the tile can get without decoding every size.
+                    val name = path.substringAfterLast('/').lowercase()
+                    if (!name.endsWith(".png") || "icon" !in name) continue
+                    val size = entry.size
+                    if (size <= 0L || size > 3_000_000L || size <= bestSize) continue
+                    best = zip.readBytes()
+                    bestSize = size
+                }
+            }
+        }
+    }
+    return bundle to best
+}
+
+/** Decodes an icon at roughly [max] pixels a side, which is all a tile needs. */
+private fun decodeHyperHleIcon(bytes: ByteArray, max: Int = 192): android.graphics.Bitmap? = runCatching {
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    var sample = 1
+    while (bounds.outWidth / (sample * 2) >= max && bounds.outHeight / (sample * 2) >= max) sample *= 2
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+        android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+}.getOrNull()
+
 /** Lists the file names in HyperHLE-Reborn's apps directory (via the granted folder). */
 fun listHyperHleApps(context: android.content.Context): List<String> {
     return try {
@@ -582,7 +683,9 @@ internal class HyperHleBridge(private val context: android.content.Context) {
     private var pendingIpa: Uri? = null
 
     fun hasFolder(): Boolean = hyperHleTreeUri(context) != null
-    fun apps(): List<String> = listHyperHleApps(context)
+
+    /** The drawer's apps, with their own icons and names; read the ZIPs on a worker thread. */
+    fun apps(): List<HyperHleApp> = listHyperHleApps(context).map { hyperHleApp(context, it) }
     fun refresh() { revision++ }
     fun openFolderPicker() = pickFolder()
 
@@ -603,11 +706,15 @@ internal class HyperHleBridge(private val context: android.content.Context) {
     }
 
     fun acceptIpa(uri: Uri) {
-        val pkg = findHyperHlePackage(context) ?: run { openDownloadPage(); return }
+        if (findHyperHlePackage(context) == null) {
+            openDownloadPage()
+            return
+        }
         if (placeIpaInHyperHle(context, uri)) {
             hyperHleToast(context, "Placed in HyperHLE apps")
             revision++
-            launch(pkg)
+            // A placed app is openable straight away, so HyperHLE comes up on it.
+            open()
             return
         }
         // No usable folder yet: keep the IPA, ask for the folder once, then place it.
@@ -635,8 +742,13 @@ internal class HyperHleBridge(private val context: android.content.Context) {
         }
     }
 
-    /** Opens HyperHLE itself, which lists the folder's apps. A browser is only for the download page. */
-    fun launch(pkg: String) {
+    /**
+     * Opens HyperHLE itself, which is where its apps run: a tile in the drawer and the "Open
+     * HyperHLE Reborn" row both land here, and so does a placed IPA. HyperHLE takes no app through
+     * an intent, so this is as close to opening one app directly as the integration can get.
+     * A browser is only ever for the download page.
+     */
+    fun open() {
         if (launchHyperHle(context)) return
         // Only an absent app is a download problem; an installed one that would not open is not,
         // and sending that user to a browser is exactly what made this look broken.

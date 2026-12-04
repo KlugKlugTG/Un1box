@@ -3,8 +3,10 @@ package org.un1box.android
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -31,7 +33,10 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -46,6 +51,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import android.content.Intent
 import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * The device library, as an iOS 6 sheet: a blue title bar with Done, a lacquered white table of
@@ -59,8 +66,16 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
     // Android 11+ refuses the Android/data path to the folder picker entirely, so the grant goes
     // through HyperHLE's own documents-provider folder (see HyperHleFolderContract).
     val hyperHle = rememberHyperHleBridge()
-    val hyperhleApps = remember(hyperHle.revision) { hyperHle.apps() }
+    // The drawer shows each IPA's own icon and bundle name, so the ZIPs are read off the main thread.
+    var hyperhleApps by remember { mutableStateOf<List<HyperHleApp>>(emptyList()) }
+    var hyperhleLoading by remember { mutableStateOf(true) }
+    LaunchedEffect(hyperHle.revision) {
+        hyperhleLoading = true
+        hyperhleApps = withContext(Dispatchers.IO) { hyperHle.apps() }
+        hyperhleLoading = false
+    }
     val hyperhleTreeGranted = remember(hyperHle.revision) { hyperHle.hasFolder() }
+    var removingApp by remember { mutableStateOf<HyperHleApp?>(null) }
     BackHandler(onBack = onDismiss)
     // Whichever of the two knows the phone's own bar, the sheet keeps its floor above it: the
     // dialog window reports the inset but lays its content out underneath it, and the activity's
@@ -132,6 +147,23 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
                         Text("HyperHLE Reborn", style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(start = 4.dp, bottom = 4.dp).testTag("hyperhle_section"))
+                        // Straight into HyperHLE: no IPA to choose, nothing to hand over first.
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                            .ios6Lacquer(RoundedCornerShape(10.dp), Ios6.GrayButtonTop, Ios6.GrayButtonBottom, Ios6.GrayButtonEdge)
+                            .clickable { hyperHle.open() }
+                            .padding(12.dp).testTag("launch_hyperhle_devices"),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(40.dp).ios6Lacquer(RoundedCornerShape(9.dp), Ios6.ButtonTop, Ios6.ButtonBottom, Ios6.ButtonEdge),
+                                contentAlignment = Alignment.Center) {
+                                Icon(LtIcons.Play, null, tint = Color.White)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Open HyperHLE Reborn", style = MaterialTheme.typography.titleSmall, color = Ios6.Ink)
+                                Text("Launches the external app on its own, no IPA needed", style = MaterialTheme.typography.bodySmall,
+                                    color = Ios6.Ink.copy(alpha = 0.66f))
+                            }
+                        }
                         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)
                             .ios6Lacquer(RoundedCornerShape(10.dp), Ios6.GrayButtonTop, Ios6.GrayButtonBottom, Ios6.GrayButtonEdge)
                             .clickable { hyperHle.start() }
@@ -176,34 +208,46 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
                                 Text("Refresh", style = MaterialTheme.typography.bodySmall)
                             }
                         }
-                        if (hyperhleApps.isEmpty()) {
-                            Text("No apps yet. Pick an IPA above to add it.", style = MaterialTheme.typography.bodySmall,
+                        when {
+                            hyperhleLoading -> Text("Loading apps", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 4.dp, top = 2.dp).testTag("hyperhle_apps_loading"))
+                            hyperhleApps.isEmpty() -> Text("No apps yet. Pick an IPA above to add it.", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(start = 4.dp, top = 2.dp).testTag("hyperhle_apps_empty"))
-                        } else {
-                            Column(Modifier.fillMaxWidth().heightIn(max = 200.dp)
+                            else -> Column(Modifier.fillMaxWidth().heightIn(max = 200.dp)
                                 .verticalScroll(rememberScrollState()).testTag("hyperhle_apps_list")) {
-                                hyperhleApps.forEach { name ->
-                                    Row(Modifier.fillMaxWidth()
-                                        .ios6Lacquer(RoundedCornerShape(8.dp), Ios6.GrayButtonTop, Ios6.GrayButtonBottom, Ios6.GrayButtonEdge)
-                                        .padding(start = 10.dp, end = 2.dp, top = 4.dp, bottom = 4.dp).testTag("hyperhle_app_row"),
-                                        verticalAlignment = Alignment.CenterVertically) {
-                                        Text(name, style = MaterialTheme.typography.bodySmall, color = Ios6.Ink,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                        IconButton(onClick = { hyperHle.remove(name) },
-                                            modifier = Modifier.size(36.dp).testTag("hyperhle_app_remove")) {
-                                            Icon(Icons.Filled.Delete, "Remove $name", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                // A proper app drawer: four to a row, each with the icon and name its
+                                // own bundle carries. A tile opens HyperHLE; hold it to remove the IPA.
+                                hyperhleApps.chunked(4).forEach { row ->
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        row.forEach { app ->
+                                            HyperHleAppTile(app, { hyperHle.open() }, { removingApp = app },
+                                                Modifier.weight(1f))
                                         }
+                                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                                     }
-                                    Spacer(Modifier.height(2.dp))
+                                    Spacer(Modifier.height(10.dp))
                                 }
                             }
                         }
+                        if (hyperhleApps.isNotEmpty()) Text("Tap an app to open it, hold it to remove it",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, top = 2.dp).testTag("hyperhle_apps_hint"))
                     }
                 }
                 Spacer(Modifier.height(systemBottom))
             }
         }
+    }
+    removingApp?.let { app ->
+        AlertDialog(onDismissRequest = { removingApp = null }, modifier = DialogTags, icon = { Icon(Icons.Filled.Delete, null) },
+            title = { Text("Remove ${app.label}?", style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center) },
+            text = { Text("It is deleted from HyperHLE's apps folder.") },
+            confirmButton = { Button(onClick = { hyperHle.remove(app.fileName); removingApp = null },
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                modifier = Modifier.testTag("hyperhle_app_remove_confirm")) { Text("Remove") } },
+            dismissButton = { TextButton(onClick = { removingApp = null }) { Text("Cancel") } })
     }
     renaming?.let { device -> RenameDialog(device, { renaming = null }) { host.renameDevice(device.id, it); renaming = null } }
     deleting?.let { device ->
@@ -213,6 +257,32 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
             confirmButton = { Button(onClick = { host.deleteDevice(device.id); deleting = null },
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error), modifier = Modifier.testTag("confirm_delete")) { Text("Delete") } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } })
+    }
+}
+
+/**
+ * One app in the HyperHLE drawer: the IPA's own icon (or its initial when it has none), its bundle
+ * name underneath, and no buttons -- a tap opens HyperHLE and a long press offers to remove it.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun HyperHleAppTile(app: HyperHleApp, onOpen: () -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.combinedClickable(onClick = onOpen, onLongClick = onRemove)
+        .padding(vertical = 4.dp).testTag("hyperhle_app_tile"),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(13.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF8B98A7), Color(0xFF3E4C5A)))),
+            contentAlignment = Alignment.Center) {
+            val icon = app.icon
+            if (icon != null) {
+                Image(icon.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Text(app.label.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, color = Color.White)
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(app.label, style = MaterialTheme.typography.bodySmall, color = Ios6.Ink, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 2.dp))
     }
 }
 
