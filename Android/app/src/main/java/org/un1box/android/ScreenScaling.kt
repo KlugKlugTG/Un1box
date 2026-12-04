@@ -84,8 +84,10 @@ internal fun screenPixels(board: String?): IntSize = when {
 internal fun resolutionPresets(board: String?): List<IntSize> = when {
     board == null -> listOf(IntSize(320, 480))
     board.startsWith("k48") -> listOf(IntSize(768, 1024), IntSize(1024, 768), IntSize(640, 960))
-    board.startsWith("n81") || board.startsWith("n90") || board.startsWith("n72") || board.startsWith("n18") ->
+    board.startsWith("n81") || board.startsWith("n90") ->
         listOf(IntSize(640, 960), IntSize(960, 640), IntSize(768, 1024))
+    board.startsWith("n72") || board.startsWith("n18") ->
+        listOf(IntSize(320, 480), IntSize(640, 480), IntSize(1024, 480))
     board.startsWith("n42") -> listOf(IntSize(640, 1136))
     else -> listOf(IntSize(320, 480))
 }
@@ -117,6 +119,19 @@ internal fun customPanelForPixels(pixels: IntSize, board: String?): CustomPanel 
  *  presenter can hand the guest without crashing. */
 internal fun fitsIpadFrame(width: Int, height: Int): Boolean =
     width in 1..1024 && height in 1..1024 && (width <= 1024 && height <= 768 || width <= 768 && height <= 1024)
+
+/** Whether [width] x [height] can actually run as a panel on [board], mirroring Portable's Storage.cpp guard:
+ *  the CLCD boards (iPod touch 2G/3G) keep height at most 511 with an even width, the A4 boards stay inside the
+ *  iPad frame (1024 x 768, either orientation, width a multiple of 16), and the iPhone 5 / original touch are fixed. */
+internal fun fitsPanel(board: String?, width: Int, height: Int): Boolean = when {
+    board == null -> fitsIpadFrame(width, height)
+    board.startsWith("n42") -> width == 640 && height == 1136
+    board.startsWith("n72") || board.startsWith("n18") ->
+        width in 64..1024 && height in 64..511 && width % 2 == 0
+    board.startsWith("k48") || board.startsWith("n81") || board.startsWith("n90") ->
+        width in 64..1024 && height in 64..1024 && width % 16 == 0 && !(width > 768 && height > 768)
+    else -> width == 320 && height == 480
+}
 
 /** The device drawn around the guest: the chosen frame for a custom panel, else the board's own device. */
 internal fun deviceSkin(settings: AppSettings, board: String?): DeviceSkin =
@@ -449,12 +464,12 @@ private fun ScalingPreview(host: GuestHost, modifier: Modifier) {
                     }
                     OutlinedTextField(value = s.customResolutionWidth.toString(), onValueChange = { v ->
                         val n = v.toIntOrNull()
-                        if (n != null && n > 0 && fitsIpadFrame(n, s.customResolutionHeight)) s.customResolutionWidth = n
+                        if (n != null && n > 0 && fitsPanel(board, n, s.customResolutionHeight)) s.customResolutionWidth = n
                     }, modifier = Modifier.width(72.dp), label = { Text("W") })
                     Spacer(Modifier.width(4.dp))
                     OutlinedTextField(value = s.customResolutionHeight.toString(), onValueChange = { v ->
                         val n = v.toIntOrNull()
-                        if (n != null && n > 0 && fitsIpadFrame(s.customResolutionWidth, n)) s.customResolutionHeight = n
+                        if (n != null && n > 0 && fitsPanel(board, s.customResolutionWidth, n)) s.customResolutionHeight = n
                     }, modifier = Modifier.width(72.dp), label = { Text("H") })
                     if (panels.size <= 1) {
                         Spacer(Modifier.width(8.dp))

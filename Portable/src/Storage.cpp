@@ -1795,17 +1795,30 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
             const long height = height_text ? std::strtol(height_text, &height_end, 10) : 0;
             if (width_end && *width_end == '\0' && height_end && *height_end == '\0' && width > 0 && height > 0) {
                 const std::string size = std::to_string(width) + " x " + std::to_string(height);
+                // A4 boards (k48, n81, n90) take the A4 pipe's panel (width a multiple of 16, both sides up to
+                // 2047 inside iBoot's 9 MB display region); the iPod touch 2G/3G (n72, n18) take the CLCD panel
+                // (even width, height at most 511, the S5L8720 window's 9 bits). The iPhone 5 (n42) and the
+                // original iPod touch/iPhone keep their fixed panels. Cap everything at the iPad frame (1024 x 768)
+                // to avoid the crashes large panels caused.
+                const bool a4 = board == "k48ap" || board == "n81ap" || board == "n90ap";
+                const bool clcd = board == "n72ap" || board == "n18ap";
                 if (board == "n42ap")
                     lt::require(false, "this device's display is fixed at 640 x 1136, so a " + size +
                                             " panel cannot run on it (turn Custom resolution off)");
-                const bool a4 = board == "k48ap" || board == "n81ap" || board == "n90ap" || board == "n18ap";
-                if (!a4 && !n72)
+                if (!a4 && !clcd)
                     lt::require(false, "this device's display is fixed at 320 x 480, so a " + size +
                                             " panel cannot run on it (turn Custom resolution off)");
-                const PanelLimit limit = PanelLimit{64, 1024, 1024, 16, 1024 * 768};
-                lt::require(panel_fits(limit, width, height),
-                            "this device cannot run a " + size + " panel: " +
-                                "its width must be a multiple of 16, both sides 64 to 1024, at most 786432 pixels (the iPad frame)");
+                if (clcd) {
+                    lt::require(width >= 64 && height >= 64 && width <= 1024 && height <= 511 && (width & 1) == 0,
+                                "this device cannot run a " + size + " panel: " +
+                                    "its width must be even, both sides 64 to 1024, height at most 511 (the CLCD panel)");
+                } else {
+                    // iPad frame: 1024 x 768, either orientation, width a multiple of 16.
+                    lt::require(width >= 64 && height >= 64 && width <= 1024 && height <= 1024 && width % 16 == 0 &&
+                                    !(width > 768 && height > 768),
+                                "this device cannot run a " + size + " panel: " +
+                                    "its width must be a multiple of 16, both sides 64 to 1024, at most 1024 x 768 (the iPad frame)");
+                }
                 option("panel", std::to_string(width) + "x" + std::to_string(height));
             }
         }
