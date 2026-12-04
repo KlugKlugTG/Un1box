@@ -1798,7 +1798,7 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
                 if (board == "n42ap")
                     lt::require(false, "this device's display is fixed at 640 x 1136, so a " + size +
                                             " panel cannot run on it (turn Custom resolution off)");
-                const bool a4 = board == "k48ap" || board == "n81ap" || board == "n90ap";
+                const bool a4 = board == "k48ap" || board == "n81ap" || board == "n90ap" || board == "n18ap";
                 if (!a4 && !n72)
                     lt::require(false, "this device's display is fixed at 320 x 480, so a " + size +
                                             " panel cannot run on it (turn Custom resolution off)");
