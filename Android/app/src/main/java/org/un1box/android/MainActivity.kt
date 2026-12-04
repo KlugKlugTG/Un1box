@@ -419,7 +419,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
             val guestInFront = overlay == null && !devicesOpen && !licensesOpen && !preparationOpen && status == "running"
             LaunchedEffect(guestInFront) { preferSixtyHertz(guestInFront) }
             // A full page hides the guest surface: the presenter stops drawing into it and drops its 60 Hz request.
-            val guestCovered = overlay in listOf(Screen.LOADING, Screen.SETUP, Screen.SETTINGS, Screen.STORE, Screen.DETAILS)
+            val guestCovered = overlay in listOf(Screen.LOADING, Screen.SETUP, Screen.SETTINGS, Screen.STORE, Screen.DETAILS, Screen.MESSAGING)
             LaunchedEffect(guestCovered, engine) {
                 val worker = engine ?: return@LaunchedEffect
                 pollThread.execute { try { worker.setPresentVisible(!guestCovered) } catch (_: RemoteException) { } }
@@ -482,6 +482,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                         Screen.DETAILS -> detailsDevice?.let { DeviceDetails(it) { overlay = null; openDevices() } }
                         Screen.STORE -> StoreScreen(store, running = status == "running" && muxSocket.isNotEmpty(),
                             onPickLocal = { localIpa.launch(arrayOf("application/octet-stream", "*/*")) }) { overlay = null }
+                        Screen.MESSAGING -> MessagingScreen(this@MainActivity)
                         // The Jailbreak tab: what Cydia would show, browsed and downloaded by the phone.
                         // A staged package waits for the guest's own Cydia startup job, which runs at its
                         // next boot, so the tab offers the restart instead of pretending it is installed.
