@@ -115,9 +115,10 @@ class XmppSession(private val context: Context) {
                 if (register) {
                     mainHandler.post { status = "registering" }
                     val am = AccountManager.getInstance(conn)
-                    am.sensitiveOperationOverInsecureConnection(true)
+                    // Do not allow account creation over a non-TLS connection.
                     try {
                         am.createAccount(Localpart.from(username), password)
+                        savedRegister = false
                     } catch (e: Exception) {
                         // Account may already exist; proceed to login.
                         val msg = e.message ?: ""
