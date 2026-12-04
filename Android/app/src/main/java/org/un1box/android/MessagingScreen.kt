@@ -104,6 +104,7 @@ class XmppSession(private val context: Context) {
                     .setUsernameAndPassword(username, password)
                 if (host.isNotBlank()) cfgBuilder.setHost(host)
                 cfgBuilder.setPort(port)
+                cfgBuilder.setConnectTimeout(30000)
                 cfgBuilder.setSecurityMode(ConnectionConfiguration.SecurityMode.required)
                 val config = cfgBuilder.build()
                 val conn = XMPPTCPConnection(config)
