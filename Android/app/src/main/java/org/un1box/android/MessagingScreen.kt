@@ -21,7 +21,6 @@ import org.jivesoftware.smack.AbstractXMPPConnection
 import org.jivesoftware.smack.ConnectionConfiguration
 import org.jivesoftware.smack.ConnectionListener
 import org.jivesoftware.smack.XMPPConnection
-import org.jivesoftware.smack.android.AndroidSmackInitializer
 import org.jivesoftware.smack.chat2.Chat
 import org.jivesoftware.smack.chat2.ChatManager
 import org.jivesoftware.smack.chat2.IncomingChatMessageListener
@@ -96,7 +95,6 @@ class XmppSession(private val context: Context) {
     private fun doConnect(jid: String, password: String, host: String, port: Int, register: Boolean) {
         Thread {
             try {
-                AndroidSmackInitializer.initialize(context)
                 val parts = jid.split("@")
                 val username = parts.getOrElse(0) { "" }
                 val domain = parts.getOrElse(1) { "" }

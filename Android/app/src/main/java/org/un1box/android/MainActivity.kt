@@ -1,6 +1,7 @@
 package org.un1box.android
 
 import android.content.*
+import org.jivesoftware.smack.android.AndroidSmackInitializer
 import android.hardware.*
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -375,6 +376,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
     private val pickGuestToolsFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) copyAsset(uri, "guest.itpack") }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AndroidSmackInitializer.initialize(this)
         AppLog.start(applicationContext)
         Thread({ Housekeeping.run(applicationContext) }, "housekeeping").start()
         // The UI language is picked before anything draws: the phone's, unless Settings chose one.
