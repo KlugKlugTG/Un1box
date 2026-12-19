@@ -6,6 +6,19 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /** One app the guest has, as its installer lists it. */
+/** SpringBoard and the guest agent's result for an app launch; null means it opened successfully. */
+internal fun validGuestText(text: String): Boolean = text.isNotEmpty() && text.toByteArray(Charsets.UTF_8).size < 4096
+
+internal fun guestLaunchError(state: Int, status: Int, output: String?): String? = when {
+    state == 2 && status == 0 -> null
+    state == 5 -> "iOS didn't answer in time. Try again."
+    status == -13 || status == 3 -> "iOS is locked. Unlock it first."
+    status == 7 -> "iOS doesn't have that app any more. Refresh the list."
+    status == 6 -> "iOS is still opening another app. Try again."
+    !output.isNullOrBlank() -> "iOS didn't open it: " + output.trim().trimEnd('.') + "."
+    else -> "SpringBoard didn't open the app (error $status)."
+}
+
 data class InstalledApp(val bundleId: String, val name: String?, val build: String?, val shortVersion: String?) {
     /** What the app calls its version, which is what the store's version numbers match (the build number can be anything). */
     val version get() = shortVersion ?: build

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,8 @@ internal class InstalledList(private val apps: GuestApps, private val muxSocket:
     /** An installed app the catalog doesn't know (or hasn't answered for yet), shown on a page of its own. */
     var plain by mutableStateOf<InstalledApp?>(null)
     private var lookupGeneration = 0
+    /** A lookup sweep is active; don't issue the same outstanding catalog requests twice. */
+    private var looking = false
     private var refreshGeneration = 0
     private var lastRefresh = 0L
 
@@ -77,10 +80,11 @@ internal class InstalledList(private val apps: GuestApps, private val muxSocket:
     fun lookUp() {
         val t = target() ?: return
         val pending = list?.map { it.bundleId }?.filter { it !in lookups } ?: return
-        if (!confirmed() || pending.isEmpty()) return
+        if (!confirmed() || pending.isEmpty() || looking) return
         val generation = ++lookupGeneration
-        lookupError = null
+        lookupError = null; looking = true
         background("store-lookup") {
+            var failed = false
             for (id in pending) {
                 val outcome = runCatching { LegacyStore.lookup(id, t) }
                 post {
@@ -88,7 +92,12 @@ internal class InstalledList(private val apps: GuestApps, private val muxSocket:
                     outcome.onSuccess { found -> lookups = lookups + (id to (found?.let { Lookup.Found(it) } ?: Lookup.Missing)) }
                         .onFailure { lookupError = it.message ?: "Couldn't reach Legacy Store" }
                 }
-                if (outcome.isFailure || generation != lookupGeneration) break
+                if (outcome.isFailure || generation != lookupGeneration) { failed = outcome.isFailure; break }
+            }
+            post {
+                if (generation != lookupGeneration) return@post
+                looking = false
+                if (!failed && lookupError == null) lookUp()
             }
         }
     }
@@ -97,7 +106,7 @@ internal class InstalledList(private val apps: GuestApps, private val muxSocket:
     fun update(app: InstalledApp): String? = (lookups[app.bundleId] as? Lookup.Found)?.let { StoreVersions.updateTo(app.version, it.known.newest) }
 
     /** What the catalog knew changes with the device (what runs on it) and its apps; the list itself only with the guest. */
-    fun forgetLookups() { lookupGeneration++; lookups = emptyMap(); lookupError = null }
+    fun forgetLookups() { lookupGeneration++; lookups = emptyMap(); lookupError = null; looking = false }
 
     /** Another guest (or none) is behind the socket: its list is gone. */
     fun guestChanged() { refreshGeneration++; loading = false; list = null; error = null; plain = null }
@@ -105,6 +114,7 @@ internal class InstalledList(private val apps: GuestApps, private val muxSocket:
     fun reset() { guestChanged(); forgetLookups() }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ColumnScope.InstalledTab(model: StoreModel, running: Boolean) {
     val installed = model.installedList
@@ -115,7 +125,7 @@ internal fun ColumnScope.InstalledTab(model: StoreModel, running: Boolean) {
         !model.servicesAvailable -> InstalledMessage("Not available in this build", "Reading a device's apps is not included in this build.")
         installed.error != null && list == null -> InstalledMessage("Couldn't read this device's apps", installed.error ?: "", retry = { installed.refresh(true) })
         list == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
-        list.isEmpty() -> InstalledMessage("No apps added yet", "Apps you install from the Legacy Store or from an IPA file show up here.")
+        list.isEmpty() -> InstalledMessage("No apps added yet", "Apps you install from the Legacy Store or from an IPA file show up here.", retry = { installed.refresh(true) })
         else -> {
             installed.lookupError?.let { message ->
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -123,8 +133,11 @@ internal fun ColumnScope.InstalledTab(model: StoreModel, running: Boolean) {
                     TextButton(onClick = { installed.lookUp() }) { Text("Retry") }
                 }
             }
-            LazyColumn(Modifier.weight(1f).testTag("store_installed"), contentPadding = PaddingValues(vertical = 4.dp)) {
-                items(list, key = { it.bundleId }) { app -> InstalledRow(app, model) }
+            PullToRefreshBox(isRefreshing = installed.loading, onRefresh = { installed.refresh(force = true) },
+                modifier = Modifier.weight(1f).testTag("store_installed")) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 4.dp)) {
+                    items(list, key = { it.bundleId }) { app -> InstalledRow(app, model) }
+                }
             }
         }
     }
@@ -202,6 +215,12 @@ internal fun ColumnScope.InstalledPlainPage(model: StoreModel, app: InstalledApp
             color = if (lookup == null && installed.lookupError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
         if (lookup == null && installed.lookupError != null) TextButton(onClick = { installed.lookUp() }) { Text("Try again") }
         Spacer(Modifier.weight(1f))
+        Button(onClick = { model.launch(app) }, enabled = model.launchingBundle == null,
+            modifier = Modifier.fillMaxWidth().testTag("store_open_app")) {
+            Text(if (model.launchingBundle == app.bundleId) "Opening…" else "Open")
+        }
+        model.launchError?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        Spacer(Modifier.height(12.dp))
         RemoveApp(model, app.bundleId, app.title, model.queuedBundle(app.bundleId)?.active != true)
         Spacer(Modifier.height(12.dp))
     }

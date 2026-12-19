@@ -109,7 +109,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
     private var muxSocket by mutableStateOf("")
     private var appServicesError by mutableStateOf("")
     private val installer by lazy { StoreInstaller.of(applicationContext) }
-    private val store by lazy { StoreModel(applicationContext, { muxSocket.ifEmpty { null } }, ::askNotifications) }
+    private val store by lazy { StoreModel(applicationContext, { muxSocket.ifEmpty { null } }, ::askNotifications, ::launchGuestApp) }
     // Android 13+ shows an install queue's progress and result in notifications only once allowed.
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private fun askNotifications() {
@@ -162,7 +162,14 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
     private val buttonCalls = Executors.newSingleThreadExecutor { Thread(it, "guest-buttons") }
     private var records by mutableStateOf<List<Bundle>>(emptyList())
     private var recordsLoaded by mutableStateOf(false)
-    override val devices: List<DeviceSummary> get() { catalogVersion; return records.map { DeviceSummary.of(it, firmwareTargets) } }
+    override val devices: List<DeviceSummary> get() {
+        catalogVersion
+        val summaries = records.map { DeviceSummary.of(it, firmwareTargets) }
+        val order = getSharedPreferences("ui", MODE_PRIVATE).getString("device_order", null)
+            ?.split('\n')?.withIndex()?.associate { it.value to it.index }.orEmpty()
+        return summaries.withIndex().sortedWith(compareBy<IndexedValue<DeviceSummary>> { order[it.value.id] ?: Int.MAX_VALUE }
+            .thenBy { it.index }).map { it.value }
+    }
     override val selected: DeviceSummary? get() = devices.firstOrNull { it.selected }
     override val settings by lazy { AppSettings(this) }
     // Refusals show as a notice: the status poll replaces the error banner while the device runs.
@@ -746,6 +753,70 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
         val microphone = settings.microphone && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
         Thread({ try { worker.setPresentScale(scale); worker.setDetailedTiming(detailed); worker.setMicrophone(microphone); worker.setVibration(vibration) } catch (_: RemoteException) { } }, "apply-settings").start()
     }
+    override fun typeText(text: String) {
+        if (!validGuestText(text)) { notice = "Enter text shorter than 4 KB."; return }
+        val worker = engine ?: run { notice = "Start the guest before typing."; return }
+        Thread({
+            val request = try { worker.guestRequest(3, text, 15_000) }
+                catch (e: Exception) { handler.post { notice = e.message ?: "Couldn't send text to iOS." }; return@Thread }
+            val refusal = request.getString("error").orEmpty()
+            if (refusal.isNotEmpty()) { handler.post { notice = "iOS couldn't accept the text: $refusal" }; return@Thread }
+            val id = request.getLong("requestId")
+            val deadline = android.os.SystemClock.uptimeMillis() + 17_000
+            var result: String? = null
+            try {
+                while (android.os.SystemClock.uptimeMillis() < deadline) {
+                    val poll = worker.guestPoll(id)
+                    if (poll.getInt("state") >= 2) {
+                        if (poll.getInt("state") != 2 || poll.getInt("guestStatus") != 0) {
+                            result = poll.getString("output")?.trim()?.takeIf { it.isNotEmpty() } ?: "iOS refused the text."
+                        }
+                        break
+                    }
+                    Thread.sleep(100)
+                }
+                if (result == null && android.os.SystemClock.uptimeMillis() >= deadline) result = "iOS didn't answer in time."
+            } catch (e: Exception) { result = e.message ?: "Couldn't send text to iOS." }
+            finally { runCatching { worker.guestCancel(id) } }
+            handler.post { notice = result ?: "Text sent" }
+        }, "guest-type-text").start()
+    }
+
+    /** Open an installed app through the guest agent and SpringBoard, waiting for its definitive result. */
+    private fun launchGuestApp(bundleId: String): String? {
+        val worker = engine ?: return "Start the guest to open apps."
+        val admissionDeadline = android.os.SystemClock.uptimeMillis() + 5_000
+        var request: Bundle
+        while (true) {
+            request = try { worker.guestRequest(11, bundleId, 20_000) }
+                catch (e: RemoteException) { return e.message ?: "The guest worker is unavailable." }
+            val refusal = request.getString("error").orEmpty()
+            if (refusal.isEmpty()) break
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now >= admissionDeadline) return if (refusal.contains("agent", true))
+                "The guest tools aren't ready yet. Try again once iOS is up."
+            else "The guest tools are busy. Try again in a moment."
+            Thread.sleep(100)
+        }
+        val id = request.getLong("requestId")
+        val deadline = android.os.SystemClock.uptimeMillis() + 22_000
+        try {
+            while (android.os.SystemClock.uptimeMillis() < deadline) {
+                val result = worker.guestPoll(id)
+                if (result.getInt("state") >= 2) {
+                    val state = result.getInt("state")
+                    val status = result.getInt("guestStatus")
+                    val output = result.getString("output")?.trim()?.lines()?.lastOrNull()?.takeIf { it.isNotBlank() }
+                    return guestLaunchError(state, status, output)
+                }
+                Thread.sleep(100)
+            }
+            return "iOS didn't answer in time. Try again."
+        } catch (e: Exception) {
+            return e.message ?: "Couldn't ask iOS to open the app."
+        } finally { runCatching { worker.guestCancel(id) } }
+    }
+
     override fun selectDevice(id: String) {
         busy = true
         val worker = engine
@@ -753,6 +824,14 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
             val result = try { worker?.select(id) ?: "Worker unavailable" } catch (e: RemoteException) { e.message ?: "Device selection failed" }
             handler.post { error = result; busy = false; refreshDevices() }
         }, "device-selection").start()
+    }
+    override fun moveDevice(id: String, direction: Int) {
+        val current = devices.map { it.id }
+        val reordered = movedDeviceOrder(current, id, direction)
+        if (reordered == current) return
+        getSharedPreferences("ui", MODE_PRIVATE).edit().putString("device_order", reordered.joinToString("\n")).apply()
+        // Trigger recomposition; the persisted ordering is read by the devices getter.
+        catalogVersion++
     }
     override fun renameDevice(id: String, name: String) {
         val worker = engine ?: return

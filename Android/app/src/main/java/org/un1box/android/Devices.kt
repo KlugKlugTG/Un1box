@@ -25,13 +25,22 @@ data class DeviceSummary(
 }
 
 internal fun shortProductName(productType: String): String = when (productType) {
-    "iPod1,1" -> "iPod touch"; "iPod2,1" -> "iPod touch 2G"; "iPod3,1" -> "iPod touch 3G"; "iPod4,1" -> "iPod touch 4G"
+    "iPod1,1" -> "iPod touch 1G"; "iPod2,1" -> "iPod touch 2G"; "iPod3,1" -> "iPod touch 3G"; "iPod4,1" -> "iPod touch 4G"
     "iPhone1,1" -> "iPhone"; "iPhone1,2" -> "iPhone 3G"; "iPhone2,1" -> "iPhone 3GS"; "iPhone3,1" -> "iPhone 4"
     "iPhone5,2" -> "iPhone 5"; "iPad1,1" -> "iPad"; else -> productType
 }
 
 /** Whether a name being typed fits: 60 characters, and the library's 127-byte UTF-8 limit (an emoji or CJK name reaches it first). */
 internal fun fitsDeviceName(name: String) = name.length <= 60 && name.trim().toByteArray(Charsets.UTF_8).size <= 127
+
+/** Move one library row without changing the order when it is already at an edge or the id is unknown. */
+internal fun movedDeviceOrder(ids: List<String>, id: String, direction: Int): List<String> {
+    if (direction != -1 && direction != 1) return ids
+    val from = ids.indexOf(id)
+    val to = from + direction
+    if (from < 0 || to !in ids.indices) return ids
+    return ids.toMutableList().apply { add(to, removeAt(from)) }
+}
 
 /** A name Un1box made up from the firmware id rather than one the user chose. */
 internal fun isGeneratedDeviceName(name: String, board: String, build: String) =

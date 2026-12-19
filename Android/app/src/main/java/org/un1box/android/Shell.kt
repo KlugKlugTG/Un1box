@@ -60,6 +60,8 @@ interface GuestHost {
     fun saveAndStop()
     fun setPaused(paused: Boolean)
     fun button(id: Int, down: Boolean)
+    /** Type host-keyboard text into the guest's currently focused iOS field. */
+    fun typeText(text: String)
     /** Fake drives for the fullscreen menu: "" when the engine queued the write, else what to show. */
     fun setBattery(level: Int, charging: Int): String
     fun fakeCall(number: String): String
@@ -72,6 +74,8 @@ interface GuestHost {
     fun openDetails(device: DeviceSummary)
     fun openHitch()
     fun selectDevice(id: String)
+    /** Move a device one place in the library's user-defined order. */
+    fun moveDevice(id: String, direction: Int)
     fun renameDevice(id: String, name: String)
     fun deleteDevice(id: String)
     fun exportDevice(device: DeviceSummary)

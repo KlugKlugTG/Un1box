@@ -95,6 +95,7 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
     var fakeCall by remember { mutableStateOf(false) }
     var fakeSms by remember { mutableStateOf(false) }
     var fakeBattery by remember { mutableStateOf(false) }
+    var enterText by remember { mutableStateOf(false) }
     // The cellular drives need a modem: the iPhone boards have one, the iPods and the iPad not.
     val cellular = host.selected?.board in setOf("m68ap", "n82ap", "n88ap", "n90ap")
     val enabled = host.running
@@ -122,6 +123,7 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
                 if (fakeCall) FakeCallDialog(host) { fakeCall = false }
                 if (FAKE_SMS_OFFERED && fakeSms) FakeSmsDialog(host) { fakeSms = false }
                 if (FAKE_BATTERY_OFFERED && fakeBattery) FakeBatteryDialog(host) { fakeBattery = false }
+                if (enterText) TypeTextDialog(host) { enterText = false }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text("Exit full screen") }, leadingIcon = { Icon(LtIcons.FullscreenExit, null) },
                         onClick = { menu = false; host.navigate(Screen.HOME) }, modifier = Modifier.testTag("exit_fullscreen"))
@@ -129,6 +131,8 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
                         onClick = { menu = false; host.setPaused(!host.paused) }, enabled = host.status in listOf("running", "paused"))
                     DropdownMenuItem(text = { Text("Screenshot") }, leadingIcon = { Icon(LtIcons.Camera, null) },
                         onClick = { menu = false; host.screenshot() }, enabled = host.status in listOf("running", "paused"))
+                    DropdownMenuItem(text = { Text("Type text…") }, leadingIcon = { Icon(LtIcons.Code, null) },
+                        onClick = { menu = false; enterText = true }, enabled = host.running, modifier = Modifier.testTag("type_guest_text"))
                     if (cellular) {
                         DropdownMenuItem(text = { Text("Fake call") }, leadingIcon = { Icon(LtIcons.Phone, null) },
                             onClick = { menu = false; fakeCall = true }, enabled = host.status in listOf("running", "paused"), modifier = Modifier.testTag("fake_call"))
@@ -154,6 +158,24 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
             }
         }
     }
+}
+
+@Composable
+private fun TypeTextDialog(host: GuestHost, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    AlertDialog(onDismissRequest = onDismiss, modifier = DialogTags,
+        title = { Text("Type into iOS", style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Column {
+                Text("Enter text for the field currently focused on the device.", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(value = text, onValueChange = { text = it }, singleLine = false,
+                    placeholder = { Text("Text") }, modifier = Modifier.fillMaxWidth().testTag("guest_text_field"))
+            }
+        },
+        confirmButton = { TextButton(onClick = { host.typeText(text); onDismiss() }, enabled = text.isNotEmpty(), modifier = Modifier.testTag("guest_text_send")) { Text("Send") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 /** A guest hardware button: pressed while held, so press-and-hold gestures (power off) work. */
