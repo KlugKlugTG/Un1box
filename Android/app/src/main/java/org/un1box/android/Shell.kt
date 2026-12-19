@@ -72,6 +72,8 @@ interface GuestHost {
     fun openDetails(device: DeviceSummary)
     fun openHitch()
     fun selectDevice(id: String)
+    /** Move a device one place in the library's user-defined order. */
+    fun moveDevice(id: String, direction: Int)
     fun renameDevice(id: String, name: String)
     fun deleteDevice(id: String)
     fun exportDevice(device: DeviceSummary)

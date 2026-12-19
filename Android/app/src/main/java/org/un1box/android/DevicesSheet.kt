@@ -5,13 +5,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -74,7 +76,7 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
                 LazyColumn(Modifier.weight(1f, fill = false).padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                    items(host.devices, key = { it.id }) { device ->
+                    itemsIndexed(host.devices, key = { _, device -> device.id }) { index, device ->
                         // A running device's record is marked in use, which is not a crash to recover from.
                         val runningHere = host.active && device.selected
                         DeviceRow(device, switchable = !host.active && !host.busy, editable = !runningHere,
@@ -82,7 +84,9 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
                             onSelect = { host.selectDevice(device.id); onDismiss() },
                             onDetails = { host.openDetails(device) }, onRename = { renaming = device }, onDelete = { deleting = device },
                             exportable = !runningHere && !host.busy && host.transfer == null,
-                            onExport = { onDismiss(); host.exportDevice(device) })
+                            onExport = { onDismiss(); host.exportDevice(device) },
+                            canMoveUp = index > 0, canMoveDown = index < host.devices.lastIndex,
+                            onMoveUp = { host.moveDevice(device.id, -1) }, onMoveDown = { host.moveDevice(device.id, 1) })
                     }
                     item {
                         var addMenu by remember { mutableStateOf(false) }
@@ -134,7 +138,8 @@ internal fun DevicesSheet(host: GuestHost, onDismiss: () -> Unit) {
 @Composable
 private fun DeviceRow(device: DeviceSummary, switchable: Boolean, editable: Boolean, needsRecovery: Boolean,
                       onSelect: () -> Unit, onDetails: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit,
-                      exportable: Boolean, onExport: () -> Unit) {
+                      exportable: Boolean, onExport: () -> Unit,
+                      canMoveUp: Boolean, canMoveDown: Boolean, onMoveUp: () -> Unit, onMoveDown: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val dark = Ios6.isDark()
     val fill = when {
@@ -170,6 +175,10 @@ private fun DeviceRow(device: DeviceSummary, switchable: Boolean, editable: Bool
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Options for ${device.name}") }
                 DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(text = { Text("Move up") }, leadingIcon = { Icon(Icons.Filled.ArrowUpward, null) }, enabled = canMoveUp,
+                        onClick = { menu = false; onMoveUp() }, modifier = Modifier.testTag("device_move_up"))
+                    DropdownMenuItem(text = { Text("Move down") }, leadingIcon = { Icon(Icons.Filled.ArrowDownward, null) }, enabled = canMoveDown,
+                        onClick = { menu = false; onMoveDown() }, modifier = Modifier.testTag("device_move_down"))
                     DropdownMenuItem(text = { Text("Details") }, leadingIcon = { Icon(LtIcons.Info, null) }, onClick = { menu = false; onDetails() },
                         modifier = Modifier.testTag("device_details_item"))
                     DropdownMenuItem(text = { Text("Rename") }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { menu = false; onRename() })

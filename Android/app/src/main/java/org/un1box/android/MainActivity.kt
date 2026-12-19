@@ -162,7 +162,14 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
     private val buttonCalls = Executors.newSingleThreadExecutor { Thread(it, "guest-buttons") }
     private var records by mutableStateOf<List<Bundle>>(emptyList())
     private var recordsLoaded by mutableStateOf(false)
-    override val devices: List<DeviceSummary> get() { catalogVersion; return records.map { DeviceSummary.of(it, firmwareTargets) } }
+    override val devices: List<DeviceSummary> get() {
+        catalogVersion
+        val summaries = records.map { DeviceSummary.of(it, firmwareTargets) }
+        val order = getSharedPreferences("ui", MODE_PRIVATE).getString("device_order", null)
+            ?.split('\n')?.withIndex()?.associate { it.value to it.index }.orEmpty()
+        return summaries.withIndex().sortedWith(compareBy<IndexedValue<DeviceSummary>> { order[it.value.id] ?: Int.MAX_VALUE }
+            .thenBy { it.index }).map { it.value }
+    }
     override val selected: DeviceSummary? get() = devices.firstOrNull { it.selected }
     override val settings by lazy { AppSettings(this) }
     // Refusals show as a notice: the status poll replaces the error banner while the device runs.
@@ -753,6 +760,14 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
             val result = try { worker?.select(id) ?: "Worker unavailable" } catch (e: RemoteException) { e.message ?: "Device selection failed" }
             handler.post { error = result; busy = false; refreshDevices() }
         }, "device-selection").start()
+    }
+    override fun moveDevice(id: String, direction: Int) {
+        val current = devices.map { it.id }
+        val reordered = movedDeviceOrder(current, id, direction)
+        if (reordered == current) return
+        getSharedPreferences("ui", MODE_PRIVATE).edit().putString("device_order", reordered.joinToString("\n")).apply()
+        // Trigger recomposition; the persisted ordering is read by the devices getter.
+        catalogVersion++
     }
     override fun renameDevice(id: String, name: String) {
         val worker = engine ?: return
