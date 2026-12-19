@@ -60,6 +60,8 @@ interface GuestHost {
     fun saveAndStop()
     fun setPaused(paused: Boolean)
     fun button(id: Int, down: Boolean)
+    /** Type host-keyboard text into the guest's currently focused iOS field. */
+    fun typeText(text: String)
     /** Fake drives for the fullscreen menu: "" when the engine queued the write, else what to show. */
     fun setBattery(level: Int, charging: Int): String
     fun fakeCall(number: String): String

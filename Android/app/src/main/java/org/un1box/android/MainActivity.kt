@@ -753,6 +753,35 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
         val microphone = settings.microphone && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
         Thread({ try { worker.setPresentScale(scale); worker.setDetailedTiming(detailed); worker.setMicrophone(microphone); worker.setVibration(vibration) } catch (_: RemoteException) { } }, "apply-settings").start()
     }
+    override fun typeText(text: String) {
+        if (!validGuestText(text)) { notice = "Enter text shorter than 4 KB."; return }
+        val worker = engine ?: run { notice = "Start the guest before typing."; return }
+        Thread({
+            val request = try { worker.guestRequest(3, text, 15_000) }
+                catch (e: Exception) { handler.post { notice = e.message ?: "Couldn't send text to iOS." }; return@Thread }
+            val refusal = request.getString("error").orEmpty()
+            if (refusal.isNotEmpty()) { handler.post { notice = "iOS couldn't accept the text: $refusal" }; return@Thread }
+            val id = request.getLong("requestId")
+            val deadline = android.os.SystemClock.uptimeMillis() + 17_000
+            var result: String? = null
+            try {
+                while (android.os.SystemClock.uptimeMillis() < deadline) {
+                    val poll = worker.guestPoll(id)
+                    if (poll.getInt("state") >= 2) {
+                        if (poll.getInt("state") != 2 || poll.getInt("guestStatus") != 0) {
+                            result = poll.getString("output")?.trim()?.takeIf { it.isNotEmpty() } ?: "iOS refused the text."
+                        }
+                        break
+                    }
+                    Thread.sleep(100)
+                }
+                if (result == null && android.os.SystemClock.uptimeMillis() >= deadline) result = "iOS didn't answer in time."
+            } catch (e: Exception) { result = e.message ?: "Couldn't send text to iOS." }
+            finally { runCatching { worker.guestCancel(id) } }
+            handler.post { notice = result ?: "Text sent" }
+        }, "guest-type-text").start()
+    }
+
     /** Open an installed app through the guest agent and SpringBoard, waiting for its definitive result. */
     private fun launchGuestApp(bundleId: String): String? {
         val worker = engine ?: return "Start the guest to open apps."

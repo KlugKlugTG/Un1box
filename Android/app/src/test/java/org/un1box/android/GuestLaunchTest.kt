@@ -4,6 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class GuestLaunchTest {
+    @Test fun guestTextIsBoundedByTheAgentWireLimitInUtf8Bytes() {
+        assertEquals(false, validGuestText(""))
+        assertEquals(true, validGuestText("hello"))
+        assertEquals(true, validGuestText("я".repeat(2047)))
+        assertEquals(false, validGuestText("я".repeat(2048)))
+    }
+
     @Test fun successfulSpringBoardReplyHasNoError() {
         assertEquals(null, guestLaunchError(2, 0, ""))
     }

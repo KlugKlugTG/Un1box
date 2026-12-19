@@ -7,6 +7,8 @@ import java.util.concurrent.TimeUnit
 
 /** One app the guest has, as its installer lists it. */
 /** SpringBoard and the guest agent's result for an app launch; null means it opened successfully. */
+internal fun validGuestText(text: String): Boolean = text.isNotEmpty() && text.toByteArray(Charsets.UTF_8).size < 4096
+
 internal fun guestLaunchError(state: Int, status: Int, output: String?): String? = when {
     state == 2 && status == 0 -> null
     state == 5 -> "iOS didn't answer in time. Try again."
