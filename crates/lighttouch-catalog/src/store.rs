@@ -4,6 +4,7 @@
 //! archive integrity, not who published the app.
 use crate::download::agent;
 use crate::target::{Target, requires_newer, version};
+use crate::throttle;
 use serde::Deserialize;
 use serde_json::Value;
 use std::io::{Read, Write};
