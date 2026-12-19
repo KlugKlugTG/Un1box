@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -105,6 +106,7 @@ internal class InstalledList(private val apps: GuestApps, private val muxSocket:
     fun reset() { guestChanged(); forgetLookups() }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ColumnScope.InstalledTab(model: StoreModel, running: Boolean) {
     val installed = model.installedList
@@ -115,7 +117,7 @@ internal fun ColumnScope.InstalledTab(model: StoreModel, running: Boolean) {
         !model.servicesAvailable -> InstalledMessage("Not available in this build", "Reading a device's apps is not included in this build.")
         installed.error != null && list == null -> InstalledMessage("Couldn't read this device's apps", installed.error ?: "", retry = { installed.refresh(true) })
         list == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
-        list.isEmpty() -> InstalledMessage("No apps added yet", "Apps you install from the Legacy Store or from an IPA file show up here.")
+        list.isEmpty() -> InstalledMessage("No apps added yet", "Apps you install from the Legacy Store or from an IPA file show up here.", retry = { installed.refresh(true) })
         else -> {
             installed.lookupError?.let { message ->
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -123,8 +125,11 @@ internal fun ColumnScope.InstalledTab(model: StoreModel, running: Boolean) {
                     TextButton(onClick = { installed.lookUp() }) { Text("Retry") }
                 }
             }
-            LazyColumn(Modifier.weight(1f).testTag("store_installed"), contentPadding = PaddingValues(vertical = 4.dp)) {
-                items(list, key = { it.bundleId }) { app -> InstalledRow(app, model) }
+            PullToRefreshBox(isRefreshing = installed.loading, onRefresh = { installed.refresh(force = true) },
+                modifier = Modifier.weight(1f).testTag("store_installed")) {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 4.dp)) {
+                    items(list, key = { it.bundleId }) { app -> InstalledRow(app, model) }
+                }
             }
         }
     }
