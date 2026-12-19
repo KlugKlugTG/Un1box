@@ -202,6 +202,12 @@ internal fun ColumnScope.InstalledPlainPage(model: StoreModel, app: InstalledApp
             color = if (lookup == null && installed.lookupError != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
         if (lookup == null && installed.lookupError != null) TextButton(onClick = { installed.lookUp() }) { Text("Try again") }
         Spacer(Modifier.weight(1f))
+        Button(onClick = { model.launch(app) }, enabled = model.launchingBundle == null,
+            modifier = Modifier.fillMaxWidth().testTag("store_open_app")) {
+            Text(if (model.launchingBundle == app.bundleId) "Opening…" else "Open")
+        }
+        model.launchError?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        Spacer(Modifier.height(12.dp))
         RemoveApp(model, app.bundleId, app.title, model.queuedBundle(app.bundleId)?.active != true)
         Spacer(Modifier.height(12.dp))
     }

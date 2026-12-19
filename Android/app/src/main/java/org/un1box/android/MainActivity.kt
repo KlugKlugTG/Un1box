@@ -109,7 +109,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
     private var muxSocket by mutableStateOf("")
     private var appServicesError by mutableStateOf("")
     private val installer by lazy { StoreInstaller.of(applicationContext) }
-    private val store by lazy { StoreModel(applicationContext, { muxSocket.ifEmpty { null } }, ::askNotifications) }
+    private val store by lazy { StoreModel(applicationContext, { muxSocket.ifEmpty { null } }, ::askNotifications, ::launchGuestApp) }
     // Android 13+ shows an install queue's progress and result in notifications only once allowed.
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     private fun askNotifications() {
@@ -753,6 +753,41 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
         val microphone = settings.microphone && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
         Thread({ try { worker.setPresentScale(scale); worker.setDetailedTiming(detailed); worker.setMicrophone(microphone); worker.setVibration(vibration) } catch (_: RemoteException) { } }, "apply-settings").start()
     }
+    /** Open an installed app through the guest agent and SpringBoard, waiting for its definitive result. */
+    private fun launchGuestApp(bundleId: String): String? {
+        val worker = engine ?: return "Start the guest to open apps."
+        val admissionDeadline = android.os.SystemClock.uptimeMillis() + 5_000
+        var request: Bundle
+        while (true) {
+            request = try { worker.guestRequest(11, bundleId, 20_000) }
+                catch (e: RemoteException) { return e.message ?: "The guest worker is unavailable." }
+            val refusal = request.getString("error").orEmpty()
+            if (refusal.isEmpty()) break
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now >= admissionDeadline) return if (refusal.contains("agent", true))
+                "The guest tools aren't ready yet. Try again once iOS is up."
+            else "The guest tools are busy. Try again in a moment."
+            Thread.sleep(100)
+        }
+        val id = request.getLong("requestId")
+        val deadline = android.os.SystemClock.uptimeMillis() + 22_000
+        try {
+            while (android.os.SystemClock.uptimeMillis() < deadline) {
+                val result = worker.guestPoll(id)
+                if (result.getInt("state") >= 2) {
+                    val state = result.getInt("state")
+                    val status = result.getInt("guestStatus")
+                    val output = result.getString("output")?.trim()?.lines()?.lastOrNull()?.takeIf { it.isNotBlank() }
+                    return guestLaunchError(state, status, output)
+                }
+                Thread.sleep(100)
+            }
+            return "iOS didn't answer in time. Try again."
+        } catch (e: Exception) {
+            return e.message ?: "Couldn't ask iOS to open the app."
+        } finally { runCatching { worker.guestCancel(id) } }
+    }
+
     override fun selectDevice(id: String) {
         busy = true
         val worker = engine

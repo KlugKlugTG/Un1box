@@ -78,7 +78,8 @@ internal fun byteSize(bytes: Long): String = when {
  * not to this model (the activity, and with it the model, can be recreated mid-install);
  * [askNotifications] runs when the first app joins an empty queue.
  */
-internal class StoreModel(context: Context, private val muxSocket: () -> String?, private val askNotifications: () -> Unit = {}) {
+internal class StoreModel(context: Context, private val muxSocket: () -> String?, private val askNotifications: () -> Unit = {},
+                          private val launchGuestApp: (String) -> String? = { "Opening apps is unavailable." }) {
     private val handler = Handler(Looper.getMainLooper())
     private val apps = GuestApps(context)
     private val appContext = context.applicationContext
@@ -197,6 +198,26 @@ internal class StoreModel(context: Context, private val muxSocket: () -> String?
     }
 
     fun close() { chosen = null; checkGeneration++ }
+
+    var launchingBundle by mutableStateOf<String?>(null)
+        private set
+    var launchError by mutableStateOf<String?>(null)
+        private set
+
+    /** Ask SpringBoard to open an installed app; the guest operation runs off the UI thread. */
+    fun launch(app: InstalledApp) {
+        val socket = muxSocket() ?: run { launchError = "Start the guest to open apps."; return }
+        if (launchingBundle != null) return
+        launchingBundle = app.bundleId
+        launchError = null
+        background("store-open-app") {
+            val failure = runCatching { launchGuestApp(app.bundleId) }.getOrElse { it.message ?: "Couldn't open the app." }
+            post {
+                launchingBundle = null
+                launchError = if (muxSocket() == socket) failure else null
+            }
+        }
+    }
 
     /** An installed app's page: the store's when the catalog knows the app, else what the device says about it. */
     fun openInstalled(app: InstalledApp) {
@@ -556,6 +577,14 @@ private fun ColumnScope.StoreDetails(model: StoreModel, app: JSONObject, running
         else if (!model.servicesAvailable) note("App installation is not included in this build.", true)
         Spacer(Modifier.height(8.dp))
         val inQueue = model.queued(app)?.takeIf { it.active }
+        val bundleId = app.optString("bundle_id")
+        if (installedVersion != null && bundleId.isNotEmpty()) {
+            TextButton(onClick = { model.launch(InstalledApp(bundleId, app.optString("name"), null, installedVersion)) },
+                enabled = running && model.launchingBundle == null, modifier = Modifier.align(Alignment.CenterHorizontally).testTag("store_open_app")) {
+                Text(if (model.launchingBundle == bundleId) "Opening…" else "Open")
+            }
+            model.launchError?.let { Text(it, Modifier.align(Alignment.CenterHorizontally), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+        }
         Button(onClick = { model.candidate?.let { model.install(it); model.close() } }, Modifier.align(Alignment.CenterHorizontally).height(44.dp).testTag("store_install"),
             contentPadding = PaddingValues(horizontal = 40.dp), enabled = running && model.servicesAvailable && model.target?.managesApps != false && model.candidate != null && inQueue == null) {
             Text(if (inQueue != null) "In the queue" else if (installedVersion != null) "Reinstall" else "Install", style = MaterialTheme.typography.titleMedium)
