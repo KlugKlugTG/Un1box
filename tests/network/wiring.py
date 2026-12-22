@@ -124,10 +124,49 @@ def the_resolver_does_not_hand_out_ipv6_the_user_net_cannot_carry():
             "not every board's default netdev is IPv4-only")
 
 
+def the_resolver_does_not_remember_a_failure_as_an_answer():
+    """A cached failure used to be stored as a success, so one hiccup hid the name for five minutes."""
+    body = added_lines(ROOT / "ci" / "engine-patches" / "0018-engine-dns-page-load.patch")
+    require("fresh.rcode = j->rcode;" in body,
+            "a failed lookup is still stored as rcode 0: the name then answers empty for the good "
+            "answer's lifetime, and every page that needs it waits on nothing")
+    require("fresh.rcode = j->rcode;" in body and "dns_inflight_leave(slot);" in body,
+            "the failed path does not finish its bookkeeping, so the name stays claimed for ever")
+    return "stored with the rcode it got, so a failure expires in seconds"
+
+
+def the_phone_is_asked_once_per_name():
+    """Safari opens six connections and Cydia a screen of icons: they ask for the same few names."""
+    body = added_lines(ROOT / "ci" / "engine-patches" / "0018-engine-dns-page-load.patch")
+    require("dns_inflight_join" in body and "dns_inflight_leave" in body,
+            "concurrent queries for one name each run their own getaddrinfo, so the guest waits for "
+            "the phone's resolver once per query instead of once per name")
+    require("DNS_JOIN_WAIT_MS" in body and "g_usleep" in body,
+            "a query that finds the name in flight does not wait for that answer")
+    require("dns_inflight_leave(slot);" in body,
+            "a query never gives its place back, so the table fills with names nobody is asking for")
+    return "one lookup per name, and the ones behind it use its answer"
+
+
+def a_query_beyond_the_limit_is_answered_instead_of_dropped():
+    """A dropped query is the guest waiting out its own timeout for an answer that will not come."""
+    body = added_lines(ROOT / "ci" / "engine-patches" / "0018-engine-dns-page-load.patch")
+    require("DNS_MAX_PENDING" in body and "j->rcode = 2;" in body,
+            "a query over the in-flight limit is still dropped in silence")
+    require("dns_send_reply(j);" in body,
+            "the refusal is never sent, so the guest still waits for its own timeout")
+    require("DNS_CACHE_ENTRIES 256" in body,
+            "the cache is still too small for a page load's names, so Cydia's icons evict each other")
+    return "SERVFAIL at once, and a cache that holds a page's names"
+
+
 CHECKS = [
     ("the patch: every association arms the check", the_watchdog_is_armed_by_every_association),
     ("the patch: the guest's own traffic is the signal", the_guest_s_own_traffic_is_the_signal),
     ("the patch: the state is created, reset and saved", the_state_lives_and_dies_with_the_machine),
     ("the engine: the Android resolver caches its answers", the_resolver_caches_what_the_phone_answered),
     ("the engine: the user net is IPv4 and AAAA is answered empty", the_resolver_does_not_hand_out_ipv6_the_user_net_cannot_carry),
+    ("the engine: a cached failure is not an answer", the_resolver_does_not_remember_a_failure_as_an_answer),
+    ("the engine: one lookup per name, not per query", the_phone_is_asked_once_per_name),
+    ("the engine: a query over the limit is answered", a_query_beyond_the_limit_is_answered_instead_of_dropped),
 ]
