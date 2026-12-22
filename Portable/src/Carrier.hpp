@@ -2,7 +2,7 @@
 // as carrier.json in its record, applied at every boot as -global ios-baseband.<property>=<value> and written to a
 // running modem when they change. The rules are the modem's own (ios_baseband_core.c: ios_bb_carrier_ok,
 // ios_bb_plmn_ok, ios_bb_sms_sender_ok, ios_bb_gps_set, sms_build_deliver), so a value accepted here is one the modem
-// accepts. The defaults are the 3GPP test network (MCC/MNC 001/01), as Light Touch for Mac's CarrierSettings.
+// accepts. The defaults are the 3GPP test network (MCC/MNC 001/01) under this app's own name.
 #pragma once
 #include "Internal.hpp"
 #include <cmath>
@@ -17,7 +17,7 @@
 namespace lt::carrier {
 
 struct Settings {
-    std::string carrier = "Light Touch";
+    std::string carrier = "Un1box";
     std::string mcc_mnc = "00101";  // MCC (3 digits) + MNC (2 or 3)
     bool registered = true, sim_present = true;
     int bars = 5;  // 0-5
@@ -193,6 +193,10 @@ inline std::string to_json(const Settings &s) {
            "}\n";
 }
 
+// The name the settings had before the defaults took this app's own, so a record saved then reads as the default
+// now: an operator the user never chose should not keep a name from another release in the status bar.
+inline constexpr const char *LEGACY_DEFAULT_CARRIER = "Light Touch";
+
 // The saved settings, or the defaults where there are none or they don't parse or validate.
 inline Settings load(const fs::path &path) {
     Settings s;
@@ -213,6 +217,8 @@ inline Settings load(const fs::path &path) {
                 out = std::strtod(v->text.c_str(), nullptr);
         };
         text("carrier", s.carrier);
+        if (s.carrier == LEGACY_DEFAULT_CARRIER)
+            s.carrier = Settings{}.carrier;
         text("mcc_mnc", s.mcc_mnc);
         flag("registered", s.registered);
         flag("sim_present", s.sim_present);

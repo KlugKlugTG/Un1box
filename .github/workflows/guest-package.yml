@@ -1,8 +1,10 @@
 name: Build iOS guest packages
 
 # This workflow builds armv6.itpack, armv7.itpack and the full guest-tools set. It does not build the Android APK or QEMU.
-# The default engine revision is pinned with the Android workflow: its patch stack
-# must be rebased before either default is advanced to a newer perf revision.
+# The default engine revision is pinned with the Android workflow, at the head of
+# the fork's `perf` branch this patch stack was rebased onto: advancing either
+# default means rebasing ci/engine-patches, bumping the guest serial in
+# contrib/guest-package/VERSION and rebuilding the packages.
 
 on:
   pull_request:
@@ -20,7 +22,7 @@ on:
       engine_ref:
         description: Engine branch, tag or commit
         required: true
-        default: 1955aea6930119c34b968c0596dc3cd72d67e839
+        default: 7d0501f050b1e6ae69ffafc75b477335347eb567
 
 permissions:
   contents: read
@@ -50,7 +52,7 @@ jobs:
     timeout-minutes: 120
     env:
       ENGINE_REPO: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_repository || 'KlugKlugTG/qemu-ios' }}
-      ENGINE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_ref || '1955aea6930119c34b968c0596dc3cd72d67e839' }}
+      ENGINE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_ref || '7d0501f050b1e6ae69ffafc75b477335347eb567' }}
       GH_TOKEN: ${{ github.token }}
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
 
@@ -102,7 +104,7 @@ jobs:
           if ! command -v ldid >/dev/null; then brew install ldid; fi
           if ! command -v jq >/dev/null; then brew install jq; fi
 
-      - name: Build guest packages serial 49 and export guest tools
+      - name: Build guest packages serial 59 and export guest tools
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/guest-package"
@@ -127,7 +129,7 @@ jobs:
             exit 1
           fi
           test "$(sed -n 's/^serial //p' qemu-ios/contrib/guest-package/VERSION)" = 49
-          grep -E 'armv6 serial 49|armv7 serial 49|serial 49' "$EXPORT/build.log"
+          grep -E 'armv6 serial 59|armv7 serial 59|serial 59' "$EXPORT/build.log"
           git -C qemu-ios rev-parse HEAD > "$OUT/ENGINE_REVISION"
           cp -a "$EXPORT/ipad-guest-tools/." "$OUT/guest-tools/"
           cp -p "$OUT/guest-tools/armv6.itpack" "$OUT/armv6.itpack"
@@ -146,7 +148,7 @@ jobs:
       - name: Upload only the guest packages
         uses: actions/upload-artifact@v4
         with:
-          name: Un1box-guest-packages-49
+          name: Un1box-guest-packages-59
           path: |
             ${{ runner.temp }}/guest-package/armv6.itpack
             ${{ runner.temp }}/guest-package/armv7.itpack

@@ -1,6 +1,6 @@
-From 6bb78af157d3fa673df4ccb13ad35da478687bbf Mon Sep 17 00:00:00 2001
+From ac4444d0e25e7a2f07acc27aec91e4d17ad42358 Mon Sep 17 00:00:00 2001
 From: Un1box <ci@un1box>
-Date: Fri, 27 Nov 2026 09:32:23 +0000
+Date: Tue, 22 Dec 2026 12:00:00 +0000
 Subject: [PATCH] engine: Android DNS cache
 
 ---
@@ -8,7 +8,7 @@ Subject: [PATCH] engine: Android DNS cache
  1 file changed, 87 insertions(+), 2 deletions(-)
 
 diff --git a/net/slirp-dns.c b/net/slirp-dns.c
-index 51b594c1ca..77addfd252 100644
+index 51b594c..77addfd 100644
 --- a/net/slirp-dns.c
 +++ b/net/slirp-dns.c
 @@ -128,6 +128,72 @@ static void dns_add_answer(DNSJob *j, uint16_t type, const void *rdata, size_t r
@@ -130,3 +130,6 @@ index 51b594c1ca..77addfd252 100644
  }
  #endif
  
+-- 
+2.39.5
+

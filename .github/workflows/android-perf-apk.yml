@@ -8,9 +8,11 @@ name: Android perf APK
 # (libun1box_jni.so), the Rust preparation worker (firmwarekit, with activation
 # and iBoot32Patcher compiled in-process), the USB/app-service helpers
 # (libusbmuxd_qemu.so, liblt_appservice.so), jb-bunzip2, and the engine
-# (libqemu-arm.so) from the requested engine ref. The defaults pin the engine
-# revision compatible with this patch stack; advancing it requires rebasing
-# the stack and the guest packages.
+# (libqemu-arm.so) from the requested engine ref. The defaults pin the head of
+# the fork's `perf` branch at the revision this patch stack was rebased onto
+# (the guest packages' serial 59 names the same stack): advancing the pin
+# means rebasing ci/engine-patches onto the new head, renumbering the guest
+# serial and rebuilding the packages, which tests/engine-patches/run.py checks.
 #
 # The `variant` input picks what is assembled: `release` (the default) is the
 # shipped shape -- minified, no debug-env/QMP channels -- and `debug` keeps the
@@ -18,12 +20,12 @@ name: Android perf APK
 # ANGLE provider when `angle_arm64` is on, and both default to the platform GLES
 # driver: the bundled ANGLE is selectable, not selected.
 #
-# Guest packages & guest tools: downloaded from the matching serial-49
-# guest-package workflow run (`Un1box-guest-packages-49`, which includes the full
+# Guest packages & guest tools: downloaded from the matching serial-59
+# guest-package workflow run (`Un1box-guest-packages-59`, which includes the full
 # exported guest-tools tree and armv6/armv7 itpacks). Only if an older
 # `guest_package_run_id` lacking `guest-tools/` is requested does the build fall
 # back to extracting `assets/guest-tools/` from a base release APK before
-# overlaying the serial-49 itpacks.
+# overlaying the serial-59 itpacks.
 #
 # The APK is signed with a keystore generated on the first run and reused after
 # that, so successive runs of this workflow update each other in place. It is
@@ -62,7 +64,7 @@ on:
       engine_ref:
         description: Engine branch, tag or commit to build
         required: true
-        default: 1955aea6930119c34b968c0596dc3cd72d67e839
+        default: 7d0501f050b1e6ae69ffafc75b477335347eb567
       base_release_repository:
         description: Fallback release if guest-package lacks the full guest-tools set
         required: true
@@ -155,7 +157,7 @@ on:
         default: KlugKlugTG/qemu-ios
       engine_ref:
         type: string
-        default: 1955aea6930119c34b968c0596dc3cd72d67e839
+        default: 7d0501f050b1e6ae69ffafc75b477335347eb567
       base_release_repository:
         type: string
         default: blake-lucas/LightTouch
@@ -224,7 +226,7 @@ jobs:
       # the steps, so no ${{ }} can end up inside a shell expansion (a missing brace there swallows the script).
       LT_JOBS: ${{ inputs.jobs || '4' }}
       ENGINE_REPO: ${{ inputs.engine_repository || 'KlugKlugTG/qemu-ios' }}
-      ENGINE_REF: ${{ inputs.engine_ref || '1955aea6930119c34b968c0596dc3cd72d67e839' }}
+      ENGINE_REF: ${{ inputs.engine_ref || '7d0501f050b1e6ae69ffafc75b477335347eb567' }}
       DECLARED_BASE_RELEASE_REPO: ${{ inputs.base_release_repository || 'blake-lucas/LightTouch' }}
       DECLARED_BASE_RELEASE_TAG: ${{ inputs.base_release_tag || 'v0.0.15' }}
       DECLARED_DEBUGGABLE: ${{ inputs.debuggable || 'true' }}
@@ -263,7 +265,7 @@ jobs:
           echo "sha=$(git -C qemu-ios rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "APK is named ci/Un1box-<engine>-arm64-$DECLARED_VARIANT.apk"
 
-      - name: Overlay guest packages serial 49
+      - name: Overlay guest packages serial 59
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED_RUN_ID: ${{ inputs.guest_package_run_id || '' }}
@@ -281,7 +283,7 @@ jobs:
           PYHASH
           )"
           SELECTED_RUN=""
-          PACKAGE_DIR="$RUNNER_TEMP/guest-packages-49"
+          PACKAGE_DIR="$RUNNER_TEMP/guest-packages-59"
 
           workflow_matches_source() {
             local run_id="$1" package_sha package_patches package_workflow
@@ -305,13 +307,13 @@ jobs:
             while IFS= read -r RUN_ID; do
               [ -n "$RUN_ID" ] || continue
               HAS_ARTIFACT="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" \
-                --jq '[.artifacts[] | select(.name == "Un1box-guest-packages-49" and .expired == false)] | length')"
+                --jq '[.artifacts[] | select(.name == "Un1box-guest-packages-59" and .expired == false)] | length')"
               [ "$HAS_ARTIFACT" -gt 0 ] || continue
               if workflow_matches_source "$RUN_ID"; then
                 rm -rf "$PACKAGE_DIR"
                 mkdir -p "$PACKAGE_DIR"
                 if gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
-                    --name Un1box-guest-packages-49 --dir "$PACKAGE_DIR" &&
+                    --name Un1box-guest-packages-59 --dir "$PACKAGE_DIR" &&
                    [ -f "$PACKAGE_DIR/ENGINE_REVISION" ] &&
                    [ "$(cat "$PACKAGE_DIR/ENGINE_REVISION")" = "$(git -C qemu-ios rev-parse HEAD)" ]; then
                   SELECTED_RUN="$RUN_ID"
@@ -343,12 +345,12 @@ jobs:
               done <<< "$PENDING_RUNS"
               [ "$MATCHING_PENDING" -gt 0 ] || break
             fi
-            echo "Waiting for a matching serial-49 guest-package artifact ($attempt/30)..."
+            echo "Waiting for a matching serial-59 guest-package artifact ($attempt/30)..."
             sleep 20
           done
 
           [ -n "$SELECTED_RUN" ] || {
-            echo '::error::No unexpired serial-49 guest-package artifact with matching source was found across branches. Build/approve the guest-package workflow or provide guest_package_run_id.'
+            echo '::error::No unexpired serial-59 guest-package artifact with matching source was found across branches. Build/approve the guest-package workflow or provide guest_package_run_id.'
             exit 1
           }
           test -s "$PACKAGE_DIR/armv6.itpack"
@@ -386,7 +388,7 @@ jobs:
           install -m 0644 "$PACKAGE_DIR/armv6.itpack" ci/guest-tools/armv6.itpack
           install -m 0644 "$PACKAGE_DIR/armv7.itpack" ci/guest-tools/armv7.itpack
           echo "GUEST_PACKAGE_RUN_ID=$SELECTED_RUN" >> "$GITHUB_ENV"
-          echo "Overlaid serial-49 armv6/armv7 itpacks from workflow run $SELECTED_RUN."
+          echo "Overlaid serial-59 armv6/armv7 itpacks from workflow run $SELECTED_RUN."
 
       - name: Fallback guest tools from published APK (if needed)
         if: env.GUEST_TOOLS_READY != 'true'
@@ -1231,9 +1233,9 @@ jobs:
             echo "- firmwarekit: built from crates/lighttouch-firmware (Rust $RUST_VERSION aarch64-linux-android, activation + iBoot32Patcher compiled in-process)"
             echo "- USB / app-service helpers: built from Android/packaging/build-mobile-android.py + Android/native-services/lt_appservice.c"
             if [ "${GUEST_TOOLS_READY:-false}" = "true" ]; then
-              echo "- guest tools & serial-49 itpacks: guest-package run ${GUEST_PACKAGE_RUN_ID}"
+              echo "- guest tools & serial-59 itpacks: guest-package run ${GUEST_PACKAGE_RUN_ID}"
             else
-              echo "- guest tools fallback: ${BASE_RELEASE_RESOLVED:-$DECLARED_BASE_RELEASE_REPO $DECLARED_BASE_RELEASE_TAG}; serial-49 itpacks from guest-package run ${GUEST_PACKAGE_RUN_ID}"
+              echo "- guest tools fallback: ${BASE_RELEASE_RESOLVED:-$DECLARED_BASE_RELEASE_REPO $DECLARED_BASE_RELEASE_TAG}; serial-59 itpacks from guest-package run ${GUEST_PACKAGE_RUN_ID}"
             fi
             ANGLE_TAG="${ANGLE_BUNDLE_URL:-}"; ANGLE_TAG="${ANGLE_TAG%/*}"; ANGLE_TAG="${ANGLE_TAG##*/}"
             if [ -n "${ANGLE_ARM64_MANIFEST_SHA256:-}" ]; then

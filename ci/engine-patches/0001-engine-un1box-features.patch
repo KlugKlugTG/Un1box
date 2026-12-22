@@ -1,6 +1,6 @@
-From a833a78977797f7acede5fd2607ad14037e6de9a Mon Sep 17 00:00:00 2001
+From 5fe8ed38b8ec8fddc1990114feb35e1fd712970a Mon Sep 17 00:00:00 2001
 From: Un1box <ci@un1box>
-Date: Fri, 27 Nov 2026 09:32:23 +0000
+Date: Tue, 22 Dec 2026 12:00:00 +0000
 Subject: [PATCH] engine: Un1box features
 
 ---
@@ -28,7 +28,7 @@ Subject: [PATCH] engine: Un1box features
  create mode 100644 tests/unit/test-s5l8930-isp-camera.c
 
 diff --git a/accel/tcg/tcg-all.c b/accel/tcg/tcg-all.c
-index 5e6d10f3d4..a697f01c79 100644
+index 5e6d10f..a697f01 100644
 --- a/accel/tcg/tcg-all.c
 +++ b/accel/tcg/tcg-all.c
 @@ -113,9 +113,23 @@ static int tcg_init_machine(AccelState *as, MachineState *ms)
@@ -77,15 +77,15 @@ index 5e6d10f3d4..a697f01c79 100644
  #ifndef CONFIG_USER_ONLY
      CPUClass *cc = CPU_CLASS(object_class_by_name(target_cpu_type()));
 diff --git a/contrib/guest-package/VERSION b/contrib/guest-package/VERSION
-index ab81c5b769..8d02785112 100644
+index a70cd23..0ad60b7 100644
 --- a/contrib/guest-package/VERSION
 +++ b/contrib/guest-package/VERSION
 @@ -1,2 +1,2 @@
--serial 48
-+serial 49
- version 1.1.39
+-serial 58
++serial 59
+ version 1.1.43
 diff --git a/contrib/macos-app/qemu-macos-extras.c b/contrib/macos-app/qemu-macos-extras.c
-index d08cfe1e5e..8a3b4dbf2f 100644
+index 79bc56a..94acbfe 100644
 --- a/contrib/macos-app/qemu-macos-extras.c
 +++ b/contrib/macos-app/qemu-macos-extras.c
 @@ -39,6 +39,7 @@
@@ -96,7 +96,7 @@ index d08cfe1e5e..8a3b4dbf2f 100644
  
  /*
   * system/main.c (replaced by qemu-ios-entry.c) defined this; ui/cocoa.m still
-@@ -1111,3 +1112,41 @@ int qemu_ios_microphone_state(uint32_t *rate, uint32_t *queued, uint64_t *pushed
+@@ -1164,3 +1165,41 @@ int qemu_ios_microphone_state(uint32_t *rate, uint32_t *queued, uint64_t *pushed
      }
      return state.capturing ? 1 : 0;
  }
@@ -139,15 +139,15 @@ index d08cfe1e5e..8a3b4dbf2f 100644
 +    }
 +}
 diff --git a/contrib/macos-app/qemu-macos-extras.h b/contrib/macos-app/qemu-macos-extras.h
-index 4e31244480..170fc2291f 100644
+index 8383230..1ceee3d 100644
 --- a/contrib/macos-app/qemu-macos-extras.h
 +++ b/contrib/macos-app/qemu-macos-extras.h
-@@ -127,9 +127,28 @@ const char *qemu_ios_build_id(void);
+@@ -140,9 +140,28 @@ const char *qemu_ios_build_id(void);
  /* This C API's version, major << 16 | minor. A minor bump only adds entry points;
   * a major bump removes or changes one, and a host built for another major refuses
   * the dylib. */
--#define QEMU_IOS_API_VERSION ((2u << 16) | 4u)
-+#define QEMU_IOS_API_VERSION ((2u << 16) | 5u)
+-#define QEMU_IOS_API_VERSION ((2u << 16) | 6u)
++#define QEMU_IOS_API_VERSION ((2u << 16) | 7u)
  uint32_t qemu_ios_api_version(void);
  
 +/*
@@ -173,7 +173,7 @@ index 4e31244480..170fc2291f 100644
  void qemu_ios_ui_pause(void);
  void qemu_ios_ui_resume(void);
 diff --git a/hw/arm/gles-host-ahb.c.inc b/hw/arm/gles-host-ahb.c.inc
-index 27893f1ccd..e0cbb5b756 100644
+index 27893f1..e0cbb5b 100644
 --- a/hw/arm/gles-host-ahb.c.inc
 +++ b/hw/arm/gles-host-ahb.c.inc
 @@ -23,12 +23,14 @@
@@ -310,7 +310,7 @@ index 27893f1ccd..e0cbb5b756 100644
  }
  
 diff --git a/hw/arm/gles-host-present-async.c.inc b/hw/arm/gles-host-present-async.c.inc
-index f7efd28eff..2b6890f6fd 100644
+index f7efd28..2b6890f 100644
 --- a/hw/arm/gles-host-present-async.c.inc
 +++ b/hw/arm/gles-host-present-async.c.inc
 @@ -240,7 +240,6 @@ static bool gles_present_async_submit(CPUState *cpu, uint32_t base, uint32_t str
@@ -354,10 +354,10 @@ index f7efd28eff..2b6890f6fd 100644
          stride < w * 4 || end > UINT32_MAX) {
          return NULL;
 diff --git a/hw/arm/guest-gles.c b/hw/arm/guest-gles.c
-index bd8afd653f..8a0985b5f7 100644
+index 5adfdf9..b8f14ed 100644
 --- a/hw/arm/guest-gles.c
 +++ b/hw/arm/guest-gles.c
-@@ -154,6 +154,65 @@ bool guest_rw_ram(CPUState *cpu, uint64_t va, uint8_t *buf, size_t len, bool wri
+@@ -161,6 +161,65 @@ bool guest_rw_ram(CPUState *cpu, uint64_t va, uint8_t *buf, size_t len, bool wri
      return true;
  }
  
@@ -425,7 +425,7 @@ index bd8afd653f..8a0985b5f7 100644
      if (gles_guest_rw_hook) {
 diff --git a/hw/arm/host-camera.c b/hw/arm/host-camera.c
 new file mode 100644
-index 0000000000..84cc328bd1
+index 0000000..84cc328
 --- /dev/null
 +++ b/hw/arm/host-camera.c
 @@ -0,0 +1,194 @@
@@ -624,7 +624,7 @@ index 0000000000..84cc328bd1
 +    pthread_mutex_unlock(&camera_lock);
 +}
 diff --git a/hw/arm/meson.build b/hw/arm/meson.build
-index 7b2b2f1ce7..cc29eb5cec 100644
+index d01b246..d4d4d05 100644
 --- a/hw/arm/meson.build
 +++ b/hw/arm/meson.build
 @@ -93,7 +93,7 @@ arm_common_ss.add(when: 'CONFIG_XEN', if_true: files(
@@ -633,11 +633,11 @@ index 7b2b2f1ce7..cc29eb5cec 100644
  
 -arm_ss.add(when: 'CONFIG_IPAD1', if_true: files('ipad1.c', 's5l8930_dmc.c', 's5l8930_pmgr.c', 's5l8930_gpio.c', 's5l8930_iop.c', 's5l8930_iop_core.c', 's5l8930_sdio.c', 's5l8930_i2c.c', 's5l8930_display.c', 's5l8930_dart.c', 's5l8930_cdma.c', 's5l8930_bbspi.c', 's5l8930_h2fmi.c', 's5l8930_sha1.c', 's5l8930_ltc4099.c', 's5l8930_hdq.c', 's5l8930_i2s.c', 's5l8930_isp.c', 'host-mic.c', 's5l8940_isp.c', 'img_topaz.c', 'img_topaz_h264.c'))
 +arm_ss.add(when: 'CONFIG_IPAD1', if_true: files('ipad1.c', 's5l8930_dmc.c', 's5l8930_pmgr.c', 's5l8930_gpio.c', 's5l8930_iop.c', 's5l8930_iop_core.c', 's5l8930_sdio.c', 's5l8930_i2c.c', 's5l8930_display.c', 's5l8930_dart.c', 's5l8930_cdma.c', 's5l8930_bbspi.c', 's5l8930_h2fmi.c', 's5l8930_sha1.c', 's5l8930_ltc4099.c', 's5l8930_hdq.c', 's5l8930_i2s.c', 's5l8930_isp.c', 'host-camera.c', 'host-mic.c', 's5l8940_isp.c', 'img_topaz.c', 'img_topaz_h264.c'))
- arm_ss.add(when: 'CONFIG_IPAD1', if_true: files('s5l8920.c', 's5l8920_pmgr.c', 's5l8920_dart.c', 's5l8920_pwm.c', 's5l8920_vxd.c', 's5l8920_vxd_h264.c', 's5l8920_jpeg.c'))
+ arm_ss.add(when: 'CONFIG_IPAD1', if_true: files('s5l8920.c', 'lm48557.c', 's5l8920_pmgr.c', 's5l8920_dart.c', 's5l8920_pwm.c', 's5l8920_vxd.c', 's5l8920_vxd_h264.c', 's5l8920_jpeg.c'))
  arm_ss.add(when: 'CONFIG_IPAD1', if_true: files('s5l8950.c', 'cs42l65.c', 'cs35l19.c', 'it-sampler.c'))
  # Synopsys DWC OTG device core, PHY register file and host TCP bridge: shared by the S5L8720 and S5L8930 machines.
 diff --git a/hw/arm/s5l8930_isp.c b/hw/arm/s5l8930_isp.c
-index 2b2e28f02d..1a86b1d86a 100644
+index 2b2e28f..1a86b1d 100644
 --- a/hw/arm/s5l8930_isp.c
 +++ b/hw/arm/s5l8930_isp.c
 @@ -28,6 +28,8 @@
@@ -748,10 +748,10 @@ index 2b2e28f02d..1a86b1d86a 100644
  
  static const VMStateDescription isp_vmstate = {
 diff --git a/include/hw/arm/guest-services/gles.h b/include/hw/arm/guest-services/gles.h
-index 49c0ba798f..5a99ec8415 100644
+index fc8a282..e1de3ed 100644
 --- a/include/hw/arm/guest-services/gles.h
 +++ b/include/hw/arm/guest-services/gles.h
-@@ -454,6 +454,16 @@ extern __thread int (*gles_guest_rw_hook)(vaddr va, void *buf, size_t len, bool
+@@ -455,6 +455,16 @@ extern __thread int (*gles_guest_rw_hook)(vaddr va, void *buf, size_t len, bool
  /* Guest memory through the host pointers in the vCPU's TLB, as its own loads and stores reach it. False, having
   * possibly copied part, when a page needs the full path (not plain RAM in the TLB, unmapped, not permitted). */
  bool guest_rw_ram(CPUState *cpu, uint64_t va, uint8_t *buf, size_t len, bool write);
@@ -766,11 +766,11 @@ index 49c0ba798f..5a99ec8415 100644
 +void gles_guest_pages_write(const GlesGuestPages *pages, uint64_t va,
 +                            const void *buf, size_t len);
  bool gles_guest_fault_pending(void);
- /* Host-only native draw sections: no guest memory accesses, GL reentry, or
-  * migration/reset callbacks. The guest executor remains serialized while the
+ /* Drops the fault a failed gles_guest_rw left pending, for a read that was a guess (the GL thread's read ahead). */
+ void gles_guest_fault_cancel(void);
 diff --git a/include/hw/arm/host-camera.h b/include/hw/arm/host-camera.h
 new file mode 100644
-index 0000000000..e21aa204ac
+index 0000000..e21aa20
 --- /dev/null
 +++ b/include/hw/arm/host-camera.h
 @@ -0,0 +1,78 @@
@@ -854,7 +854,7 @@ index 0000000000..e21aa204ac
 +#endif
 diff --git a/include/hw/arm/s5l8930-isp-camera.h b/include/hw/arm/s5l8930-isp-camera.h
 new file mode 100644
-index 0000000000..66acbca6d5
+index 0000000..66acbca
 --- /dev/null
 +++ b/include/hw/arm/s5l8930-isp-camera.h
 @@ -0,0 +1,79 @@
@@ -938,7 +938,7 @@ index 0000000000..66acbca6d5
 +
 +#endif
 diff --git a/target/arm/tcg/translate.c b/target/arm/tcg/translate.c
-index 32b0c2edab..8d6011788c 100644
+index 32b0c2e..8d60117 100644
 --- a/target/arm/tcg/translate.c
 +++ b/target/arm/tcg/translate.c
 @@ -5328,9 +5328,47 @@ static int ldst_block_words(DisasContext *s, int n, int j)
@@ -1016,7 +1016,7 @@ index 32b0c2edab..8d6011788c 100644
              TCGv_i64 lo = tcg_temp_new_i64();
  
 diff --git a/tests/unit/meson.build b/tests/unit/meson.build
-index 5b4c82810a..563d98ccb7 100644
+index 5b4c828..563d98c 100644
 --- a/tests/unit/meson.build
 +++ b/tests/unit/meson.build
 @@ -9,6 +9,7 @@ tests = {
@@ -1029,7 +1029,7 @@ index 5b4c82810a..563d98ccb7 100644
    'test-error-report': [],
 diff --git a/tests/unit/test-s5l8930-isp-camera.c b/tests/unit/test-s5l8930-isp-camera.c
 new file mode 100644
-index 0000000000..f65917914e
+index 0000000..f659179
 --- /dev/null
 +++ b/tests/unit/test-s5l8930-isp-camera.c
 @@ -0,0 +1,51 @@
@@ -1085,7 +1085,7 @@ index 0000000000..f65917914e
 +    return g_test_run();
 +}
 diff --git a/util/oslib-posix.c b/util/oslib-posix.c
-index 5d17cf533d..e57af2955c 100644
+index 5d17cf5..e57af29 100644
 --- a/util/oslib-posix.c
 +++ b/util/oslib-posix.c
 @@ -238,6 +238,21 @@ void *qemu_anon_ram_alloc(size_t size, uint64_t *alignment, bool shared,
@@ -1110,3 +1110,6 @@ index 5d17cf533d..e57af2955c 100644
      trace_qemu_anon_ram_alloc(size, ptr);
      return ptr;
  }
+-- 
+2.39.5
+
