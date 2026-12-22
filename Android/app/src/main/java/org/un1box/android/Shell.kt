@@ -52,6 +52,8 @@ interface GuestHost {
     val storeInstalling: Boolean
     /** The engine can save this guest's state (Save & Stop); false until supported on this host. */
     val canSaveState: Boolean
+    /** The running guest's usbmux socket, or "" while none is up: the guestServices helpers talk over it. */
+    val guestSocket: String
     fun dismissError()
     fun start()
     fun recover()

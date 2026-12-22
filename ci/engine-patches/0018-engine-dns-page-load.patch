@@ -1,0 +1,320 @@
+From d1262605fb21d8d1bce3b535969ebf3b412c5dbe Mon Sep 17 00:00:00 2001
+From: Un1box <ci@un1box>
+Date: Tue, 22 Dec 2026 12:00:00 +0000
+Subject: [PATCH] engine: a resolver that keeps a page load's answers honest
+
+---
+ net/slirp-dns.c | 226 +++++++++++++++++++++++++++++++++++-------------
+ 1 file changed, 168 insertions(+), 58 deletions(-)
+
+diff --git a/net/slirp-dns.c b/net/slirp-dns.c
+index 4ba7391..14f1351 100644
+--- a/net/slirp-dns.c
++++ b/net/slirp-dns.c
+@@ -45,6 +45,7 @@ typedef struct DNSJob {
+     uint16_t qtype, qclass, answers;
+     int rcode;
+     bool done, truncated;
++    bool question;      /* the query had one this proxy could parse, and the reply repeats it */
+ } DNSJob;
+ 
+ static bool mdns_only(const char *name)
+@@ -137,11 +138,15 @@ static void dns_add_answer(DNSJob *j, uint16_t type, const void *rdata, size_t r
+  * internet caches for exactly this reason; the guest's own resolver does too, but it asks us again
+  * for every name it has not seen -- and every one of those was a fresh getaddrinfo.
+  */
+-#define DNS_CACHE_ENTRIES 32
++#define DNS_CACHE_ENTRIES 256
+ #define DNS_CACHE_RECORDS 8
+ #define DNS_CACHE_NAME 128
+ #define DNS_CACHE_TTL_S 300
+ #define DNS_CACHE_FAILURE_TTL_S 10
++/* A name being asked about right now, and how long a second query for it waits for that answer. */
++#define DNS_INFLIGHT 64
++#define DNS_JOIN_WAIT_MS 2500
++#define DNS_JOIN_POLL_MS 25
+ 
+ typedef struct DNSCacheEntry {
+     char name[DNS_CACHE_NAME];
+@@ -194,6 +199,63 @@ static void dns_cache_store(const char *name, uint16_t qtype, const DNSCacheEntr
+     G_UNLOCK(dns_cache);
+ }
+ 
++/*
++ * One getaddrinfo per name, not one per query for it.
++ *
++ * A page load and a Cydia icon grid both ask for the same few names at once -- Safari opens six
++ * connections, Cydia lays out a screenful of icons -- and each of those used to be its own
++ * getaddrinfo through netd: the phone answered every one, and the guest waited for the slowest.
++ * The first query for a name asks; the ones that arrive while it is in flight wait for its answer
++ * in the cache and use it. A query whose wait runs out asks itself, so nothing is ever answered
++ * from a lookup that may not finish.
++ */
++typedef struct DNSInFlight {
++    char name[DNS_CACHE_NAME];
++    int users;
++} DNSInFlight;
++
++static DNSInFlight dns_inflight[DNS_INFLIGHT];
++
++/** This job's slot for the name, or -1 when the table is full; *owner says it is the one to ask. */
++static int dns_inflight_join(const char *name, bool *owner)
++{
++    int slot = -1, spare = -1;
++
++    G_LOCK(dns_cache);
++    for (int i = 0; i < DNS_INFLIGHT; i++) {
++        if (dns_inflight[i].users && !strcmp(dns_inflight[i].name, name)) {
++            slot = i;
++            break;
++        }
++        if (!dns_inflight[i].users && spare < 0) {
++            spare = i;
++        }
++    }
++    if (slot < 0 && spare >= 0) {
++        slot = spare;
++        snprintf(dns_inflight[slot].name, sizeof dns_inflight[slot].name, "%s", name);
++        dns_inflight[slot].users = 0;
++    }
++    *owner = slot >= 0 && dns_inflight[slot].users == 0;
++    if (slot >= 0) {
++        dns_inflight[slot].users++;
++    }
++    G_UNLOCK(dns_cache);
++    return slot;
++}
++
++static void dns_inflight_leave(int slot)
++{
++    if (slot < 0) {
++        return;
++    }
++    G_LOCK(dns_cache);
++    if (dns_inflight[slot].users > 0 && --dns_inflight[slot].users == 0) {
++        dns_inflight[slot].name[0] = '\0';
++    }
++    G_UNLOCK(dns_cache);
++}
++
+ static void dns_resolve_android(DNSJob *j, const char *name, uint16_t qtype)
+ {
+     /* getaddrinfo supplies addresses, not fabricated MX/TXT answers. */
+@@ -216,6 +278,20 @@ static void dns_resolve_android(DNSJob *j, const char *name, uint16_t qtype)
+     if (dns_cache_lookup(j, name, qtype)) {
+         return;
+     }
++    bool owner = true;
++    int slot = dns_inflight_join(name, &owner);
++    if (!owner) {
++        /* A lookup for this name is already under way: its answer lands in the cache, so wait for
++         * it instead of making the phone answer the same question twice. */
++        for (int waited = 0; waited < DNS_JOIN_WAIT_MS; waited += DNS_JOIN_POLL_MS) {
++            g_usleep(DNS_JOIN_POLL_MS * 1000);
++            if (dns_cache_lookup(j, name, qtype)) {
++                dns_inflight_leave(slot);
++                return;
++            }
++        }
++        /* The lookup outlived the wait (a resolver that never answers): ask as well. */
++    }
+     DNSCacheEntry fresh;
+     memset(&fresh, 0, sizeof fresh);
+     struct addrinfo hints = {
+@@ -239,7 +315,11 @@ static void dns_resolve_android(DNSJob *j, const char *name, uint16_t qtype)
+         missing = missing || rc == EAI_NODATA;
+ #endif
+         j->rcode = exists ? 0 : missing ? 3 : 2;
++        /* The failure is what gets cached: stored as a success, it would answer this name with no
++         * records for the five minutes of a good answer, and a page load would sit on it. */
++        fresh.rcode = j->rcode;
+         dns_cache_store(name, qtype, &fresh);
++        dns_inflight_leave(slot);
+         return;
+     }
+     j->rcode = 0;
+@@ -256,79 +336,102 @@ static void dns_resolve_android(DNSJob *j, const char *name, uint16_t qtype)
+     }
+     freeaddrinfo(res);
+     dns_cache_store(name, qtype, &fresh);
++    dns_inflight_leave(slot);
+ }
+ #endif
+ 
+-static void *dns_answer(void *opaque)
++/* The question in the query: its name, type and class, and where the reply's copy of it ends.
++ * False when the query has none this proxy answers, with the rcode that says why already set. */
++static bool dns_parse_question(DNSJob *j, char *name, size_t name_size)
+ {
+-    DNSJob *j = opaque;
+     uint8_t *b = j->buf;
+-    char name[256];
++    const size_t end = j->len;                          /* the query, before len becomes the reply */
+     size_t at = 12, n = 0;
+ 
+-    j->rcode = 1;                                       /* FORMERR */
++    j->question = false;
++    j->len = 12;
+     if ((b[2] & 0x78) != 0) {
+         j->rcode = 4;                                   /* NOTIMP: not QUERY */
+-        at = 0;
+-    } else if (lduw_be_p(b + 4) == 1) {
+-        while (at < j->len && b[at] && b[at] < 64 && at + 1 + b[at] < j->len &&
+-               n + b[at] + 1 < sizeof(name)) {
+-            memcpy(name + n, b + at + 1, b[at]);
+-            n += b[at];
+-            name[n++] = '.';
+-            at += 1 + b[at];
+-        }
+-        if (at + 5 <= j->len && !b[at]) {
+-            name[n ? n - 1 : 0] = '\0';
+-            j->qtype = lduw_be_p(b + at + 1);
+-            j->qclass = lduw_be_p(b + at + 3);
+-            at += 5;
+-            j->rcode = 2;                               /* SERVFAIL until answered */
+-        } else {
+-            at = 0;
+-        }
+-    } else {
+-        at = 0;
++        return false;
+     }
+-
+-    j->len = at ? at : 12;
+-    if (at && mdns_only(name)) {
+-        j->rcode = 3;
+-    } else if (at) {
+-#ifdef __ANDROID__
+-        dns_resolve_android(j, name, j->qtype);
+-#else
+-        DNSServiceRef ref;
+-        if (DNSServiceQueryRecord(&ref, kDNSServiceFlagsReturnIntermediates,
+-                                  kDNSServiceInterfaceIndexAny, name, j->qtype,
+-                                  j->qclass, dns_record, j) == kDNSServiceErr_NoError) {
+-            struct pollfd pfd = { .fd = DNSServiceRefSockFD(ref), .events = POLLIN };
+-            int64_t deadline = g_get_monotonic_time() + DNS_TIMEOUT_MS * 1000;
+-            j->rcode = 0;
+-            while (!j->done) {
+-                int64_t left = (deadline - g_get_monotonic_time()) / 1000;
+-                if (left <= 0 || poll(&pfd, 1, left) <= 0 ||
+-                    DNSServiceProcessResult(ref) != kDNSServiceErr_NoError) {
+-                    if (!j->answers) {
+-                        j->rcode = 2;
+-                    }
+-                    break;
+-                }
+-            }
+-            DNSServiceRefDeallocate(ref);
+-        }
+-#endif /* __ANDROID__ */
++    if (lduw_be_p(b + 4) != 1) {
++        j->rcode = 1;                                   /* FORMERR: not exactly one question */
++        return false;
++    }
++    while (at < end && b[at] && b[at] < 64 && at + 1 + b[at] < end &&
++           n + b[at] + 1 < name_size) {
++        memcpy(name + n, b + at + 1, b[at]);
++        n += b[at];
++        name[n++] = '.';
++        at += 1 + b[at];
++    }
++    if (at + 5 > end || b[at]) {
++        j->rcode = 1;                                   /* FORMERR: the question does not parse */
++        return false;
+     }
++    name[n ? n - 1 : 0] = '\0';
++    j->qtype = lduw_be_p(b + at + 1);
++    j->qclass = lduw_be_p(b + at + 3);
++    j->len = at + 5;                                    /* the question, without a trailing OPT */
++    j->question = true;
++    return true;
++}
++
++/* The reply as the guest gets it, and the job with it: one exit for every path, so the count of
++ * queries in flight is given back exactly once. */
++static void dns_send_reply(DNSJob *j)
++{
++    uint8_t *b = j->buf;
+ 
+     b[2] = 0x80 | (b[2] & 0x79) | (j->truncated ? 0x02 : 0);   /* QR, RD */
+     b[3] = 0x80 | j->rcode;                                     /* RA */
+-    stw_be_p(b + 4, at ? 1 : 0);
++    stw_be_p(b + 4, j->question ? 1 : 0);
+     stw_be_p(b + 6, j->answers);
+     stw_be_p(b + 8, 0);
+     stw_be_p(b + 10, 0);
+     sendto(dns_fd, b, j->len, 0, (struct sockaddr *)&j->from, sizeof(j->from));
+     g_free(j);
+     qatomic_dec(&dns_pending);
++}
++
++static void *dns_answer(void *opaque)
++{
++    DNSJob *j = opaque;
++    char name[256];
++
++    j->rcode = 1;                                       /* FORMERR */
++    if (dns_parse_question(j, name, sizeof name)) {
++        if (mdns_only(name)) {
++            j->rcode = 3;
++        } else {
++            j->rcode = 2;                               /* SERVFAIL until answered */
++#ifdef __ANDROID__
++            dns_resolve_android(j, name, j->qtype);
++#else
++            DNSServiceRef ref;
++            if (DNSServiceQueryRecord(&ref, kDNSServiceFlagsReturnIntermediates,
++                                      kDNSServiceInterfaceIndexAny, name, j->qtype,
++                                      j->qclass, dns_record, j) == kDNSServiceErr_NoError) {
++                struct pollfd pfd = { .fd = DNSServiceRefSockFD(ref), .events = POLLIN };
++                int64_t deadline = g_get_monotonic_time() + DNS_TIMEOUT_MS * 1000;
++                j->rcode = 0;
++                while (!j->done) {
++                    int64_t left = (deadline - g_get_monotonic_time()) / 1000;
++                    if (left <= 0 || poll(&pfd, 1, left) <= 0 ||
++                        DNSServiceProcessResult(ref) != kDNSServiceErr_NoError) {
++                        if (!j->answers) {
++                            j->rcode = 2;
++                        }
++                        break;
++                    }
++                }
++                DNSServiceRefDeallocate(ref);
++            }
++#endif /* __ANDROID__ */
++        }
++    }
++
++    dns_send_reply(j);
+     return NULL;
+ }
+ 
+@@ -339,14 +442,21 @@ static void *dns_serve(void *opaque)
+         socklen_t fl = sizeof(j->from);
+         ssize_t r = recvfrom(dns_fd, j->buf, sizeof(j->buf), 0,
+                              (struct sockaddr *)&j->from, &fl);
+-        if (r < 12 || qatomic_fetch_inc(&dns_pending) >= DNS_MAX_PENDING) {
+-            if (r >= 12) {
+-                qatomic_dec(&dns_pending);
+-            }
++        if (r < 12) {
+             g_free(j);
+             continue;
+         }
+         j->len = r;
++        if (qatomic_fetch_inc(&dns_pending) >= DNS_MAX_PENDING) {
++            /* Every slot is taken. Saying so at once beats staying silent: a dropped query is the
++             * guest waiting out its own timeout (five seconds and up) for an answer this proxy has
++             * already thrown away, and Safari's page load sits on exactly that. */
++            char name[256];
++            j->rcode = 2;                                   /* SERVFAIL */
++            dns_parse_question(j, name, sizeof name);
++            dns_send_reply(j);                              /* frees it, gives the count back */
++            continue;
++        }
+         QemuThread t;
+         qemu_thread_create(&t, "slirp-dns", dns_answer, j, QEMU_THREAD_DETACHED);
+     }
+-- 
+2.39.5
+

@@ -1,6 +1,6 @@
-From f192af17f569ba29ed42be755e41f6ecfbe253cd Mon Sep 17 00:00:00 2001
+From 1cba310cd7d3a65c9b52cd0e6ab472c43f38ec2c Mon Sep 17 00:00:00 2001
 From: Un1box <ci@un1box>
-Date: Fri, 27 Nov 2026 09:36:00 +0000
+Date: Tue, 22 Dec 2026 12:00:00 +0000
 Subject: [PATCH] engine: GLES draw-pool/VAO/VBO-span/NEON/present fast paths
 
 ---
@@ -8,10 +8,10 @@ Subject: [PATCH] engine: GLES draw-pool/VAO/VBO-span/NEON/present fast paths
  1 file changed, 467 insertions(+), 67 deletions(-)
 
 diff --git a/hw/arm/gles-host.c b/hw/arm/gles-host.c
-index 746482a036..c4df980272 100644
+index 860c3ac..dad9822 100644
 --- a/hw/arm/gles-host.c
 +++ b/hw/arm/gles-host.c
-@@ -48,6 +48,9 @@ extern bool it_profile_on;
+@@ -49,6 +49,9 @@ extern bool it_profile_on;
  #include "exec/tb-flush.h"
  #include "tcg/tcg.h"
  #include "qemu/units.h"
@@ -21,7 +21,7 @@ index 746482a036..c4df980272 100644
  #include "qemu/error-report.h"
  #include "hw/core/sysbus.h"
  #include "hw/arm/ipod_touch_2g.h"
-@@ -417,6 +420,7 @@ typedef struct {
+@@ -430,6 +433,7 @@ typedef struct {
      /* An open glMapBuffer: the guest memory the shim gave it, its length and access. Zero map_va: unmapped. */
      uint32_t map_va, map_size, map_access, map_offset;
      bool map_range;
@@ -29,7 +29,7 @@ index 746482a036..c4df980272 100644
  } GLESBuffer;
  
  typedef struct {
-@@ -439,9 +443,13 @@ typedef struct {
+@@ -452,9 +456,13 @@ typedef struct {
       * own copy while glDrawArrays runs. */
      uint8_t *buf;
      size_t buf_size;
@@ -44,7 +44,7 @@ index 746482a036..c4df980272 100644
  
      /* Which client-state enum turns this array on, e.g. GL_VERTEX_ARRAY. */
      GLenum client_state;
-@@ -449,7 +457,7 @@ typedef struct {
+@@ -462,7 +470,7 @@ typedef struct {
      /* Actual host state, separate from the guest's pointer/enable state.
       * Scratch contents are refreshed every draw even when its address stays
       * the same. These fields belong to this array's host context. */
@@ -53,7 +53,7 @@ index 746482a036..c4df980272 100644
      uint32_t host_size, host_stride;
      GLenum host_type;
      const void *host_pointer;
-@@ -1986,6 +1994,79 @@ static void gles_array_enable(GLESArray *a, bool enabled)
+@@ -2141,6 +2149,79 @@ static void gles_array_enable(GLESArray *a, bool enabled)
      }
  }
  
@@ -133,7 +133,7 @@ index 746482a036..c4df980272 100644
  /*
   * One fetch per draw can serve the arrays that live inside it.
   *
-@@ -2070,6 +2151,90 @@ static void gles_draw_pool_record(uint64_t va, size_t bytes, uint8_t *host)
+@@ -2225,6 +2306,90 @@ static void gles_draw_pool_record(uint64_t va, size_t bytes, uint8_t *host)
      }
  }
  
@@ -224,7 +224,7 @@ index 746482a036..c4df980272 100644
  static int64_t gles_reject(GLenum error);
  static void gles_buffer_bind(GLESBuffer **slot, GLESBuffer *b);
  
-@@ -2157,9 +2322,16 @@ static const uint8_t *gles_array_bytes(CPUState *cpu, GLESArray *a, uint32_t fir
+@@ -2312,9 +2477,16 @@ static const uint8_t *gles_array_bytes(CPUState *cpu, GLESArray *a, uint32_t fir
          if (pooled) {
              base = pooled;
          } else {
@@ -242,7 +242,7 @@ index 746482a036..c4df980272 100644
                  if (!gles_scratch(&a->buf, &a->buf_size, need, "array")) {
                      gles_debug_mark();
                      return NULL;
-@@ -2168,21 +2340,21 @@ static const uint8_t *gles_array_bytes(CPUState *cpu, GLESArray *a, uint32_t fir
+@@ -2323,21 +2495,21 @@ static const uint8_t *gles_array_bytes(CPUState *cpu, GLESArray *a, uint32_t fir
              }
              {
                  uint64_t t0 = gles_t();
@@ -269,7 +269,7 @@ index 746482a036..c4df980272 100644
          }
      }
      *stride_out = stride;
-@@ -2205,24 +2377,11 @@ static bool gles_bind_array(CPUState *cpu, GLESArray *a, uint32_t first,
+@@ -2360,24 +2532,11 @@ static bool gles_bind_array(CPUState *cpu, GLESArray *a, uint32_t first,
  
      /* Convert the types the host would refuse. See gles_needs_widen. */
      if (gles_needs_widen(a->client_state, type)) {
@@ -296,7 +296,7 @@ index 746482a036..c4df980272 100644
          data = a->fbuf;
          type = GL_FLOAT;
          stride = 0;   /* the converted copy is tightly packed */
-@@ -4397,10 +4556,36 @@ static const uint8_t *gles_frame_lock(size_t *stride)
+@@ -4595,10 +4754,36 @@ static const uint8_t *gles_frame_lock(size_t *stride)
      if (!gh.iosurface) {
          return NULL;
      }
@@ -334,7 +334,7 @@ index 746482a036..c4df980272 100644
  /*
   * A locked frame row in the guest's BGRA order: @src itself, or @scratch
   * holding it byte-swapped when the platform could only render RGBA.
-@@ -4412,8 +4597,23 @@ static inline const uint8_t *gles_frame_row(const uint8_t *src, uint8_t *scratch
+@@ -4610,8 +4795,23 @@ static inline const uint8_t *gles_frame_row(const uint8_t *src, uint8_t *scratch
      if (gh.ahb.rgba) {
          const uint32_t *s = (const uint32_t *)src;
          uint32_t *d = (uint32_t *)scratch;
@@ -359,7 +359,7 @@ index 746482a036..c4df980272 100644
              uint32_t v = s[i];
              d[i] = (v & 0xff00ff00u) | (v >> 16 & 0xffu) | (v & 0xffu) << 16;
          }
-@@ -5285,6 +5485,12 @@ static int gles_present_to_surface_impl(CPUState *cpu, uint32_t base, uint32_t s
+@@ -5483,6 +5683,12 @@ static int gles_present_to_surface_impl(CPUState *cpu, uint32_t base, uint32_t s
          }
          gles_present_mark(sample, PRESENT_ACQUIRE);
          if (frame) {
@@ -372,7 +372,7 @@ index 746482a036..c4df980272 100644
              if (sample) {
                  sample->path = 1;
              }
-@@ -5293,6 +5499,11 @@ static int gles_present_to_surface_impl(CPUState *cpu, uint32_t base, uint32_t s
+@@ -5491,6 +5697,11 @@ static int gles_present_to_surface_impl(CPUState *cpu, uint32_t base, uint32_t s
                  const uint8_t *src = frame + (size_t)(rh - 1 - y) * fstride;
  
                  src = gles_frame_row(src, gh.readback, rw);
@@ -384,7 +384,7 @@ index 746482a036..c4df980272 100644
                  if (gles_guest_rw(cpu, base + (hwaddr)y * stride,
                                          (void *)src, rw * 4, 1) != 0) {
                      /* a page being faulted in reissues the whole present: not a refusal */
-@@ -5357,7 +5568,9 @@ static int gles_present_to_surface_impl(CPUState *cpu, uint32_t base, uint32_t s
+@@ -5555,7 +5766,9 @@ static int gles_present_to_surface_impl(CPUState *cpu, uint32_t base, uint32_t s
          /* Same as the panel present above: read the drawable, not whichever
           * offscreen target the guest left bound. */
          glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, gh.fbo);
@@ -395,7 +395,7 @@ index 746482a036..c4df980272 100644
          if (sample) {
              sample->path = 2;
          }
-@@ -5408,6 +5621,17 @@ static int gles_present_to_surface_impl(CPUState *cpu, uint32_t base, uint32_t s
+@@ -5606,6 +5819,17 @@ static int gles_present_to_surface_impl(CPUState *cpu, uint32_t base, uint32_t s
          }
          gles_present_mark(sample, PRESENT_CONVERT);
  
@@ -413,7 +413,7 @@ index 746482a036..c4df980272 100644
          for (y = 0; y < rh; y++) {
              /* GL's origin is bottom-left, the surface's is top-left. Only the
               * rw*4 bytes the row actually covers are written, so the staging
-@@ -5415,6 +5639,11 @@ static int gles_present_to_surface_impl(CPUState *cpu, uint32_t base, uint32_t s
+@@ -5613,6 +5837,11 @@ static int gles_present_to_surface_impl(CPUState *cpu, uint32_t base, uint32_t s
               * already in the destination's layout. */
              uint8_t *src = gh.readback + (size_t)(rh - 1 - y) * rw * bpp;
  
@@ -425,7 +425,7 @@ index 746482a036..c4df980272 100644
              if (gles_present_write_row(cpu, base, y, stride, src, rw * bpp) != 0) {
                  if (!gles_guest_fault_pending() && gles_refuse("present:write")) {
                      fprintf(stderr, "[gles] present-surface: write failed at row %u "
-@@ -5522,6 +5751,7 @@ static GLESBuffer *gles_buffer_intern(uint32_t name)
+@@ -5728,6 +5957,7 @@ static GLESBuffer *gles_buffer_intern(uint32_t name)
          b = g_new0(GLESBuffer, 1);
          b->name = name;
          b->refs = 1;
@@ -433,7 +433,7 @@ index 746482a036..c4df980272 100644
          g_hash_table_insert(gh.buffers, GUINT_TO_POINTER(name), b);
      }
      return b;
-@@ -5550,12 +5780,18 @@ static void gles_buffer_forget(const GLESBuffer *b)
+@@ -5756,12 +5986,18 @@ static void gles_buffer_forget(const GLESBuffer *b)
      unsigned i;
  
      for (i = 0; i < ARRAY_SIZE(arrays); i++) {
@@ -452,7 +452,7 @@ index 746482a036..c4df980272 100644
          if (gh.texcoord[i].vbo == b) {
              gles_buffer_bind(&gh.texcoord[i].vbo, NULL);
              gh.texcoord[i].ptr = 0;
-@@ -5568,6 +5804,9 @@ static void gles_buffer_forget(const GLESBuffer *b)
+@@ -5774,6 +6010,9 @@ static void gles_buffer_forget(const GLESBuffer *b)
          gles_buffer_bind(&gh.element_buffer, NULL);
      }
      for (unsigned i = 0; i < GLES_MAX_ATTRIBS; i++) {
@@ -462,7 +462,7 @@ index 746482a036..c4df980272 100644
          if (gh.attr[i].vbo == b) {
              gles_buffer_bind(&gh.attr[i].vbo, NULL);
              gh.attr[i].ptr = 0;
-@@ -8017,7 +8256,7 @@ static bool gles_es2_bind_attr(CPUState *cpu, unsigned i, uint32_t first,
+@@ -8409,7 +8648,7 @@ static bool gles_es2_bind_attr(CPUState *cpu, unsigned i, uint32_t first,
                                 uint32_t count)
  {
      GLESArray *a = &gh.attr[i];
@@ -471,7 +471,7 @@ index 746482a036..c4df980272 100644
      uint64_t need, off;
      const uint8_t *base;
      GLenum type = a->type;
-@@ -8039,31 +8278,68 @@ static bool gles_es2_bind_attr(CPUState *cpu, unsigned i, uint32_t first,
+@@ -8431,31 +8670,68 @@ static bool gles_es2_bind_attr(CPUState *cpu, unsigned i, uint32_t first,
          }
          base = a->vbo->data + off;
      } else {
@@ -553,7 +553,7 @@ index 746482a036..c4df980272 100644
      /* The pointer first, and the array on only once the host has taken it: an
       * enabled array the host refused keeps its previous pointer, which may be
       * scratch this very call reallocated. */
-@@ -8077,10 +8353,110 @@ static bool gles_es2_bind_attr(CPUState *cpu, unsigned i, uint32_t first,
+@@ -8469,10 +8745,110 @@ static bool gles_es2_bind_attr(CPUState *cpu, unsigned i, uint32_t first,
          gles_debug_mark();
          return false;
      }
@@ -665,7 +665,7 @@ index 746482a036..c4df980272 100644
  /*
   * The vertices a glDrawElements index list needs, as `first` and `nverts`, and
   * the index list to draw with. Indices are absolute, so only the vertices
-@@ -8092,26 +8468,27 @@ static bool gles_es2_bind_attr(CPUState *cpu, unsigned i, uint32_t first,
+@@ -8484,26 +8860,27 @@ static bool gles_es2_bind_attr(CPUState *cpu, unsigned i, uint32_t first,
   * glDrawArrays' `first` works. The copy is gh.ibuf -- in place when the indices
   * are already there, never into a guest buffer object the guest may draw from
   * again.
@@ -704,7 +704,7 @@ index 746482a036..c4df980272 100644
      if (!lo) {
          return idx;
      }
-@@ -8370,8 +8747,10 @@ static bool gles_es2_emit_vertices(uint32_t count)
+@@ -8762,8 +9139,10 @@ static bool gles_es2_emit_vertices(uint32_t count)
      for (unsigned i = 0; i < count; i++) {
          memcpy(gh.attr[0].fbuf + i * 4, value, sizeof(value));
      }
@@ -716,7 +716,7 @@ index 746482a036..c4df980272 100644
      return true;
  }
  #endif
-@@ -8586,7 +8965,7 @@ static int64_t gles_es2_draw(CPUState *cpu, bool elements, const uint32_t *a)
+@@ -8978,7 +9357,7 @@ static int64_t gles_es2_draw(CPUState *cpu, bool elements, const uint32_t *a)
              }
              idx = gh.ibuf;
          }
@@ -725,7 +725,7 @@ index 746482a036..c4df980272 100644
          if (!idx) {
              return -1;
          }
-@@ -8609,9 +8988,17 @@ static int64_t gles_es2_draw(CPUState *cpu, bool elements, const uint32_t *a)
+@@ -9001,9 +9380,17 @@ static int64_t gles_es2_draw(CPUState *cpu, bool elements, const uint32_t *a)
          }
      }
  #endif
@@ -743,7 +743,7 @@ index 746482a036..c4df980272 100644
          }
      }
      if (gh.fetch_sampler >= 0 && !gles_guest_fault_pending()) {
-@@ -8621,7 +9008,7 @@ static int64_t gles_es2_draw(CPUState *cpu, bool elements, const uint32_t *a)
+@@ -9013,7 +9400,7 @@ static int64_t gles_es2_draw(CPUState *cpu, bool elements, const uint32_t *a)
      if (!(bound & 1)) {
          if (!gles_es2_emit_vertices(nverts)) {
              for (i = 0; i < GLES_MAX_ATTRIBS; i++) {
@@ -752,7 +752,7 @@ index 746482a036..c4df980272 100644
              }
              return -1;
          }
-@@ -8710,9 +9097,11 @@ static int64_t gles_es2_draw(CPUState *cpu, bool elements, const uint32_t *a)
+@@ -9102,9 +9489,11 @@ static int64_t gles_es2_draw(CPUState *cpu, bool elements, const uint32_t *a)
                       gles_cur_ctx, gh.program, pixel[0], pixel[1], pixel[2], pixel[3], glGetError());
      }
      gles_check_draw(elements ? "glDrawElements(ES2)" : "glDrawArrays(ES2)", mode, count);
@@ -767,7 +767,7 @@ index 746482a036..c4df980272 100644
          }
      }
      gh.draws++;
-@@ -9660,7 +10049,7 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
+@@ -10158,7 +10547,7 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
              idx = gh.ibuf;
          }
  
@@ -776,7 +776,7 @@ index 746482a036..c4df980272 100644
          if (!idx) {
              return -1;
          }
-@@ -10133,6 +10522,7 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
+@@ -10622,6 +11011,7 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
          glAlphaFunc(a[0], gles_f(a[1]));
          return 0;
  
@@ -784,7 +784,7 @@ index 746482a036..c4df980272 100644
      case GLES_ID_glGenVertexArraysOES: {        /* n, guest uint* */
          uint32_t n = a[0], i;
          g_autofree uint32_t *ids = NULL;
-@@ -10153,6 +10543,7 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
+@@ -10642,6 +11032,7 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
          return 0;
      }
  
@@ -792,7 +792,7 @@ index 746482a036..c4df980272 100644
      case GLES_ID_glDeleteVertexArraysOES: {     /* n, guest const uint* */
          uint32_t n = a[0], i;
          g_autofree uint32_t *ids = NULL;
-@@ -10172,10 +10563,12 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
+@@ -10661,10 +11052,12 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
          return 0;
      }
  
@@ -805,7 +805,7 @@ index 746482a036..c4df980272 100644
      case GLES_ID_glIsVertexArrayOES:            /* array */
          return a[0] && gles_vao_find(&gh, a[0]) ? 1 : 0;
  
-@@ -10255,6 +10648,7 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
+@@ -10744,6 +11137,7 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
          b->data = g_realloc(b->data, n ? n : 1);
          gles_buffer_bytes += n - b->size;
          b->size = n;
@@ -813,7 +813,7 @@ index 746482a036..c4df980272 100644
          b->usage = a[3];
          b->map_va = b->map_size = 0;        /* new storage ends a mapping */
          /* A NULL data pointer means "allocate, contents undefined" -- the
-@@ -10302,6 +10696,7 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
+@@ -10791,6 +11185,7 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
              }
              return -1;
          }
@@ -821,7 +821,7 @@ index 746482a036..c4df980272 100644
          return 0;
      }
  
-@@ -10398,9 +10793,12 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
+@@ -10887,9 +11282,12 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
              return gles_reject(GL_INVALID_VALUE);
          }
          /* The flush offset is relative to the mapping, not the buffer. */
@@ -836,7 +836,7 @@ index 746482a036..c4df980272 100644
          }
          return 0;
      }
-@@ -10414,13 +10812,15 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
+@@ -10903,13 +11301,15 @@ static int64_t gles_host_call_1(CPUState *cpu, uint32_t slot, uint32_t ctx,
          }
          if ((b->map_range ? ((b->map_access & 2) && !(b->map_access & 0x10)) :
               b->map_access != 0x88B8 /* READ_ONLY */) &&
@@ -858,3 +858,6 @@ index 746482a036..c4df980272 100644
          }
          b->map_va = b->map_size = 0;
          return 1;
+-- 
+2.39.5
+

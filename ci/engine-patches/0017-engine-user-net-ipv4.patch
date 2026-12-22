@@ -1,6 +1,6 @@
-From 62fd6c93c77bd121e19ecc1b8e8b3df064ccc19a Mon Sep 17 00:00:00 2001
+From ca470cba84f6e5a586f17337441229126a25a334 Mon Sep 17 00:00:00 2001
 From: Un1box <ci@un1box>
-Date: Fri, 27 Nov 2026 09:36:00 +0000
+Date: Tue, 22 Dec 2026 12:00:00 +0000
 Subject: [PATCH] engine: force IPv4-only slirp user networking when lan=off
 
 ---
@@ -10,10 +10,10 @@ Subject: [PATCH] engine: force IPv4-only slirp user networking when lan=off
  3 files changed, 3 insertions(+), 3 deletions(-)
 
 diff --git a/hw/arm/ipad1.c b/hw/arm/ipad1.c
-index a93d19c488..8c002fbb51 100644
+index 1a0bf2d..ad45674 100644
 --- a/hw/arm/ipad1.c
 +++ b/hw/arm/ipad1.c
-@@ -1577,7 +1577,7 @@ static void ipad1_init(MachineState *machine)
+@@ -1591,7 +1591,7 @@ static void ipad1_init(MachineState *machine)
              /* Wi-Fi is the iPad's network: with no backend given, NAT it, off
               * the Mac's LAN (lan=off) so macOS never asks for Local Network. */
              QemuOpts *o = qemu_opts_parse_noisily(qemu_find_opts("netdev"),
@@ -23,10 +23,10 @@ index a93d19c488..8c002fbb51 100644
              if (o) {
                  netdev_add(o, &err);
 diff --git a/hw/arm/ipod_touch_1g.c b/hw/arm/ipod_touch_1g.c
-index 1fed0370b5..88326d672a 100644
+index 4f2a84e..e46e17b 100644
 --- a/hw/arm/ipod_touch_1g.c
 +++ b/hw/arm/ipod_touch_1g.c
-@@ -897,7 +897,7 @@ static void n45_machine_init(MachineState *machine)
+@@ -930,7 +930,7 @@ static void n45_machine_init(MachineState *machine)
          }
          qdev_realize_and_unref(card, NULL, &error_fatal);
          if (!qemu_find_netdev("wifi0")) {
@@ -36,10 +36,10 @@ index 1fed0370b5..88326d672a 100644
              if (o) {
                  netdev_add(o, &err);
 diff --git a/hw/arm/s5l8920.c b/hw/arm/s5l8920.c
-index 95d0112a2c..652f472fd5 100644
+index 096ea53..fd75115 100644
 --- a/hw/arm/s5l8920.c
 +++ b/hw/arm/s5l8920.c
-@@ -856,7 +856,7 @@ static void s5l8920_init(MachineState *machine)
+@@ -870,7 +870,7 @@ static void s5l8920_init(MachineState *machine)
          sysbus_realize_and_unref(SYS_BUS_DEVICE(card), &error_fatal);
          if (s->wifi && !qemu_find_netdev("wifi0")) {
              /* no backend given: NAT it, off the Mac's LAN (lan=off) */
@@ -48,3 +48,6 @@ index 95d0112a2c..652f472fd5 100644
              Error *err = NULL;
              if (o) {
                  netdev_add(o, &err);
+-- 
+2.39.5
+
