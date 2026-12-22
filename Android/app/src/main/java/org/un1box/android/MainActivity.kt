@@ -179,6 +179,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
     override val storeInstalling get() = store.committed
     // Save & Stop needs the engine to serialize live GL state on EGL hosts (docs/TODO.md).
     override val canSaveState = false
+    /** The usbmux socket the worker's guest bridge is listening on; the AFC helpers (Store, Jailbreak, files) use it. */
+    override val guestSocket: String get() = muxSocket
     /** HOME or FULLSCREEN: what is under any full-page overlay. */
     private var base by mutableStateOf(Screen.HOME)
     /** LOADING, SETUP, SETTINGS, STORE or HITCH drawn over [base]; null shows the guest. */
