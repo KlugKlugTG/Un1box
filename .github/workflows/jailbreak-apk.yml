@@ -80,7 +80,7 @@ concurrency:
   # One jailbreak build per branch at a time, and never in the normal workflow's group: the two write
   # different releases and must not queue behind each other.
   group: jailbreak-apk-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   jailbreak:

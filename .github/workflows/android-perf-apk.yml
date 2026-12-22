@@ -193,9 +193,10 @@ permissions:
 
 concurrency:
   # One run per pull request (or per branch of a manual run), so a pull request's build never queues behind a
-  # manual run of another branch.
+  # manual run of another branch -- and a new commit cancels the run it supersedes, whose APK is for
+  # code that no longer exists.
   group: android-perf-apk-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   # The confirmation a pull request's build waits for. A manual run skips it.
@@ -294,7 +295,7 @@ jobs:
             [ "$package_workflow" = "$CURRENT_WORKFLOW_SHA" ]
           }
 
-          for attempt in $(seq 1 30); do
+          for attempt in $(seq 1 15); do
             if [ -n "$REQUESTED_RUN_ID" ]; then
               CANDIDATES="$REQUESTED_RUN_ID"
             else
@@ -345,7 +346,7 @@ jobs:
               done <<< "$PENDING_RUNS"
               [ "$MATCHING_PENDING" -gt 0 ] || break
             fi
-            echo "Waiting for a matching serial-59 guest-package artifact ($attempt/30)..."
+            echo "Waiting for a matching serial-59 guest-package artifact ($attempt of 15)..."
             sleep 20
           done
 
