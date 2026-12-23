@@ -1312,7 +1312,12 @@ jobs:
           # key), so a phone holds both and the two releases must not be confused for one another.
           if [ "$DECLARED_JAILBREAK" = "true" ]; then PREFIX="jb"; else PREFIX="ci"; fi
           TAG="$PREFIX-$(git -C qemu-ios rev-parse --short HEAD)-r${{ github.run_number }}"
-          gh release create "$TAG" ci/Un1box-*.apk ci/PROVENANCE.txt \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --prerelease --title "$TAG" --notes-file ci/PROVENANCE.txt
+          # The APK is built and checked by now, so a hiccup in creating the release must not throw it away:
+          # one retry with the same tag, which fails loudly again if the tag really is in the way.
+          create() {
+            gh release create "$TAG" ci/Un1box-*.apk ci/PROVENANCE.txt \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --prerelease --title "$TAG" --notes-file ci/PROVENANCE.txt
+          }
+          create || { echo "::warning::attaching $TAG failed; trying once more"; sleep 20; create; }
           echo "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
