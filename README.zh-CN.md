@@ -18,7 +18,7 @@ Discord：https://discord.gg/ZpEkAV47H9 · Telegram：https://t.me/hyperhle
 
 ## 下载
 
-[发布页](https://github.com/KlugKlugTG/Un1box/releases)。CI 每次提交都会构建；工作流的 `app_version` 输入
+[发布页](https://github.com/KlugKlugTG/Un1box/releases)。CI 每次提交都会构建，工作流的 `app_version` 输入
 （默认 9.0）就是设置里显示的版本号。纯 LightTouch 版本（含桌面构建）在上游
 [upstream](https://github.com/blake-lucas/LightTouch/releases/latest)，v0.0.15。Un1box 仍处于早期，版本之间
 可能有变化。

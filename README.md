@@ -18,8 +18,8 @@ Discord: https://discord.gg/ZpEkAV47H9 · Telegram: https://t.me/hyperhle
 
 ## Download
 
-[Releases](https://github.com/KlugKlugTG/Un1box/releases). CI builds every commit; a run's `app_version` input
-(9.0 by default) is the version Settings shows, and the desktop build is
+[Releases](https://github.com/KlugKlugTG/Un1box/releases). CI builds every commit, and a run's `app_version` input
+(9.0 by default) is the version Settings shows. The plain LightTouch release, desktop builds included, is
 [upstream](https://github.com/blake-lucas/LightTouch/releases/latest), v0.0.15. Un1box is still early and things
 can change between versions.
 
