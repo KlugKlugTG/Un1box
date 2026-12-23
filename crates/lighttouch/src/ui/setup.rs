@@ -43,13 +43,13 @@ pub fn show(app: &mut App, ui: &mut Ui, step: Step) {
                 p.on_primary,
             );
             ui.add_space(16.0);
-            ui.label(RichText::new("Welcome to LightTouch").font(theme::headline()));
+            ui.label(RichText::new("Welcome to Chestnut").font(theme::headline()));
             ui.add_space(6.0);
             ui.label(
                 widgets::muted(&p, "Classic iPod touch and iPhone software, running on your computer.").size(15.0),
             );
             ui.add_space(22.0);
-            ui.label(RichText::new("To start you need an iOS version for it to run. LightTouch downloads one from Apple's archive and prepares it for you, or uses an IPSW you already have."));
+            ui.label(RichText::new("To start you need an iOS version for it to run. Chestnut downloads one from Apple's archive and prepares it for you, or uses an IPSW you already have."));
             ui.add_space(22.0);
             if widgets::primary(ui, &p, "Get started").clicked() {
                 super::prepare::open(app);

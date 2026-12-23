@@ -1,7 +1,7 @@
 // lighttouch-oneshot: the engine run headless on one QEMU command line, for FirmwareKit's preparation boots
 // (keybag, seal) where LightTouchDevice, the Mac's helper, is not available (Linux, Android).
 //
-//   lighttouch-oneshot LightTouch -M <machine,...> -serial file:<log> ...   (argv as BootRecipe makes it)
+//   lighttouch-oneshot Chestnut -M <machine,...> -serial file:<log> ...   (argv as BootRecipe makes it)
 //   lighttouch-oneshot '{"mode":{"machines":{}}}'                         (LightTouchDevice's machine listing)
 //
 // The engine is $LTM_QEMU_DYLIB, else libqemu-arm.so beside this program. SIGTERM or SIGINT quits QEMU as the

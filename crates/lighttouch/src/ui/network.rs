@@ -253,7 +253,7 @@ fn https_dialog(ctx: &egui::Context, p: &theme::Palette) -> bool {
         ui.label(RichText::new("HTTPS compatibility").font(theme::title()));
         ui.add_space(4.0);
         for text in [
-            "Old versions of iOS can't connect to many HTTPS websites today. LightTouch gives the emulated device its \
+            "Old versions of iOS can't connect to many HTTPS websites today. Chestnut gives the emulated device its \
              own proxy certificate, then connects to websites using modern TLS and the certificates this computer \
              trusts.",
             "The certificate is trusted only inside the emulated device. This computer's certificate settings stay as \

@@ -4,23 +4,27 @@
 
 **Un1box** runs classic iPhone OS and iOS on Android: pick a device and a version, prepare it on the phone, and a
 real, touchable iOS device appears in a window. **Android only, for now** — the desktop ports here still ship
-under their **LightTouch** names, unchanged. The interface speaks Simplified Chinese
+under their **Chestnut** names, unchanged. The interface speaks Simplified Chinese
 ([docs/TRANSLATION.md](docs/TRANSLATION.md)).
 
-It is a fork of **[Light Touch](https://github.com/blake-lucas/LightTouch)** — and of
+It is a fork of **[Chestnut](https://github.com/blake-lucas/Chestnut)** — and of
 [Light Touch for Mac](https://github.com/samhenrigold/LightTouchMac) before it — on the shared
-[qemu-ios engine](https://github.com/blake-lucas/qemu-ios). LightTouch gave this project its emulator, its device
+[qemu-ios engine](https://github.com/blake-lucas/qemu-ios). Chestnut gave this project its emulator, its device
 preparation and most of its code; Un1box adds its own Android app, name and direction. The settings, store, device
 library and prepared-system format are the same, so either app opens the other's devices, and one prepared system
 can back several saved devices, each with its own storage.
+
+Chestnut used to be called LightTouch. Updating keeps your devices and old links to the LightTouch repository
+lead here; the code inside still says `lighttouch` (the crates, `lighttouch.h`, the `LT_` environment), which is
+why a search for the old name still finds things.
 
 Discord: https://discord.gg/ZpEkAV47H9 · Telegram: https://t.me/hyperhle
 
 ## Download
 
 [Releases](https://github.com/KlugKlugTG/Un1box/releases). CI builds every commit, and a run's `app_version` input
-(9.0 by default) is the version Settings shows. The plain LightTouch release, desktop builds included, is
-[upstream](https://github.com/blake-lucas/LightTouch/releases/latest), v0.0.15. Un1box is still early and things
+(9.0 by default) is the version Settings shows. The plain Chestnut release, desktop builds included, is
+[upstream](https://github.com/blake-lucas/Chestnut/releases/latest), v0.0.16. Un1box is still early and things
 can change between versions.
 
 ## Devices
@@ -44,8 +48,8 @@ can change between versions.
 | Platform | Build | Status |
 | --- | --- | --- |
 | **Android** | APK, ARM64 (Android 10+) | **This is Un1box.** Tested on a Poco F3 and a Pixel 10. Graphics, audio, touch, tilt, the back camera and IPA installs work; the Legacy Store browses like the website, with installs queued in the background. |
-| Linux | x86_64 AppImage | LightTouch frontend. Boot, input, accelerated graphics, audio, the Legacy Store and IPA installs work; prepares devices with `firmwarekit`. |
-| Windows | x86_64 ZIP | LightTouch preview. Boot, graphics, audio and store installs confirmed by users. Cannot prepare devices yet: copy a prepared `.itbase`. |
+| Linux | x86_64 AppImage | Chestnut frontend. Boot, input, accelerated graphics, audio, the Legacy Store and IPA installs work; prepares devices with `firmwarekit`. |
+| Windows | x86_64 ZIP | Chestnut preview. Boot, graphics, audio and store installs confirmed by users. Cannot prepare devices yet: copy a prepared `.itbase`. |
 | macOS | Apple Silicon app ZIP | The shared desktop UI builds and packages; guest services are not fully checked, and it needs macOS 26. Upstream's [Light Touch for Mac](https://github.com/samhenrigold/LightTouchMac/releases) is the tested Mac app. |
 
 ## Getting started
@@ -54,7 +58,7 @@ Install the APK and tap **Get started**: pick a device and iOS version, and the 
 on the phone (the iPod touch 2G on 3.1.3 takes about a minute). No files of your own are needed; if you already
 have device files, tap **I already have the device files**. Home, Sleep/Wake and volume sit under the display,
 **Stop** shuts iOS down cleanly, and each device keeps its own storage — the prepared system is never changed.
-The package is `org.un1box.android`, so Android installs it beside LightTouch rather than over it.
+The package is `org.un1box.android`, so Android installs it beside Chestnut rather than over it.
 
 ## Building and contributing
 
@@ -83,7 +87,7 @@ python3 tests/i18n/run.py        # the Simplified-Chinese catalogue and its cove
 ## License and credits
 
 GPL version 2 or, at your option, any later version; see [LICENSE](LICENSE). Upstream authorship and licenses are
-retained. Un1box exists because of **[Light Touch](https://github.com/blake-lucas/LightTouch)** by blake-lucas,
+retained. Un1box exists because of **[Chestnut](https://github.com/blake-lucas/Chestnut)** by blake-lucas,
 which builds on [Light Touch for Mac](https://github.com/samhenrigold/LightTouchMac) by Sam Henri Gold; its name
 and Android app are its own, the emulator underneath is theirs.
 

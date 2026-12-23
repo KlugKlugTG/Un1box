@@ -38,7 +38,7 @@ def itpack_manifest(path):
 
 
 app_rev, engine_rev = rev(app), rev(engine)
-for repo, prefix, name in ((app, 'LightTouch-' + VERSION, 'LightTouch-' + VERSION + '-source.tar.gz'),
+for repo, prefix, name in ((app, 'Chestnut-' + VERSION, 'Chestnut-' + VERSION + '-source.tar.gz'),
                            (engine, 'qemu-ios-lighttouch-' + VERSION, 'qemu-ios-' + VERSION + '-source.tar.gz')):
     subprocess.run(['git', 'archive', '--format=tar.gz', '--prefix=' + prefix + '/', '-o', out / name, 'HEAD'],
                    cwd=repo, check=True)
@@ -46,16 +46,16 @@ shutil.copy2(app / 'LICENSE', out / 'LICENSE.txt')
 for arch in ('armv6', 'armv7'):  # the desktop apps ask for these; the APK carries its own
     shutil.copy2(GUEST / (arch + '.itpack'), out / (arch + '.itpack'))
 
-apk = out / ('LightTouch-' + VERSION + '-android-arm64.apk')
+apk = out / ('Chestnut-' + VERSION + '-android-arm64.apk')
 with zipfile.ZipFile(apk) as z:
     for arch in ('armv6', 'armv7'):
         inside = hashlib.sha256(z.read('assets/guest-tools/' + arch + '.itpack')).hexdigest()
         assert inside == sha(GUEST / (arch + '.itpack')), arch + '.itpack in the APK differs from ' + str(GUEST)
 tools = itpack_manifest(out / 'armv6.itpack')
 
-files = ['LightTouch-' + VERSION + '-android-arm64.apk', 'LightTouch-' + VERSION + '-Linux-x86_64.AppImage',
-         'LightTouch-' + VERSION + '-Windows-x86_64.zip', 'LightTouch-' + VERSION + '-macOS-arm64.zip',
-         'armv6.itpack', 'armv7.itpack', 'LightTouch-' + VERSION + '-source.tar.gz', 'qemu-ios-' + VERSION + '-source.tar.gz']
+files = ['Chestnut-' + VERSION + '-android-arm64.apk', 'Chestnut-' + VERSION + '-Linux-x86_64.AppImage',
+         'Chestnut-' + VERSION + '-Windows-x86_64.zip', 'Chestnut-' + VERSION + '-macOS-arm64.zip',
+         'armv6.itpack', 'armv7.itpack', 'Chestnut-' + VERSION + '-source.tar.gz', 'qemu-ios-' + VERSION + '-source.tar.gz']
 records = [dict(file=f, bytes=(out / f).stat().st_size, sha256=sha(out / f)) for f in files]
 manifest = dict(version=VERSION, status='alpha' if os.environ.get('LT_PRERELEASE') == 'false' else 'provisional alpha (pre-release)',
                 application_revision=app_rev, engine_revision=engine_rev,

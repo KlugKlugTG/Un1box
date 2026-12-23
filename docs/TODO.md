@@ -317,7 +317,7 @@ iPad, iOS 7 (skipped for now).
   'legacy'" (reported on Windows). Engine dev/perf now carries upstream's `cb400606d2`. Checked on Linux:
   the v0.0.5 engine fails with that error on an imported `n72ap-7E18.itbase`, and the new engine boots
   it to SpringBoard. Users need a new release to get it.
-- [ ] Owner decision: attach `LightTouch-n72ap-7E18.zip` (itbase + armv6.itpack + bootrom.bin,
+- [ ] Owner decision: attach `Chestnut-n72ap-7E18.zip` (itbase + armv6.itpack + bootrom.bin,
   built locally in `~/Documents/LightTouch-Development/release-assets/`) to a release. It is
   Apple's copyrighted firmware; upstream and devos50/qemu-ios `n72ap_v1` host the same kind of
   files, but rehosting carries DMCA-takedown risk. If attached, add it as route 1 in ASSETS.md.

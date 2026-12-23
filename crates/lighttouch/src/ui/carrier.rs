@@ -476,7 +476,7 @@ fn unavailable_reason(app: &App) -> String {
 }
 
 /// Settings' Carrier row: always shown, so Settings keeps its shape; greyed out with the reason when the device
-/// has no modem LightTouch drives.
+/// has no modem Chestnut drives.
 pub fn settings_row(app: &mut App, ui: &mut Ui) {
     let p = app.palette;
     let Some(settings) = app.model.carrier_settings() else {

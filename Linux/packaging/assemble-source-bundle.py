@@ -76,9 +76,9 @@ def main():
             if actual.hexdigest() != checksum:
                 raise ValueError('Source changed during bundle: ' + name)
         bundle.writestr('SOURCE-BUNDLE-MANIFEST.json', json.dumps(index, indent=2) + '\n')
-        bundle.writestr('README.txt', 'LightTouch experimental Linux corresponding sources and notices.\n'
+        bundle.writestr('README.txt', 'Chestnut experimental Linux corresponding sources and notices.\n'
                          'Keep this companion with the matching AppImage. No iOS firmware or guest state is included.\n'
-                         'Native sources/build recipes and linked-dependency archives are under licenses/LightTouch.\n'
+                         'Native sources/build recipes and linked-dependency archives are under licenses/Chestnut.\n'
                          'Exact Debian source descriptors and original/debian archives are under debian/.\n'
                          'Additional AppImage static library sources/patches/notices are under AppImage-static/.\n'
                          'Runtime build provenance and artifact manifest are under provenance/.\n'

@@ -81,7 +81,7 @@ def acquire(config, opener=verified_https_open):
                 else:
                     if not source.startswith("https://"):
                         raise ValueError("catalog download must use HTTPS")
-                    stream = opener(urllib.request.Request(source, headers={"User-Agent": "LightTouch-private-firmware-input/1"}),
+                    stream = opener(urllib.request.Request(source, headers={"User-Agent": "Chestnut-private-firmware-input/1"}),
                                     context=ssl.create_default_context(), timeout=min(30, remaining))
                     if not stream.geturl().startswith("https://"):
                         stream.close()

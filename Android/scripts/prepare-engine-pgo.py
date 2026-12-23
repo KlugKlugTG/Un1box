@@ -3,7 +3,7 @@
 
 Clang names file-static functions using the compiler's source path relative to the
 engine build directory (e.g. ``../../../../engine/accel/tcg/cpu-exec.c:func`` in
-LightTouch release builds vs ``../../qemu-ios/accel/tcg/cpu-exec.c:func`` in
+Chestnut release builds vs ``../../qemu-ios/accel/tcg/cpu-exec.c:func`` in
 ``android-perf-apk.yml``).  Without aligning that prefix, static functions in the
 profile do not match the build and miss PGO optimization.
 

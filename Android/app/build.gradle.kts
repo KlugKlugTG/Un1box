@@ -14,7 +14,7 @@ require(shutdownGraceMs > 0)
 val jailbreak = providers.gradleProperty("jailbreak").orElse("false").get().toBoolean()
 // -PappVersion=9.1 is the number this build calls itself: Settings' About row, the logs, a profile and the
 // store's user agent all read BuildConfig.VERSION_NAME. The perf workflow passes its `app_version` input, so a
-// run carries the version a person asked for; without one the fork's own line stands. Upstream's LightTouch
+// run carries the version a person asked for; without one the fork's own line stands. Upstream's Chestnut
 // version (0.0.15) is not this app's version, and a release build overrides this with its own tag.
 val appVersion = providers.gradleProperty("appVersion").orElse("9.0").get()
 require(appVersion.isNotBlank()) { "appVersion must not be blank" }

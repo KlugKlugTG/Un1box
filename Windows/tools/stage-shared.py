@@ -69,13 +69,13 @@ def stage(source, output, python_runtime, helper, worker, native_runtime, servic
              '"%~dp0runtime\\python\\pythonw.exe" -I "%~dp0ui\\launcher.py" '
              '--frontend "%~dp0runtime\\helper\\LightTouchWin.Headless.exe" '
              '--worker "%~dp0runtime\\native\\lighttouch-windows-worker.exe"'+services_argument+'\r\n')
-    (output/'LightTouch.cmd').write_bytes(batch.encode('utf-8'))
+    (output/'Chestnut.cmd').write_bytes(batch.encode('utf-8'))
     if services_runtime is not None:
         # Explicit diagnostic route. Same profiles/state and native worker;
         # Apps remains unavailable instead of silently claiming service parity.
-        (output/'LightTouch-without-app-bridge.cmd').write_bytes(
+        (output/'Chestnut-without-app-bridge.cmd').write_bytes(
             batch.replace(services_argument, '').encode('utf-8'))
-    (output/'README.txt').write_text('Shared Tk library/import UI and maintained SDL guest controls. Use LightTouch.cmd; configurations and writable data default to %LOCALAPPDATA%\\LightTouch\\SharedWindows. Prepared firmware/guest tools are supplied separately. When staged with --services-runtime, Install apps opens the shared Legacy Store search/download and local IPA installer. Windows Legacy Store guest installation is user-confirmed; broader target acceptance remains ongoing. Interrupted sessions offer Boot recovered state directly, preserving saved data. The common desktop importer streams n72 NAND into one indexed read-only file, then validates and publishes it without a second copy. Alpha users may reimport devices. See docs/ASSETS.md for step-by-step asset acquisition. The older C# preview library is never automatically migrated.\n', encoding='utf-8')
+    (output/'README.txt').write_text('Shared Tk library/import UI and maintained SDL guest controls. Use Chestnut.cmd; configurations and writable data default to %LOCALAPPDATA%\\Chestnut\\SharedWindows. Prepared firmware/guest tools are supplied separately. When staged with --services-runtime, Install apps opens the shared Legacy Store search/download and local IPA installer. Windows Legacy Store guest installation is user-confirmed; broader target acceptance remains ongoing. Interrupted sessions offer Boot recovered state directly, preserving saved data. The common desktop importer streams n72 NAND into one indexed read-only file, then validates and publishes it without a second copy. Alpha users may reimport devices. See docs/ASSETS.md for step-by-step asset acquisition. The older C# preview library is never automatically migrated.\n', encoding='utf-8')
     records = [{'file':str(p.relative_to(output)).replace('\\','/'), 'bytes':p.stat().st_size, 'sha256':sha(p)} for p in sorted(output.rglob('*')) if p.is_file()]
     result = {'status':'STAGED_ONLY', 'ui':'maintained shared Tk and SDL', 'files':records,
               'windows_target_tested':False, 'guest_qualified':False, 'services_qualified':False,

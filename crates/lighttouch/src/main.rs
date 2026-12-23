@@ -1,4 +1,4 @@
-//! LightTouch desktop. One executable: run with no arguments for the app; `worker` runs one device session (started
+//! Chestnut desktop. One executable: run with no arguments for the app; `worker` runs one device session (started
 //! by the app, one process per session because the engine starts once per process); the rest are developer tools.
 // Windows: a GUI program, so starting it from Explorer opens no console; commands run from a terminal attach to it.
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -17,7 +17,7 @@ fn main() {
         _ => match ui::run() {
             Ok(()) => 0,
             Err(e) => {
-                lighttouch_core::app_log!("LightTouch couldn't open its window: {e}");
+                lighttouch_core::app_log!("Chestnut couldn't open its window: {e}");
                 1
             }
         },

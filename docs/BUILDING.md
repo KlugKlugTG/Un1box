@@ -82,7 +82,7 @@ tracked). The defaults are the development machine's paths.
 | `ANDROID_HOME`, `ANDROID_NDK_VERSION`, `JAVA_HOME` | `~/Android/Sdk`, `28.2.13676358`, JDK 17 | Android SDK, NDK and JDK (`Android/README.md` lists the pinned tool versions) |
 | `LT_SWIFT_ENV`, `LT_SWIFT_ANDROID_SDK` | `~/.local/share/swiftly/env.sh`, `swift-6.4.1-RELEASE_android` (target `aarch64-unknown-linux-android29`) | Swift 6.4.1 (swiftly) and the Swift SDK for Android that `firmwarekit` and `firmwarekit-android` build with. The SDK's static runtime needs NDK r30's libc++; relink the bundle to NDK r30 (`setup-android-sdk.sh`) |
 | `LT_GUEST_TOOLS` | `build/firmware-tools` | the guest tools the APK carries (`-PguestToolsDir`): `armv6.itpack` and `armv7.itpack`, which new devices get, and the helpers IPSW preparation installs (`it_seal` and the rest; `scripts/build.sh firmware-tools` on the Mac) |
-| `LT_APP_VERSION` | this fork's line, `9.0` | the version name the Android APK carries (`-PappVersion`), which Settings shows as "Un1box 9.0"; the perf workflow passes its `app_version` input, a LightTouch release its own tag |
+| `LT_APP_VERSION` | this fork's line, `9.0` | the version name the Android APK carries (`-PappVersion`), which Settings shows as "Un1box 9.0"; the perf workflow passes its `app_version` input, a Chestnut release its own tag |
 | `LT_MAC` | unset | `user@host` of a Mac for `guest-package` and `ltbench` |
 | `LT_MAC_DEVELOPER_DIR`, `LT_MAC_IPAD_SDK` | Xcode.app; `~/Developer/ipod2g-re/OldSDK/iPhoneOS3.2.sdk` on the Mac | see the Mac below |
 | `JOBS` | `nproc` | parallel jobs |
@@ -133,10 +133,10 @@ scripts/build-release.sh 0.0.8 finish publish           # checksums into the not
 
 | Step | Output in `out/` | How |
 | --- | --- | --- |
-| `android` | `LightTouch-vX-android-arm64.apk` | `scripts/build.sh android` from the worktree, `LT_DEBUGGABLE=false`, with the guest tools and firmwarekit; checked non-debuggable and versioned |
-| `windows` | `LightTouch-vX-Windows-x86_64.zip` | `Windows/tools/build-engine.sh` (MinGW engine and FFmpeg), the C# helper published offline from the worktree (unless `LT_WIN_HELPER` names one), then `scripts/release/package-windows.py` |
-| `linux` | `LightTouch-vX-Linux-x86_64.AppImage` | `scripts/release/linux-inner.sh` in the Debian 11 Docker image `$LT_LINUX_IMAGE` (engine, frontend, ctest, runtime), then `Linux/packaging/seal-appimage.py` |
-| `macos` | `LightTouch-vX-macOS-arm64.zip` | on `$LT_MAC`: fetches both commits from GitHub, `macOS/build-engine.py`, `macOS/build-shared.py`, `ditto` |
+| `android` | `Chestnut-vX-android-arm64.apk` | `scripts/build.sh android` from the worktree, `LT_DEBUGGABLE=false`, with the guest tools and firmwarekit; checked non-debuggable and versioned |
+| `windows` | `Chestnut-vX-Windows-x86_64.zip` | `Windows/tools/build-engine.sh` (MinGW engine and FFmpeg), the C# helper published offline from the worktree (unless `LT_WIN_HELPER` names one), then `scripts/release/package-windows.py` |
+| `linux` | `Chestnut-vX-Linux-x86_64.AppImage` | `scripts/release/linux-inner.sh` in the Debian 11 Docker image `$LT_LINUX_IMAGE` (engine, frontend, ctest, runtime), then `Linux/packaging/seal-appimage.py` |
+| `macos` | `Chestnut-vX-macOS-arm64.zip` | on `$LT_MAC`: fetches both commits from GitHub, `macOS/build-engine.py`, `macOS/build-shared.py`, `ditto` |
 | `finish` | source archives, `armv6.itpack` and `armv7.itpack` (the desktop apps ask for them), `LICENSE.txt`, `SHA256SUMS`, `RELEASE-MANIFEST.json` | `scripts/release/finish.py`; checks the APK carries `$LT_GUEST_TOOLS` |
 
 A run skips steps already done; name a step to run it again. The prebuilt inputs (dependency

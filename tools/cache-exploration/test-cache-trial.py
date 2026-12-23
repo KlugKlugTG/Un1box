@@ -39,9 +39,9 @@ class CacheTrialTests(unittest.TestCase):
         return path
 
     def log(self, stored=1, hits=0):
-        return ('LightTouch TCG IR cache: experimental enabled, mapped-image-sha256='
+        return ('Chestnut TCG IR cache: experimental enabled, mapped-image-sha256='
                 + 'a' * 64 + '; 32MiB/4096 records maximum\n'
-                + f'LightTouch TCG IR cache: hits={hits} misses=21 rejected=10 stored={stored}; frontend IR only, fresh native code\n')
+                + f'Chestnut TCG IR cache: hits={hits} misses=21 rejected=10 stored={stored}; frontend IR only, fresh native code\n')
 
     def produce(self):
         initial = trial.before(self.cfg)
@@ -107,7 +107,7 @@ class CacheTrialTests(unittest.TestCase):
                        put_calls=1, put_us=5000, file_fsync_us=3000, directory_fsync_us=1000,
                        key_us=100, capture_us=200, elapsed_us=10000)
         metrics.update(changes or {})
-        return ('LightTouch TCG IR cache diagnostics: ' + ' '.join('%s=%d' % x for x in sorted(metrics.items()))
+        return ('Chestnut TCG IR cache diagnostics: ' + ' '.join('%s=%d' % x for x in sorted(metrics.items()))
                 + '; aggregate wall time, not guest CPU\n')
 
     def test_diagnostic_costs_do_not_double_count_nested_fsync_or_claim_speed(self):

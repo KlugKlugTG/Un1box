@@ -47,19 +47,19 @@ required arguments and receipts still apply.
 python3 Desktop/build.py --matrix
 python3 Desktop/build.py --target linux-x86_64 --action build --output /private/linux-build -- \
   --qemu /private/committed/qemu-ios --evidence /private/linux-attempt --name lighttouch-desktop01
-python3 Desktop/build.py --target linux-x86_64 --action stage --output /private/LightTouch.AppDir -- \
+python3 Desktop/build.py --target linux-x86_64 --action stage --output /private/Chestnut.AppDir -- \
   --manifest /private/audited-runtime-inputs.json
-python3 Desktop/build.py --target linux-x86_64 --action package --output /private/LightTouch.AppImage -- \
-  --appdir /private/LightTouch.AppDir --tool /private/appimagetool --runtime /private/runtime \
+python3 Desktop/build.py --target linux-x86_64 --action package --output /private/Chestnut.AppImage -- \
+  --appdir /private/Chestnut.AppDir --tool /private/appimagetool --runtime /private/runtime \
   --evidence /private/seal01
-python3 Desktop/build.py --target windows-shared-x86_64 --action stage --output /private/LightTouch-Windows -- \
+python3 Desktop/build.py --target windows-shared-x86_64 --action stage --output /private/Chestnut-Windows -- \
   --python-runtime /private/windows-python-tk --helper /private/headless-publish \
   --worker /private/lighttouch-windows-worker.exe --native-runtime /private/audited-dlls
 python3 Desktop/build.py --target macos-shared-arm64 --action engine --output /private/mac-engine -- \
   --qemu-source /private/committed/qemu-ios --python /opt/homebrew/bin/python3.13 \
   --openssl-prefix /opt/homebrew/opt/openssl@3 --jobs 2
-python3 Desktop/build.py --target macos-shared-arm64 --action bundle --output '/private/LightTouch Shared.app' -- \
-  --vendor-contents '/Applications/Light Touch.app/Contents' --engine /private/mac-engine/libqemu-arm.dylib \
+python3 Desktop/build.py --target macos-shared-arm64 --action bundle --output '/private/Chestnut Shared.app' -- \
+  --vendor-contents '/Applications/Chestnut.app/Contents' --engine /private/mac-engine/libqemu-arm.dylib \
   --engine-revision COMMITTED_QEMU_SHA --firmwarekit /private/native/firmwarekit \
   --python-runtime /private/self-contained-python-tk --scratch /private/shared-swift-build
 ```
@@ -84,7 +84,7 @@ SDL2 builds do not require this option. The packaged native `--runtime-info`
 checks exercise library initialization before the bundle can pass packaging.
 
 Shared Mac development uses the same saved-profile schema but a separate default
-library (`~/Library/Application Support/LightTouch Shared Desktop`), explicit
+library (`~/Library/Application Support/Chestnut Shared Desktop`), explicit
 native admission, isolated writable state, matching guest packages and fresh
 helpers. Mac Apps remains disabled: the optional native USB bridge publisher exists,
 but packaged providers and real guest LegacyStore/IPA qualification are pending.

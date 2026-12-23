@@ -14,7 +14,7 @@ unqualified.
 ## Dependencies and engine
 
 Install the macOS Command Line Tools and native dependencies. A trusted existing
-Light Touch.app supplies ancillary tools/dylibs (`--vendor-contents`); this
+Chestnut.app supplies ancillary tools/dylibs (`--vendor-contents`); this
 recipe does not rebuild those dependencies.
 
 ```sh
@@ -53,7 +53,7 @@ clang++ -std=c++17 -Wall -Wextra -Werror -Wno-deprecated-declarations \
 clang -std=gnu11 -Wall -Wextra -Werror \
   -I /absolute/path/to/qemu-ios/contrib/ios-app macOS/tests/EngineAbi.c \
   -o /absolute/private/engine-abi
-/absolute/private/engine-abi "/absolute/private/LightTouch Native Test.app/Contents/Frameworks/libqemu-arm.dylib"
+/absolute/private/engine-abi "/absolute/private/Chestnut Native Test.app/Contents/Frameworks/libqemu-arm.dylib"
 ```
 
 The CGL check requires an accelerated legacy context, a 320x480 packed D24S8

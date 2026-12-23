@@ -15,9 +15,9 @@ from exploration_common import digest, json_digest, read
 MAX_RECORDS = 4096
 MAX_BYTES = 32 * 1024**2
 MAX_RECORD = 104 + 128 * 1024
-SUMMARY = re.compile(r'^LightTouch TCG IR cache: hits=(\d+) misses=(\d+) rejected=(\d+) stored=(\d+); frontend IR only, fresh native code$', re.M)
-ENABLED = re.compile(r'^LightTouch TCG IR cache: experimental enabled, mapped-image-sha256=([0-9a-f]{64}); 32MiB/4096 records maximum$', re.M)
-DIAGNOSTICS = re.compile(r'^LightTouch TCG IR cache diagnostics: (.+); aggregate wall time, not guest CPU$', re.M)
+SUMMARY = re.compile(r'^Chestnut TCG IR cache: hits=(\d+) misses=(\d+) rejected=(\d+) stored=(\d+); frontend IR only, fresh native code$', re.M)
+ENABLED = re.compile(r'^Chestnut TCG IR cache: experimental enabled, mapped-image-sha256=([0-9a-f]{64}); 32MiB/4096 records maximum$', re.M)
+DIAGNOSTICS = re.compile(r'^Chestnut TCG IR cache diagnostics: (.+); aggregate wall time, not guest CPU$', re.M)
 DIAGNOSTIC_KEYS = set(('version arm_attempts a32_attempts thumb_attempts a64_attempts '
     'key_eligible key_rejected save_preflight_skips save_key_changed capture_rejected '
     'validation_rejected store_failed key_us lookup_us load_decode_us replay_us capture_us '

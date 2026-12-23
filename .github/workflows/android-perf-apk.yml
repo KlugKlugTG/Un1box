@@ -68,7 +68,7 @@ on:
       base_release_repository:
         description: Fallback release if guest-package lacks the full guest-tools set
         required: true
-        default: blake-lucas/LightTouch
+        default: blake-lucas/Chestnut
       base_release_tag:
         description: Fallback release tag (e.g. v0.0.15, or "latest")
         required: false
@@ -113,7 +113,7 @@ on:
       pgo_bundle_url:
         description: Engine PGO profile bundle (.profdata tarball)
         required: true
-        default: https://github.com/blake-lucas/LightTouch/releases/download/ci-inputs-2/engine-arm64-pgo-v2.tar.gz
+        default: https://github.com/blake-lucas/Chestnut/releases/download/ci-inputs-2/engine-arm64-pgo-v2.tar.gz
       pgo_bundle_sha256:
         description: Expected SHA256 of the PGO profile bundle
         required: true
@@ -164,7 +164,7 @@ on:
         default: 7d0501f050b1e6ae69ffafc75b477335347eb567
       base_release_repository:
         type: string
-        default: blake-lucas/LightTouch
+        default: blake-lucas/Chestnut
       base_release_tag:
         type: string
         default: v0.0.15
@@ -236,7 +236,7 @@ jobs:
       LT_JOBS: ${{ inputs.jobs || '4' }}
       ENGINE_REPO: ${{ inputs.engine_repository || 'KlugKlugTG/qemu-ios' }}
       ENGINE_REF: ${{ inputs.engine_ref || '7d0501f050b1e6ae69ffafc75b477335347eb567' }}
-      DECLARED_BASE_RELEASE_REPO: ${{ inputs.base_release_repository || 'blake-lucas/LightTouch' }}
+      DECLARED_BASE_RELEASE_REPO: ${{ inputs.base_release_repository || 'blake-lucas/Chestnut' }}
       DECLARED_BASE_RELEASE_TAG: ${{ inputs.base_release_tag || 'v0.0.15' }}
       DECLARED_DEBUGGABLE: ${{ inputs.debuggable || 'true' }}
       DECLARED_VARIANT: ${{ inputs.variant || 'release' }}
@@ -244,7 +244,7 @@ jobs:
       ANGLE_BUNDLE_URL: ${{ inputs.angle_bundle_url || 'https://github.com/KlugKlugTG/Un1box/releases/download/angle-arm64-v8a-4a5ccd7/angle-lighttouch-arm64-v8a.tar.gz' }}
       ANGLE_BUNDLE_SHA256: ${{ inputs.angle_bundle_sha256 || 'c1fc24118f0251f334495a5357bf00e0904a9d70a2faec6ce9674c07c35537e1' }}
       DECLARED_ENGINE_PGO: ${{ inputs.engine_pgo || 'true' }}
-      PGO_BUNDLE_URL: ${{ inputs.pgo_bundle_url || 'https://github.com/blake-lucas/LightTouch/releases/download/ci-inputs-2/engine-arm64-pgo-v2.tar.gz' }}
+      PGO_BUNDLE_URL: ${{ inputs.pgo_bundle_url || 'https://github.com/blake-lucas/Chestnut/releases/download/ci-inputs-2/engine-arm64-pgo-v2.tar.gz' }}
       PGO_BUNDLE_SHA256: ${{ inputs.pgo_bundle_sha256 || '13a1a4a45fcc3927f76e294c08234114b6f3c3a735bb1948ad3f127ce812272f' }}
       DECLARED_DEPENDENCY_VERIFICATION: ${{ inputs.dependency_verification || 'strict' }}
       # The jailbreak build, when this run is the one jailbreak-apk.yml calls. Everything it changes is
@@ -410,7 +410,7 @@ jobs:
           python3 - <<'PY'
           import fnmatch, json, os, pathlib, re, shutil, subprocess, urllib.request, zipfile
 
-          UPSTREAM_REPO = 'blake-lucas/LightTouch'
+          UPSTREAM_REPO = 'blake-lucas/Chestnut'
           raw_repo = os.environ.get('BASE_RELEASE_REPO', '').strip().strip('"\' ')
           raw_tag = os.environ.get('BASE_RELEASE_TAG', '').strip().strip('"\' ')
 

@@ -95,10 +95,10 @@ env -u IT_USB_TCP -u IT_AUDIO_HW -u IT_GLES_DEBUG \
   ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
   UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 \
   "$FRONTEND" \
-  --base /home/blake/Documents/LightTouch-Android-Handoff/n81ap-mac-verified/LightTouch-n81ap-8C148-Handoff/fixture/n81ap-8C148 \
+  --base /home/blake/Documents/Chestnut-Android-Handoff/n81ap-mac-verified/Chestnut-n81ap-8C148-Handoff/fixture/n81ap-8C148 \
   --state /home/blake/Documents/LightTouch-Development/port-workspace/builds/runtime/n81-observed-acceptance/state-01 \
   --engine /home/blake/Documents/LightTouch-Development/port-workspace/builds/runtime/gui-acceptance/libqemu-arm-1ffcb57d.so \
-  --package /home/blake/Documents/LightTouch-Android-Handoff/n81ap-mac-verified/LightTouch-n81ap-8C148-Handoff/release-guest-unpacked/guest-tools/armv7.itpack \
+  --package /home/blake/Documents/Chestnut-Android-Handoff/n81ap-mac-verified/Chestnut-n81ap-8C148-Handoff/release-guest-unpacked/guest-tools/armv7.itpack \
   --headless --no-audio --trace-io --seconds 240 \
   --screenshot /home/blake/Documents/LightTouch-Development/port-workspace/builds/runtime/n81-observed-acceptance/run-01/checkpoint.bmp
 ```

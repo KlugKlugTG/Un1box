@@ -44,7 +44,7 @@ on:
       base_release_repository:
         description: Fallback release if guest-package lacks the full guest-tools set
         required: true
-        default: blake-lucas/LightTouch
+        default: blake-lucas/Chestnut
       base_release_tag:
         description: Fallback release tag
         required: true

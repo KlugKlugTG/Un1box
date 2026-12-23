@@ -10,10 +10,10 @@ from lighttouch_desktop.profiles import *
 
 def start_command(frontend, engine, profile, allow_dirty=False):
     validate(profile, allow_dirty=allow_dirty)
-    regular(frontend, "LightTouch frontend")
+    regular(frontend, "Chestnut frontend")
     regular(engine, "shared engine")
     if not os.access(frontend, os.X_OK):
-        raise SetupError("The LightTouch frontend is not executable.")
+        raise SetupError("The Chestnut frontend is not executable.")
     command = [str(frontend), "--base", absolute(profile["base"]), "--state", absolute(profile["state"]),
                "--engine", str(Path(engine).absolute()), "--package", absolute(profile["guest_package"]), "--trace-io"]
     if profile.get("bootrom"):

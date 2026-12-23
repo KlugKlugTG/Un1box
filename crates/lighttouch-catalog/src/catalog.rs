@@ -1,5 +1,5 @@
 //! The firmware catalog (`Portable/firmware/firmware-catalog.json`, built into the binary): every iOS build the
-//! preparer knows, with its IPSW source and recipe. Support levels are LightTouch's own compatibility runs
+//! preparer knows, with its IPSW source and recipe. Support levels are Chestnut's own compatibility runs
 //! (docs/COMPATIBILITY.md), not the catalog's upstream labels.
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -75,8 +75,8 @@ impl Support {
 
     pub fn detail(self) -> &'static str {
         match self {
-            Self::Tested => "Checked on LightTouch.",
-            Self::Experimental => "Starts in Light Touch for Mac's checks; not yet checked on LightTouch.",
+            Self::Tested => "Checked on Chestnut.",
+            Self::Experimental => "Starts in Light Touch for Mac's checks; not yet checked on Chestnut.",
             Self::Untested => "Nobody has tried these yet. They may not start.",
             Self::DoesntStart => "Stops at a white screen after it's set up. Not fixed yet.",
         }
@@ -87,7 +87,7 @@ impl Support {
     }
 }
 
-/// Firmwares that pass LightTouch's compatibility runs (docs/COMPATIBILITY.md).
+/// Firmwares that pass Chestnut's compatibility runs (docs/COMPATIBILITY.md).
 pub const TESTED: &[&str] = &[
     "n72ap-7E18",   // iPod touch 2G 3.1.3
     "n72ap-8C148",  // iPod touch 2G 4.2.1
@@ -100,7 +100,7 @@ pub const TESTED: &[&str] = &[
     "k48ap-9B206",  // iPad 5.1.1
 ];
 
-/// Firmwares that work on LightTouch but stay Experimental (the iPhone 5 runs what it was tried with, slower than the
+/// Firmwares that work on Chestnut but stay Experimental (the iPhone 5 runs what it was tried with, slower than the
 /// other boards): the prepare screens list their device with the tested ones. Android's workingFirmwares is the same.
 pub const WORKING: &[&str] = &["n42ap-14G61"];
 
@@ -177,7 +177,7 @@ impl Firmware {
         match self.support() {
             // The iPhone 5 runs everything it was tried with, at a fraction of the other boards' speed.
             Support::Experimental if self.board == "n42ap" => {
-                "Works on LightTouch, but runs much slower than the other devices for now."
+                "Works on Chestnut, but runs much slower than the other devices for now."
             }
             support => support.detail(),
         }
@@ -304,7 +304,7 @@ impl DeviceGroup<'_> {
         self.firmwares.iter().copied().filter(|f| f.support().tested()).collect()
     }
 
-    /// Listed under "Tested on LightTouch": a version is tested, or works there as an experiment (`WORKING`).
+    /// Listed under "Tested on Chestnut": a version is tested, or works there as an experiment (`WORKING`).
     pub fn works(&self) -> bool {
         self.firmwares.iter().any(|f| f.support().tested() || WORKING.contains(&f.id.as_str()))
     }
@@ -389,7 +389,7 @@ pub fn default_device_name<'a>(board: &str, build: &str, taken: impl IntoIterato
     (2..).map(|n| format!("{base} ({n})")).find(|name| !is_taken(name)).unwrap()
 }
 
-/// A name LightTouch made up from the firmware id rather than one the user chose.
+/// A name Chestnut made up from the firmware id rather than one the user chose.
 pub fn is_generated_name(name: &str, board: &str, build: &str) -> bool {
     name.trim().is_empty() || name == format!("{board} {build}")
 }

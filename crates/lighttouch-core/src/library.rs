@@ -176,7 +176,7 @@ impl Library {
         Ok(Record::from_info(&info))
     }
 
-    /// Write a stopped record to `dest` as a device file (a ZIP64 another LightTouch imports, on any platform). The
+    /// Write a stopped record to `dest` as a device file (a ZIP64 another Chestnut imports, on any platform). The
     /// file appears only once complete; `LT_BUSY` while the device runs, `LT_CANCELLED` when `progress` says stop.
     pub fn export(&self, id: &str, dest: &Path, app: &str, progress: &mut PhaseFn<'_>) -> Result<()> {
         let (id, dest, app) = (cstring(id)?, cpath(dest)?, cstring(app)?);

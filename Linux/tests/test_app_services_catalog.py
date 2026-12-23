@@ -52,7 +52,7 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(parse_qs(urlsplit(request.full_url).query),
                          {"q": ["test & more"], "incompatible": ["include"], "limit": ["50"],
                           "device": ["iPod4,1"], "os": ["4.2.1"]})
-        self.assertIn("LightTouchLinux", request.get_header("User-agent"))
+        self.assertIn("ChestnutLinux", request.get_header("User-agent"))
         self.assertEqual(timeout, 30)
 
     def test_current_upstream_fixture_catches_relabelled_armv7(self):

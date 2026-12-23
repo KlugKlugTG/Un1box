@@ -148,7 +148,7 @@ typedef struct {
     /* The file to write (made as path.partial, renamed when complete), or NULL to write to fd instead. */
     const char *path;
     int32_t fd;
-    /* Who exported it, for the manifest ("LightTouch 0.0.15 (Android)"). */
+    /* Who exported it, for the manifest ("Chestnut 0.0.15 (Android)"). */
     const char *app;
 } lt_export_config;
 lt_status lt_library_export(lt_library *, const lt_export_config *, lt_import_phase_fn, void *, lt_error *);

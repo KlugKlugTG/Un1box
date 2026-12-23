@@ -112,10 +112,10 @@ pub fn check_ipsw(resources: &Resources, firmware_id: &str, path: &Path, sha1: &
 /// Whether this build can prepare devices, and why not.
 pub fn availability(resources: &Resources) -> Result<(), String> {
     if !resources.firmwarekit().is_file() {
-        return Err("This build of LightTouch has no device preparation tool (firmwarekit).".into());
+        return Err("This build of Chestnut has no device preparation tool (firmwarekit).".into());
     }
     if !GuestTools::new(resources.guest_tools()).can_prepare() {
-        return Err("This build of LightTouch has no device preparation helpers (guest tools).".into());
+        return Err("This build of Chestnut has no device preparation helpers (guest tools).".into());
     }
     if !resources.engine().is_file() {
         return Err("The emulator engine is missing.".into());
@@ -134,7 +134,7 @@ pub fn known_bootrom(dirs: &DataDirs, devices: &[crate::Device], rom: Bootrom) -
 const NOTE: &str = "pending.json";
 
 /// The request a preparation keeps in `prepared/pending.json` while it runs, the file locked. Ending normally
-/// (done, failed or cancelled) removes it; finding it unlocked at the next start means LightTouch closed mid-way.
+/// (done, failed or cancelled) removes it; finding it unlocked at the next start means Chestnut closed mid-way.
 struct PendingNote {
     path: PathBuf,
     file: Option<std::fs::File>,
@@ -159,8 +159,8 @@ impl Drop for PendingNote {
     }
 }
 
-/// At startup: the request of a preparation LightTouch closed during, if any, after clearing what it left (its
-/// half-built job folders and firmwarekit's cache). Nothing is touched while another LightTouch still prepares.
+/// At startup: the request of a preparation Chestnut closed during, if any, after clearing what it left (its
+/// half-built job folders and firmwarekit's cache). Nothing is touched while another Chestnut still prepares.
 pub fn recover_interrupted(dirs: &DataDirs) -> Option<PrepareRequest> {
     use std::io::Read;
     let jobs = dirs.prepared();
@@ -211,7 +211,7 @@ pub(crate) fn run(ctx: PrepareContext, request: PrepareRequest, reporter: &Repor
     note(
         &log,
         &format!(
-            "LightTouch {} ({}): preparing {} at {:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+            "Chestnut {} ({}): preparing {} at {:04}-{:02}-{:02} {:02}:{:02}:{:02}",
             env!("CARGO_PKG_VERSION"),
             lighttouch_core::COMMIT,
             request.firmware_id,
@@ -251,7 +251,7 @@ pub(crate) fn run(ctx: PrepareContext, request: PrepareRequest, reporter: &Repor
     result
 }
 
-/// One line of LightTouch's own in the prepare log.
+/// One line of Chestnut's own in the prepare log.
 fn note(log: &SharedLog, line: &str) {
     if let Ok(mut log) = log.lock() {
         let _ = log.line(line.as_bytes());
@@ -550,7 +550,7 @@ fn run_firmwarekit(
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000);
     }
-    // It ends with LightTouch (and its one-shot helper with it, on stdin closing): the next start clears up.
+    // It ends with Chestnut (and its one-shot helper with it, on stdin closing): the next start clears up.
     #[cfg(target_os = "linux")]
     unsafe {
         use std::os::unix::process::CommandExt;
@@ -641,7 +641,7 @@ fn run_firmwarekit(
             let failed = format!("Preparation failed ({status}). {tail}");
             // firmwarekit says this itself when it fails in words; here it stopped without any.
             if unchecked_ipsw {
-                format!("LightTouch couldn't prepare this IPSW, so it may not support it. ({failed})")
+                format!("Chestnut couldn't prepare this IPSW, so it may not support it. ({failed})")
             } else {
                 failed
             }

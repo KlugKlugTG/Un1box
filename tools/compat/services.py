@@ -12,7 +12,7 @@ and grades how far it got:
   clean     iOS shut down cleanly when asked
 
 Bases come from compat.py's BASES (imported once into WORK/ID/base). The bridge and libimobiledevice come from a
-LightTouch Linux AppDir (LT_SERVICES_ROOT, default the extracted 0.0.10 AppDir): usr/bin/usbmuxd-qemu,
+Chestnut Linux AppDir (LT_SERVICES_ROOT, default the extracted 0.0.10 AppDir): usr/bin/usbmuxd-qemu,
 usr/lib/libimobiledevice-1.0.so.6 and usr/lib/libplist-2.0.so.4. Installs use Desktop/app_services/helper.py.
 """
 import argparse, datetime, json, os, re, shutil, socket, subprocess, sys, tempfile, time

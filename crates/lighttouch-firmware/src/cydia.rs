@@ -123,7 +123,7 @@ pub fn bootstrap_with(dir: &Path, download: &dyn Fn(&str, &Path) -> Result<()>, 
 pub fn download(url: &str, to: &Path) -> Result<()> {
     use std::time::Duration;
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .user_agent(concat!("LightTouch-firmwarekit/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Chestnut-firmwarekit/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_recv_response(Some(Duration::from_secs(60)))
         .https_only(true)

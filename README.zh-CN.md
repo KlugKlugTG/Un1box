@@ -6,21 +6,24 @@
 
 **Un1box** 在 Android 上运行经典 iPhone OS 与 iOS：选一台设备、选一个版本，在手机上准备它，然后一个真正
 可触摸的 iOS 设备就出现在窗口里。**目前仅支持 Android** —— 本仓库里的桌面版（Linux、Windows、macOS）仍以
-**LightTouch** 的名字发布，没有改动。界面提供简体中文（[docs/TRANSLATION.md](docs/TRANSLATION.md)）。
+**Chestnut** 的名字发布，没有改动。界面提供简体中文（[docs/TRANSLATION.md](docs/TRANSLATION.md)）。
 
-它是 **[Light Touch](https://github.com/blake-lucas/LightTouch)** 的分支（更早还分自
+它是 **[Chestnut](https://github.com/blake-lucas/Chestnut)** 的分支（更早还分自
 [Light Touch for Mac](https://github.com/samhenrigold/LightTouchMac)），建立在共用的
-[qemu-ios 引擎](https://github.com/blake-lucas/qemu-ios)之上。LightTouch 给了这个项目模拟器、设备准备流程和
+[qemu-ios 引擎](https://github.com/blake-lucas/qemu-ios)之上。Chestnut 给了这个项目模拟器、设备准备流程和
 绝大部分代码；Un1box 增加了自己的 Android 应用、自己的名字和自己的方向。设置、商店、设备库和已准备系统的
 格式都一样，所以任意一方准备的设备，另一方都能打开；一个已准备的系统可以支撑多个已保存的设备，各有自己的存储。
+
+Chestnut 以前叫 LightTouch。升级会保留你的设备，指向 LightTouch 仓库的旧链接也会转到新名字；代码里仍然写作
+`lighttouch`（crate、`lighttouch.h`、`LT_` 环境变量），所以搜索旧名字仍然能找到东西。
 
 Discord：https://discord.gg/ZpEkAV47H9 · Telegram：https://t.me/hyperhle
 
 ## 下载
 
 [发布页](https://github.com/KlugKlugTG/Un1box/releases)。CI 每次提交都会构建，工作流的 `app_version` 输入
-（默认 9.0）就是设置里显示的版本号。纯 LightTouch 版本（含桌面构建）在上游
-[upstream](https://github.com/blake-lucas/LightTouch/releases/latest)，v0.0.15。Un1box 仍处于早期，版本之间
+（默认 9.0）就是设置里显示的版本号。纯 Chestnut 版本（含桌面构建）在上游
+[upstream](https://github.com/blake-lucas/Chestnut/releases/latest)，v0.0.16。Un1box 仍处于早期，版本之间
 可能有变化。
 
 ## 设备
@@ -44,8 +47,8 @@ Discord：https://discord.gg/ZpEkAV47H9 · Telegram：https://t.me/hyperhle
 | 平台 | 构建形式 | 状态 |
 | --- | --- | --- |
 | **Android** | APK，ARM64（Android 10+） | **这就是 Un1box。** 在 Poco F3 与 Pixel 10 上测试。图形、音频、触摸、倾斜、后置摄像头和 IPA 安装均可用；Legacy Store 可以像浏览网页一样浏览，并能在后台排队安装。 |
-| Linux | x86_64 AppImage | LightTouch 前端。启动、输入、加速图形、音频、Legacy Store 和 IPA 安装均可用；用 `firmwarekit` 准备设备。 |
-| Windows | x86_64 ZIP | LightTouch 预览版。启动、图形、音频和商店安装已有用户确认。还不能准备设备：请复制已准备好的 `.itbase`。 |
+| Linux | x86_64 AppImage | Chestnut 前端。启动、输入、加速图形、音频、Legacy Store 和 IPA 安装均可用；用 `firmwarekit` 准备设备。 |
+| Windows | x86_64 ZIP | Chestnut 预览版。启动、图形、音频和商店安装已有用户确认。还不能准备设备：请复制已准备好的 `.itbase`。 |
 | macOS | Apple Silicon 应用 ZIP | 共用的桌面 UI 可以构建并打包；客户机服务尚未完全验证，需要 macOS 26。上游的 [Light Touch for Mac](https://github.com/samhenrigold/LightTouchMac/releases) 才是经过测试的 Mac 应用。 |
 
 ## 快速上手
@@ -53,7 +56,7 @@ Discord：https://discord.gg/ZpEkAV47H9 · Telegram：https://t.me/hyperhle
 安装 APK，点 **开始使用**：选择设备和 iOS 版本，应用会下载 iOS 并在手机上准备它（iPod touch 2G + iOS 3.1.3
 约需一分钟）。你不需要自备任何文件；若已有设备文件，点 **我已有设备文件**。Home、睡眠/唤醒和音量按键在显示
 区域下面，**停止** 会正常关闭 iOS；每台设备保留自己的存储，已准备好的系统永远不会被改动。包名是
-`org.un1box.android`，所以 Android 会把它安装在 LightTouch 旁边而不是覆盖它。
+`org.un1box.android`，所以 Android 会把它安装在 Chestnut 旁边而不是覆盖它。
 
 ## 构建与贡献
 
@@ -80,7 +83,7 @@ python3 tests/i18n/run.py        # 简体中文词表与界面覆盖
 ## 许可与致谢
 
 GPL 第 2 版或（按你的选择）任何更新版本；见 [LICENSE](LICENSE)。上游的作者身份与许可均予以保留。Un1box 之所以
-存在，是因为 blake-lucas 的 **[Light Touch](https://github.com/blake-lucas/LightTouch)**，而后者又建立在
+存在，是因为 blake-lucas 的 **[Chestnut](https://github.com/blake-lucas/Chestnut)**，而后者又建立在
 Sam Henri Gold 的 [Light Touch for Mac](https://github.com/samhenrigold/LightTouchMac) 之上；Un1box 的名字与
 Android 应用是自己的，下面的模拟器是他们的。
 

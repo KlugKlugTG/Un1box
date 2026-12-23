@@ -85,7 +85,7 @@ python3 tools/firmware-matrix.py plan \
   --catalog /private/pinned-catalog.json --id n72ap-5G77a \
   --ipsw /private/iPod2,1_2.2_5G77a_Restore.ipsw \
   --root /private/new-preparation-run \
-  --firmwarekit '/Applications/Light Touch.app/Contents/MacOS/firmwarekit' \
+  --firmwarekit '/Applications/Chestnut.app/Contents/MacOS/firmwarekit' \
   --guest-tools /private/guest-tools > /private/preparation-plan.json
 ```
 

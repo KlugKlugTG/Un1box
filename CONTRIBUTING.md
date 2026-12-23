@@ -1,6 +1,6 @@
-# Contributing to Light Touch
+# Contributing to Chestnut
 
-Light Touch runs a library of emulated legacy iOS devices (iPhone, iPhone 3GS, iPhone 4, iPod touch 1G to 4G
+Chestnut runs a library of emulated legacy iOS devices (iPhone, iPhone 3GS, iPhone 4, iPod touch 1G to 4G
 and iPad) on Android, Linux, Windows and macOS. Start with [README.md](README.md), the asset guide
 [docs/ASSETS.md](docs/ASSETS.md) and [Desktop/README.md](Desktop/README.md). The upstream macOS Cocoa/Xcode app
 this fork started from has been removed; the macOS port is the shared desktop UI built with SwiftPM.

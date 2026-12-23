@@ -1,9 +1,9 @@
 # Get the iOS files
 
-LightTouch needs three files for its main device, the **iPod touch 2G on iOS 3.1.3
+Chestnut needs three files for its main device, the **iPod touch 2G on iOS 3.1.3
 (`n72ap-7E18`)**:
 
-| File | What it is | LightTouch calls it |
+| File | What it is | Chestnut calls it |
 | --- | --- | --- |
 | `n72ap-7E18.itbase` | The prepared iOS system | **iOS system** |
 | `armv6.itpack` | Guest tools that run inside iOS | **Guest tools** (the Android app has its own) |
@@ -29,11 +29,11 @@ python3 tools/get-assets.py            # Windows: py tools\get-assets.py
 Or without a checkout:
 
 ```sh
-curl -LO https://raw.githubusercontent.com/blake-lucas/LightTouch/main/tools/get-assets.py
+curl -LO https://raw.githubusercontent.com/blake-lucas/Chestnut/main/tools/get-assets.py
 python3 get-assets.py
 ```
 
-The files land in `LightTouch-assets/`. Then [load them](#4-load-the-files-in-lighttouch).
+The files land in `Chestnut-assets/`. Then [load them](#4-load-the-files-in-lighttouch).
 
 Options:
 
@@ -53,10 +53,10 @@ Options:
 1. Download **`LightTouchMac-universal.zip`** from the
    [upstream release](https://github.com/samhenrigold/LightTouchMac/releases/tag/v1.0-2026.10.15b).
 2. Open it with any ZIP tool (Windows Explorer, `unzip`, 7-Zip, Archive Utility) and
-   copy two files out of `Light Touch.app/Contents/Resources/Device/`:
+   copy two files out of `Chestnut.app/Contents/Resources/Device/`:
    - `n72ap-7E18.itbase`
    - `bootrom_240_4`: rename your copy to **`bootrom.bin`**.
-3. The guest tools are inside `Light Touch.app/Contents/Resources/Guest/guest.aar`, an
+3. The guest tools are inside `Chestnut.app/Contents/Resources/Guest/guest.aar`, an
    Apple Archive. Ordinary ZIP tools cannot open it:
    - **macOS:** `aa extract -i guest.aar -d guest`, then copy `guest/guest-tools/armv6.itpack`.
    - **Linux / Windows:** `python3 tools/get-assets.py --zip LightTouchMac-universal.zip`
@@ -68,7 +68,7 @@ Keep the `.itbase` as it is: do not unzip it, and do not rename an IPSW to `.itb
 The board, iOS build and guest architecture must match; for the iPod touch 4G route see
 [route 5](#5-prepare-a-system-from-an-ipsw-instead).
 
-## 4. Load the files in LightTouch
+## 4. Load the files in Chestnut
 
 **Desktop (Linux, Windows, macOS):** in **iOS files**, choose `n72ap-7E18.itbase` in
 **1 iOS system**, `armv6.itpack` in **2 Guest tools** and `bootrom.bin` in **3 Boot file**
@@ -89,7 +89,7 @@ devices (**New from selected** on desktop).
 
 ### Newer guest tools
 
-Since v0.0.6, each [LightTouch release](https://github.com/blake-lucas/LightTouch/releases) attaches
+Since v0.0.6, each [Chestnut release](https://github.com/blake-lucas/Chestnut/releases) attaches
 its own `armv6.itpack` (the iPod touch 1G and 2G and the original iPhone), newer than the upstream app's;
 games draw faster with it. Since v0.0.9 it also attaches `armv7.itpack`, for every other device. Since v0.0.7 the
 Android app carries these guest tools and gives them to each new device itself; when an update of the app carries newer ones, an existing device gets them the next time it starts. Elsewhere, use the
@@ -131,7 +131,7 @@ build/firmwarekit/linux/firmwarekit pack-base --base n81ap-10B500 --out n81ap-10
 **macOS:** in the upstream app use **Add Device** for the board and build, or run its bundled tool directly:
 
 ```sh
-APP="/Applications/Light Touch.app"
+APP="/Applications/Chestnut.app"
 "$APP/Contents/MacOS/firmwarekit" create --catalog /path/to/firmware-catalog.json \
   --id n81ap-10B500 --ipsw /path/to/iPod4,1_6.1.6_10B500_Restore.ipsw --out n81ap-10B500-prepared
 "$APP/Contents/MacOS/firmwarekit" pack-base --base n81ap-10B500-prepared --out n81ap-10B500.itbase

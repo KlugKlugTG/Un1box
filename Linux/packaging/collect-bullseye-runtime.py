@@ -80,7 +80,7 @@ def collect(args):
             development = any(part.startswith('config-') for part in relative.parts)
             if source.is_file() and not development and '__pycache__' not in source.parts and source.suffix not in ('.pyc', '.o', '.a') and 'test' not in relative.parts:
                 system(source, destination + '/' + str(source.relative_to(root)))
-    add(args.frontend, 'usr/bin/lighttouch-linux', 'LightTouch GPL-2.0-or-later; bundled source')
+    add(args.frontend, 'usr/bin/lighttouch-linux', 'Chestnut GPL-2.0-or-later; bundled source')
     add(args.engine, 'usr/lib/lighttouch/libqemu-arm.so', 'QEMU GPL-2.0; individual file and linked-dependency licenses in bundled sources/notices')
     # SDL loads audio backends by name, so ELF NEEDED alone is insufficient.
     for soname in ('libasound.so.2', 'libpulse.so.0', 'libpulse-simple.so.0'):
@@ -124,35 +124,35 @@ def collect(args):
         if path.exists():
             add(path, 'usr/share/licenses/common/' + name, 'Common license text')
     (notices / 'debian-source-inventory.json').write_text(json.dumps(provenance, indent=2) + '\n')
-    add(notices / 'debian-source-inventory.json', 'usr/share/licenses/LightTouch/debian-source-inventory.json', 'Debian source provenance')
+    add(notices / 'debian-source-inventory.json', 'usr/share/licenses/Chestnut/debian-source-inventory.json', 'Debian source provenance')
     source_notice = notices / 'SOURCE.txt'
-    source_notice.write_text('LightTouch Linux experimental build. No guest firmware is included.\n'
+    source_notice.write_text('Chestnut Linux experimental build. No guest firmware is included.\n'
         'Exact build manifests and corresponding-source inventory are bundled here.\n'
         'Debian source archives are available from archive.debian.org/debian and debian-security,\n'
         'at the exact source package versions in debian-source-inventory.json.\n'
         'Native sources and linked-library archives accompany this private build; distribution\n'
         'requires preserving the complete matching source bundle and license notices.\n')
-    add(source_notice, 'usr/share/licenses/LightTouch/SOURCE.txt', 'Corresponding source notice')
+    add(source_notice, 'usr/share/licenses/Chestnut/SOURCE.txt', 'Corresponding source notice')
     # Retain exact clean source revisions, not the entire private workspace.
     app = HERE.parents[1]
     qemu = args.engine.parent.parent / 'qemu-source'
-    add(app / 'LICENSE', 'usr/share/licenses/LightTouch/LICENSE', 'LightTouch license text')
-    add(qemu / 'LICENSE', 'usr/share/licenses/LightTouch/qemu-ios/LICENSE', 'QEMU licensing explanation')
-    add(qemu / 'COPYING', 'usr/share/licenses/LightTouch/qemu-ios/COPYING', 'QEMU GPL-2.0 license text')
+    add(app / 'LICENSE', 'usr/share/licenses/Chestnut/LICENSE', 'Chestnut license text')
+    add(qemu / 'LICENSE', 'usr/share/licenses/Chestnut/qemu-ios/LICENSE', 'QEMU licensing explanation')
+    add(qemu / 'COPYING', 'usr/share/licenses/Chestnut/qemu-ios/COPYING', 'QEMU GPL-2.0 license text')
     source_index = {}
-    for name, source in (('LightTouch', app), ('qemu-ios', qemu)):
+    for name, source in (('Chestnut', app), ('qemu-ios', qemu)):
         revision = run(['git', '-C', source, 'rev-parse', 'HEAD']).strip()
         archive = notices / (name + '-' + revision + '.tar.gz')
         with archive.open('wb') as stream:
             subprocess.run(['git', '-C', str(source), 'archive', '--format=tar.gz', 'HEAD'], stdout=stream, check=True)
-        add(archive, 'usr/share/licenses/LightTouch/source/' + archive.name, name + ' corresponding source')
+        add(archive, 'usr/share/licenses/Chestnut/source/' + archive.name, name + ' corresponding source')
         source_index[name] = revision
     engine_manifest = args.engine.parent / 'portable-manifest.json'
     built = json.loads(engine_manifest.read_text())
     if built['source_dirty'] or built['source_revision'] != source_index['qemu-ios'] or built['library_sha256'] != stage.sha(args.engine):
         raise RuntimeError('Collected engine does not match clean recorded QEMU source/artifact')
     for filename in ('portable-manifest.json', 'engine-inputs.json'):
-        add(args.engine.parent / filename, 'usr/share/licenses/LightTouch/engine/' + filename, 'Recorded engine source/tool/dependency/artifact provenance')
+        add(args.engine.parent / filename, 'usr/share/licenses/Chestnut/engine/' + filename, 'Recorded engine source/tool/dependency/artifact provenance')
     for source in sorted((qemu / 'subprojects').iterdir()):
         if source.is_dir() and (source / '.git').exists():
             revision = run(['git', '-C', source, 'rev-parse', 'HEAD']).strip()
@@ -162,13 +162,13 @@ def collect(args):
             archive = notices / (source.name + '-' + revision + '.tar.gz')
             with archive.open('wb') as stream:
                 subprocess.run(['git', '-C', str(source), 'archive', '--format=tar.gz', revision], stdout=stream, check=True)
-            add(archive, 'usr/share/licenses/LightTouch/source/' + archive.name, 'QEMU pinned subproject corresponding source')
+            add(archive, 'usr/share/licenses/Chestnut/source/' + archive.name, 'QEMU pinned subproject corresponding source')
             source_index['subproject/' + source.name] = revision
     for directory in args.dependency:
         manifest = directory / 'dependency-manifest.json'
         if manifest.exists():
             value = json.loads(manifest.read_text())
-            add(manifest, 'usr/share/licenses/LightTouch/source/' + directory.name + '-manifest.json', 'Pinned dependency build manifest')
+            add(manifest, 'usr/share/licenses/Chestnut/source/' + directory.name + '-manifest.json', 'Pinned dependency build manifest')
             built = value.get('built_packages')
             for package in value['packages']:
                 if built is not None and package['name'] not in built:
@@ -177,27 +177,27 @@ def collect(args):
                 archive = source_root / package['archive']
                 if stage.sha(archive) != package['sha256']:
                     raise RuntimeError('Dependency source hash mismatch: ' + str(archive))
-                add(archive, 'usr/share/licenses/LightTouch/source/' + archive.name, package['name'] + ' corresponding source; notices inside archive')
+                add(archive, 'usr/share/licenses/Chestnut/source/' + archive.name, package['name'] + ' corresponding source; notices inside archive')
                 tree_name = package.get('directory') or re.sub(r'\.tar\.(?:xz|gz|bz2)$', '', package['archive'])
                 tree = source_root / tree_name
                 for filename in ('COPYING', 'COPYING.LIB', 'COPYING.LESSER', 'LICENSE', 'LICENSE.txt', 'LICENCE', 'COPYRIGHT', 'COPYINGv2', 'COPYINGv3', 'COPYING.LGPLv2.1', 'COPYING.LGPLv3', 'COPYING.GPLv2', 'COPYING.GPLv3'):
                     notice = tree / filename
                     if notice.is_file():
-                        add(notice, 'usr/share/licenses/LightTouch/' + package['name'] + '/' + filename, package['name'] + ' license text')
+                        add(notice, 'usr/share/licenses/Chestnut/' + package['name'] + '/' + filename, package['name'] + ' license text')
             daemon = directory / 'usbmuxd-source'
             if daemon.exists():
                 archive = notices / ('usbmuxd-' + value['daemon_revision'] + '.tar.gz')
                 with archive.open('wb') as stream:
                     subprocess.run(['git', '-C', str(daemon), 'archive', '--format=tar.gz', value['daemon_revision']], stdout=stream, check=True)
-                add(archive, 'usr/share/licenses/LightTouch/source/' + archive.name, 'QEMU usbmuxd corresponding source')
+                add(archive, 'usr/share/licenses/Chestnut/source/' + archive.name, 'QEMU usbmuxd corresponding source')
                 for license_name in ('COPYING.GPLv2', 'COPYING.GPLv3'):
-                    add(daemon / license_name, 'usr/share/licenses/LightTouch/usbmuxd/' + license_name, 'QEMU usbmuxd license')
-                add(app / 'Linux/packaging/patches/usbmuxd-linux-standard-headers.patch', 'usr/share/licenses/LightTouch/usbmuxd/linux-standard-headers.patch', 'Applied QEMU usbmuxd build compatibility patch')
+                    add(daemon / license_name, 'usr/share/licenses/Chestnut/usbmuxd/' + license_name, 'QEMU usbmuxd license')
+                add(app / 'Linux/packaging/patches/usbmuxd-linux-standard-headers.patch', 'usr/share/licenses/Chestnut/usbmuxd/linux-standard-headers.patch', 'Applied QEMU usbmuxd build compatibility patch')
                 if value.get('daemon_private_config_patch_sha256'):
                     patch = app / 'Linux/packaging/patches/usbmuxd-private-qemu-config.patch'
                     if stage.sha(patch) != value['daemon_private_config_patch_sha256']:
                         raise RuntimeError('QEMU usbmuxd private configuration patch changed')
-                    add(patch, 'usr/share/licenses/LightTouch/usbmuxd/private-qemu-config.patch', 'Applied owner-only private QEMU pairing configuration patch')
+                    add(patch, 'usr/share/licenses/Chestnut/usbmuxd/private-qemu-config.patch', 'Applied owner-only private QEMU pairing configuration patch')
     sealing_notices = args.engine.parent.parent / 'sealing-notices'
     if sealing_notices.exists():
         expected = json.loads((sealing_notices / 'INPUT-SHA256.json').read_text())
@@ -211,12 +211,12 @@ def collect(args):
             add(path, 'usr/share/licenses/AppImage/' + name, 'AppImage runtime source/license provenance')
     source_index['packaging_source_sha256'] = {p.name: stage.sha(p) for p in sorted(HERE.glob('*')) if p.is_file()}
     (notices / 'source-revisions.json').write_text(json.dumps(source_index, indent=2) + '\n')
-    add(notices / 'source-revisions.json', 'usr/share/licenses/LightTouch/source-revisions.json', 'Build source provenance')
+    add(notices / 'source-revisions.json', 'usr/share/licenses/Chestnut/source-revisions.json', 'Build source provenance')
     manifest = dict(schema=1, architecture='x86_64', glibc_max='2.31', python_stdlib='python3.9', files=list(files.values()))
     manifest_path = output / 'runtime-inputs.json'
     manifest_path.write_text(json.dumps(manifest, indent=2) + '\n')
-    result = stage.stage(manifest_path, output / 'LightTouch.AppDir')
-    print(json.dumps({'appdir': str(output / 'LightTouch.AppDir'), 'files': len(result['files']), 'guest_acceptance': False}))
+    result = stage.stage(manifest_path, output / 'Chestnut.AppDir')
+    print(json.dumps({'appdir': str(output / 'Chestnut.AppDir'), 'files': len(result['files']), 'guest_acceptance': False}))
 
 
 def main():

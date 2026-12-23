@@ -172,7 +172,7 @@ readback separately from any failed mechanical admission.
 140 guest launch com.apple.mobilenotes
 145 guest frontmost
 160 screenshot <write-run>/notes-open.bmp
-190 guest type LightTouch generated-stock Linux persistence run10
+190 guest type Chestnut generated-stock Linux persistence run10
 220 guest sync
 225 guest frontmost
 230 screenshot <write-run>/saved-notes.bmp
@@ -266,7 +266,7 @@ genuine write. Private `run-10-stock-staged/LIVE_PLAN.md` and
 and model-observation steps. No A→B automatic start exists.
 
 After type190 completes and the operator personally reads the full unique
-`LightTouch generated-stock Linux persistence run10`, the recorder uses
+`Chestnut generated-stock Linux persistence run10`, the recorder uses
 `--scene written-marker --observed-marker '<exact full marker>'` before Stop260,
 with the actual pre-typing editor capture as `--transition-from`. Save through
 the actually seen Done/list control before sync220 and preserve complete type,

@@ -30,7 +30,7 @@ do {
                 else { try importArchive(arguments) }
                 exit(0)
             } catch {
-                hostLine("LightTouch: prepared-base import failed: \(error)")
+                hostLine("Chestnut: prepared-base import failed: \(error)")
                 exit(Task.isCancelled ? 143 : 1)
             }
         }
@@ -40,6 +40,6 @@ do {
         withExtendedLifetime(input) { while true { CFRunLoopRun() } }
     }
 } catch {
-    hostLine("LightTouch: shared native host refused: \(error)")
+    hostLine("Chestnut: shared native host refused: \(error)")
     exit(64)
 }

@@ -17,7 +17,7 @@ pub fn file_name(device_name: &str) -> String {
 
 /// Who wrote an export, for its manifest.
 pub fn app_name() -> String {
-    format!("LightTouch {} ({})", env!("CARGO_PKG_VERSION"), std::env::consts::OS)
+    format!("Chestnut {} ({})", env!("CARGO_PKG_VERSION"), std::env::consts::OS)
 }
 
 /// The progress text for the core's phase.

@@ -1,6 +1,6 @@
 # Firmware preparation
 
-Every LightTouch port prepares devices with **firmwarekit** ([Packages/FirmwareKit](../../Packages/FirmwareKit), upstream Light Touch for Mac's preparer, ported to Linux and Android). It turns a stock IPSW into a prepared device for any board in [firmware-catalog.json](firmware-catalog.json), using only its own code: no mounts, no root, no macOS tools off the Mac.
+Every Chestnut port prepares devices with **firmwarekit** ([Packages/FirmwareKit](../../Packages/FirmwareKit), upstream Light Touch for Mac's preparer, ported to Linux and Android). It turns a stock IPSW into a prepared device for any board in [firmware-catalog.json](firmware-catalog.json), using only its own code: no mounts, no root, no macOS tools off the Mac.
 
 ```sh
 scripts/build.sh firmwarekit          # build/firmwarekit/linux: firmwarekit, lighttouch-oneshot
@@ -13,7 +13,7 @@ build/firmwarekit/linux/firmwarekit create --catalog Portable/firmware/firmware-
 build/firmwarekit/linux/firmwarekit pack-base --base n81ap-10B500 --out n81ap-10B500.itbase
 ```
 
-`create` prints one JSON event per line (`begin` with each step's expected seconds, `step`, `progress`, `warning`, `error`, `done`). iOS 4 and later boot the new system through `lighttouch-oneshot`, which loads the LightTouch engine (`LTM_QEMU_DYLIB`, else `libqemu-arm.so` beside it): once to create the data-protection keybag, and on the A4 boards once more so iOS finishes its first-start setup (`it_seal` halts it). The iPod touch 2G's keybag boot runs its boot ROM (iBoot-240.4), which no IPSW carries: pass it with `--bootrom`. Android runs the same two executables from the APK (`FirmwareService`).
+`create` prints one JSON event per line (`begin` with each step's expected seconds, `step`, `progress`, `warning`, `error`, `done`). iOS 4 and later boot the new system through `lighttouch-oneshot`, which loads the Chestnut engine (`LTM_QEMU_DYLIB`, else `libqemu-arm.so` beside it): once to create the data-protection keybag, and on the A4 boards once more so iOS finishes its first-start setup (`it_seal` halts it). The iPod touch 2G's keybag boot runs its boot ROM (iBoot-240.4), which no IPSW carries: pass it with `--bootrom`. Android runs the same two executables from the APK (`FirmwareService`).
 
 Off the Mac, firmwarekit reads and writes disk images itself: UDIF to raw, then HFS+ extracted to a folder and rebuilt, case-insensitive volumes included. Hard links are kept as they were when unchanged, since Android cannot make them.
 

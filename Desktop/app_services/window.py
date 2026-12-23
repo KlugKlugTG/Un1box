@@ -17,7 +17,7 @@ class AppsWindow:
         self.bridge, self.scratch, self.guest_running = bridge, Path(scratch), guest_running
         self.on_error = on_error
         self.window = tk.Toplevel(parent)
-        self.window.title("LightTouch · Apps")
+        self.window.title("Chestnut · Apps")
         self.window.geometry("900x640")
         self.window.minsize(640, 480)
         self.window.protocol("WM_DELETE_WINDOW", self.close)

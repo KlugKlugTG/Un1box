@@ -74,7 +74,7 @@ struct Handle {
     Handle &operator=(const Handle &) = delete;
     ~Handle() { if (value != INVALID_HANDLE_VALUE && value != nullptr) CloseHandle(value); }
 };
-void error(const std::string &message) { std::fprintf(stderr, "LightTouch: %s\n", message.c_str()); }
+void error(const std::string &message) { std::fprintf(stderr, "Chestnut: %s\n", message.c_str()); }
 void regular(HANDLE handle, bool single_link) {
     BY_HANDLE_FILE_INFORMATION info{};
     if (!GetFileInformationByHandle(handle, &info) || GetFileType(handle) != FILE_TYPE_DISK ||
@@ -175,7 +175,7 @@ void screenshot(const fs::path &directory, const void *pixels, int width, int he
     if (directory.empty()) { error("No screenshot folder was admitted for this session."); return; }
     FILETIME time{}; GetSystemTimePreciseAsFileTime(&time);
     ULARGE_INTEGER stamp{}; stamp.LowPart = time.dwLowDateTime; stamp.HighPart = time.dwHighDateTime;
-    const fs::path path = directory/(L"LightTouch-" + std::to_wstring(stamp.QuadPart) + L".bmp");
+    const fs::path path = directory/(L"Chestnut-" + std::to_wstring(stamp.QuadPart) + L".bmp");
     Handle file(CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr));
     if (file.value == INVALID_HANDLE_VALUE) { error("Cannot create host screenshot in the admitted screenshot folder."); return; }
     const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(file.value), _O_WRONLY | _O_BINARY);
@@ -198,7 +198,7 @@ void screenshot(const fs::path &directory, const void *pixels, int width, int he
 
 static int run(int argc, char **argv) {
     try {
-        std::string title = "LightTouch";
+        std::string title = "Chestnut";
         fs::path state, screenshots;
         bool recover = false;
         int index = 1;

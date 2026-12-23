@@ -401,7 +401,7 @@ fn create(args: &[String]) -> ExitCode {
         eprintln!("firmwarekit: {}", e.message);
         // An IPSW used anyway: say so first, in words, with what went wrong after it.
         if unchecked && e.code != lighttouch_firmware::error::Code::DiskFull {
-            e.message = format!("LightTouch couldn't prepare this IPSW, so it may not support it. ({})", e.message);
+            e.message = format!("Chestnut couldn't prepare this IPSW, so it may not support it. ({})", e.message);
         }
         emit(Event::error(&e));
         ExitCode::from(1)

@@ -28,7 +28,7 @@ class ManagedSession:
     No /proc dependency, PID-based signal or in-process QEMU initialization.
     Terminal receipts count only after the owned child and its output are reaped.
     """
-    def __init__(self, application_log=None, *, storage=None, open_log=None, label="LightTouch shared desktop launcher"):
+    def __init__(self, application_log=None, *, storage=None, open_log=None, label="Chestnut shared desktop launcher"):
         self.storage = storage or DEFAULT_STORAGE
         self.open_log = open_log or self.storage.open_log
         self.label = label
@@ -106,7 +106,7 @@ class ManagedSession:
                 if not raw:
                     break
                 line = raw.decode("utf-8", "replace").rstrip()
-                if size < 64 * 1024**2 or line.startswith(("FINAL ", "LightTouch:")):
+                if size < 64 * 1024**2 or line.startswith(("FINAL ", "Chestnut:")):
                     log.write(raw); size += len(raw)
                 try:
                     self.queue.put_nowait(line)

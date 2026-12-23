@@ -23,9 +23,9 @@ pub enum Verdict {
     Modified,
     /// The chosen device in a build the catalog doesn't list.
     UnknownVersion,
-    /// A device LightTouch emulates, but not the chosen one, in a build the catalog doesn't list.
+    /// A device Chestnut emulates, but not the chosen one, in a build the catalog doesn't list.
     OtherDevice,
-    /// A device LightTouch doesn't emulate.
+    /// A device Chestnut doesn't emulate.
     Unsupported,
     /// Not an IPSW: empty, not a zip, or a zip without a usable Restore.plist.
     NotIpsw,
@@ -86,7 +86,7 @@ fn check_inner(path: &Path, chosen: &Firmware, sha1: Option<&str>) -> Check {
     let damaged = || Check::new(Verdict::Damaged, "That IPSW is damaged or incomplete. Download it again.");
     let size = match std::fs::metadata(path) {
         Ok(m) if m.is_file() => m.len(),
-        _ => return Check::new(Verdict::NotIpsw, "LightTouch can't read that file."),
+        _ => return Check::new(Verdict::NotIpsw, "Chestnut can't read that file."),
     };
     if size == 0 {
         return Check::new(Verdict::NotIpsw, "That file is empty.");
@@ -178,7 +178,7 @@ pub fn classify(restore: &RestoreInfo, chosen: &Firmware, size: u64, sha1: Optio
         return with_file(Check::new(
             Verdict::UnknownVersion,
             format!(
-                "LightTouch doesn't know iOS {version} ({build}) for the {}. It can try it as iOS {}, but it may not \
+                "Chestnut doesn't know iOS {version} ({build}) for the {}. It can try it as iOS {}, but it may not \
                  work.",
                 chosen.device_name(),
                 chosen.label()
@@ -203,7 +203,7 @@ pub fn classify(restore: &RestoreInfo, chosen: &Firmware, size: u64, sha1: Optio
     };
     with_file(Check::new(
         Verdict::Unsupported,
-        format!("That IPSW is for a device LightTouch can't emulate ({what}, iOS {version})."),
+        format!("That IPSW is for a device Chestnut can't emulate ({what}, iOS {version})."),
     ))
 }
 
