@@ -39,10 +39,11 @@ permissions:
   contents: read
 
 concurrency:
-  # One build per pull request (or per branch of a manual run), and a new commit cancels the one it
-  # supersedes: the packages are per commit, so the older build's output can never be used, and left
-  # running it holds the only runner the next build needs.
-  group: guest-package-${{ github.event.pull_request.number || github.ref }}
+  # One build per pull request: a new commit cancels the one it supersedes, because the packages are
+  # per commit and the older output can never be used. A manual run gets a group of its own, so
+  # pressing "Run workflow" again never kills the build that is already running or waiting -- losing
+  # a place in the macOS queue is the one thing this workflow cannot afford.
+  group: guest-package-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
