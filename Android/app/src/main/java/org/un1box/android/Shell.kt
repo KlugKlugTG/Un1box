@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -173,12 +174,16 @@ internal fun ErrorBanner(message: String, onDismiss: () -> Unit, modifier: Modif
 internal fun ScreenAction(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tag: String? = null) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(64.dp).clip(CircleShape)
-            .drawBehind {
-                drawCircle(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.32f), Color.White.copy(alpha = 0.06f))))
-                drawCircle(Color.White.copy(alpha = 0.45f), radius = size.minDimension * 0.46f,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.2f))
-                drawCircle(Color.White.copy(alpha = 0.55f), radius = size.minDimension * 0.49f,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
+            .drawWithCache {
+                val disc = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.32f), Color.White.copy(alpha = 0.06f)))
+                onDrawBehind {
+                    drawCircle(disc)
+                    drawCircle(Color.White.copy(alpha = 0.45f), radius = size.minDimension * 0.46f,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.2f))
+                    drawCircle(Color.White.copy(alpha = 0.55f), radius = size.minDimension * 0.49f,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
+                }
             }
             .clickable(onClick = onClick).then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {

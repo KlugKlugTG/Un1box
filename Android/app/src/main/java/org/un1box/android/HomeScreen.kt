@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -126,13 +127,20 @@ private fun DeviceStage(host: GuestHost, screen: @Composable (Modifier) -> Unit)
     }
     // One static pool of light: a device standing on a desk, not a screensaver. The old pulsing
     // bloom asked for frames on an idle screen and made the home view read as a poster.
-    Box(Modifier.fillMaxSize().drawBehind {
-        drawRect(Brush.radialGradient(listOf(glow.copy(alpha = 0.09f), Color.Transparent),
-            center = Offset(size.width / 2f, size.height * 0.52f), radius = size.minDimension * 0.95f))
+    // drawWithCache, not drawBehind: the two brushes depend only on the box's size and the state's
+    // colour, so they are built when either changes rather than on every draw of the page.
+    Box(Modifier.fillMaxSize().drawWithCache {
+        val light = Brush.radialGradient(listOf(glow.copy(alpha = 0.09f), Color.Transparent),
+            center = Offset(size.width / 2f, size.height * 0.52f), radius = size.minDimension * 0.95f)
         // The radius matches the oval's half-width so the shadow reaches zero at its edge.
-        drawOval(Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.16f), Color.Transparent),
-            center = Offset(size.width / 2f, size.height * 0.94f), radius = size.width * 0.34f),
-            topLeft = Offset(size.width * 0.16f, size.height * 0.88f), size = androidx.compose.ui.geometry.Size(size.width * 0.68f, size.height * 0.10f))
+        val shadow = Brush.radialGradient(listOf(Color.Black.copy(alpha = 0.16f), Color.Transparent),
+            center = Offset(size.width / 2f, size.height * 0.94f), radius = size.width * 0.34f)
+        val shadowBox = Offset(size.width * 0.16f, size.height * 0.88f)
+        val shadowSize = androidx.compose.ui.geometry.Size(size.width * 0.68f, size.height * 0.10f)
+        onDrawBehind {
+            drawRect(light)
+            drawOval(shadow, topLeft = shadowBox, size = shadowSize)
+        }
     }, contentAlignment = Alignment.Center) {
         DeviceFrame(DeviceSkin.forBoard(host.selected?.board), enabled = host.running, button = host::button,
             screen = screen, modifier = Modifier.fillMaxSize(), haptics = host.settings.haptics,

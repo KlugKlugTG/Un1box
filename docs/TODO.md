@@ -119,6 +119,13 @@ iPad, iOS 7 (skipped for now).
   recorded run is the case this changes. Check the pixel report (`IT_GLES_FRAME_METRICS=1`) and the picture
   for a torn frame, and that `eglCreateSyncKHR`/`eglDupNativeFenceFDANDROID` exist on both phones: the
   engine prints `[gles-ahb] no native fence` once if they do not and falls back.
+- [x] No brush or test tag built per draw in the shell. The device page, the bars and the fullscreen
+  keys redrew their gradients from `drawBehind`, so every ripple, scroll and transition rebuilt the
+  same colour stops (and the device body rebuilt its side-button list, three `Regex` objects and the
+  tags from the labels). They now go through `drawWithCache { onDrawBehind { ... } }`, or `remember`
+  where the value depends on the skin rather than the size, and `tests/kotlin/run.py` fails on a
+  `Brush` constructor inside a per-draw lambda. What is left per frame is the draw itself; the
+  device body's chrome is drawn on the app's side and does not touch the guest's present path.
 - [ ] Presenter and vsync threads at `THREAD_PRIORITY_DISPLAY` (`display_priority.h`,
   `LT_PRESENT_PRIO=off` for A/B). Unmeasured: take the 1% low and the hitch count rather than the mean,
   on both phones, and check that the presenter preempting the vCPU costs the guest nothing.
