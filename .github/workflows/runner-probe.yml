@@ -36,6 +36,30 @@ jobs:
           xcodebuild -version
           xcrun ld -v
 
+  macos-15-intel:
+    name: probe macos-15-intel
+    runs-on: macos-15-intel
+    timeout-minutes: 8
+    steps:
+      - run: |
+          date -u
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcrun ld -v
+
+  macos-14:
+    name: probe macos-14
+    runs-on: macos-14
+    timeout-minutes: 8
+    steps:
+      - run: |
+          date -u
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcrun ld -v
+
   xcode-27:
     name: probe xcode-27
     runs-on: xcode-27
