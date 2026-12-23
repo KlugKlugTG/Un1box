@@ -185,7 +185,6 @@ private fun SupportBadge(support: Support) {
         Support.TESTED_SLOW -> Color(0xFFB26B00)
         Support.EXPERIMENTAL -> Color(0xFF8A5A00)
         Support.UNTESTED -> Ios6.InkSecondary
-        Support.DOESNT_START -> LtColors.Danger
     }
     Text(support.label, Modifier.padding(start = 12.dp).ios6Lacquer(RoundedCornerShape(9.dp),
         Ios6.GrayButtonTop, Ios6.GrayButtonBottom, Ios6.GrayButtonEdge)
@@ -276,7 +275,6 @@ private fun ColumnScope.PreparedCopyStep(state: PrepareState, busy: Boolean, onC
     if (firmware.support != Support.TESTED) Text("${firmware.support.label}: ${firmware.support.detail}", Modifier.padding(bottom = 12.dp),
         style = MaterialTheme.typography.bodySmall, color = when (firmware.support) {
             Support.UNTESTED -> MaterialTheme.colorScheme.onSurfaceVariant
-            Support.DOESNT_START -> MaterialTheme.colorScheme.error
             else -> LtColors.Warning
         })
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).ios6CellLacquer().padding(14.dp)) {

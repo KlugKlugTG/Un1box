@@ -17,11 +17,11 @@ tested only the iPad on 3.2, 3.2.2 and 4.2.1 and the iPod touch 2G on 2.2, 2.2.1
 | iPhone 4 (n90ap) | 6.1.3 (10B329) | its last iOS 6 (6.1.6 shipped only for the 3GS and iPod touch 4G); wide app range | not run off the Mac |
 
 Later: the iPhone 4 on 4.2.1/4.3.5 and the 3GS on 5.1.1 (Tested, slow), the iPod touch 3G 4.2.1 (Tested), the
-iPad, the iPod touch 1G and the original iPhone (never booted off the Mac), iOS 7 (skipped for now).
+iPad, iOS 7 (skipped for now).
 
 - [ ] Bring up the iPhone 4 on 6.1.3: prepare on Linux and the Poco, `compat.py` and `services.py` to `clean`.
-- [ ] iPod touch 1G / original iPhone white screen: the S5L8900's iBoot never boots the kernel after preparation
-  (upstream rechecked 2026-11-01). They now show **Doesn't start yet** in the app's device and version lists.
+- [x] iPod touch 1G / original iPhone white screen (2026-12-23): they boot and run iPhone OS 1 on a phone, so the
+  app's device and version lists mark them **Tested** (`firstGenerationBoards` in `FirmwareCatalog.kt`).
 - [ ] A validation run per target that a person doesn't have to watch, extending LT Bench and the
   compat harness (`tools/compat/`):
   1. Machine-readable results: LT Bench writes its results as JSON to its Documents folder, and the

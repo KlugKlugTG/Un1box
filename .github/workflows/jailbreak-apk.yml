@@ -24,8 +24,8 @@ name: Jailbreak APK
 #                 which is the point: one phone can keep a stock builder and a jailbreaking one. The price
 #                 is that the two do not share state -- devices are prepared again inside the new app.
 #   naming        the APK, the artifact and the release tag carry "jailbreak" / the "jb-" prefix, and the
-#                 version name reads "0.0.15-jailbreak", so a build can be told from the normal one by name
-#                 alone.
+#                 version name reads "9.0-jailbreak" ("app_version" input), so a build can be told from the
+#                 normal one by name alone.
 #
 # Everything else is the normal workflow's: release variant, ARM64 ANGLE provider, the serial-59 guest
 # tools, the Rust firmwarekit built here, and the same build steps -- the jailbreak APK is signed with the
@@ -71,6 +71,10 @@ on:
           - "true"
           - "false"
         default: "true"
+      app_version:
+        description: Version name the APK calls itself (Settings shows "Un1box <this>-jailbreak")
+        required: true
+        default: "9.0"
 
 permissions:
   actions: read
@@ -98,3 +102,4 @@ jobs:
       dependency_verification: ${{ inputs.dependency_verification }}
       create_release: ${{ inputs.create_release }}
       jailbreak: "true"
+      app_version: ${{ inputs.app_version }}

@@ -147,6 +147,10 @@ on:
           - "false"
           - "true"
         default: "false"
+      app_version:
+        description: Version name the APK calls itself (Settings shows "Un1box <this>")
+        required: true
+        default: "9.0"
   # The jailbreak build's entry point (jailbreak-apk.yml): the same build, with preparation passing
   # --jailbreak and libjbBz2.so shipped for it. Only the inputs that workflow sets are declared here; the rest
   # keep the workflow_dispatch defaults above.
@@ -186,6 +190,10 @@ on:
         description: Build the jailbreak APK (--jailbreak on every preparation, libjbBz2.so shipped)
         type: string
         default: "false"
+      app_version:
+        description: Version name the APK calls itself (Settings shows "Un1box <this>")
+        type: string
+        default: "9.0"
 
 permissions:
   actions: read
@@ -243,6 +251,7 @@ jobs:
       # gated on this: the Gradle property that carries --jailbreak and stages libjbBz2.so, the names below,
       # and the release tag. A normal run has "false".
       DECLARED_JAILBREAK: ${{ inputs.jailbreak || 'false' }}
+      DECLARED_APP_VERSION: ${{ inputs.app_version || '9.0' }}
       MESON: ${{ github.workspace }}/meson/bin/meson
 
     steps:
@@ -1185,6 +1194,7 @@ jobs:
             -PsourceReference="https://github.com/${GITHUB_REPOSITORY}/tree/${GITHUB_REF_NAME}" \
             -Pdebuggable="$DECLARED_DEBUGGABLE" \
             -Pjailbreak="$DECLARED_JAILBREAK" \
+            -PappVersion="$DECLARED_APP_VERSION" \
             "${angle_args[@]}" \
             ":app:assemble${DECLARED_VARIANT^}"
 
@@ -1256,6 +1266,7 @@ jobs:
             else
               echo "- ARM64 ANGLE provider: not packaged"
             fi
+            echo "- app version: Un1box $DECLARED_APP_VERSION (Settings > About)"
             echo "- variant: $DECLARED_VARIANT (debuggable: $DECLARED_DEBUGGABLE)"
             if [ "$DECLARED_JAILBREAK" = "true" ]; then
               echo "- application: org.un1box.android.jb, signed with the jailbreak keystore ($LT_JB_SIGNER_SHA256):"
