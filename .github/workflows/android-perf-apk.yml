@@ -1068,8 +1068,14 @@ jobs:
           engine() {
             local pgo_args=()
             if [ -n "${LT_ENGINE_PGO_PATH:-}" ]; then
+              # The pinned engine's build-engine.py appends --cflags by looking up its own argv with
+              #     args[args.index('--extra-cflags=-fPIC -DQEMU_IOS_PORTABLE_CRYPTO')]
+              # while the entry it stores ends with a space followed by LT_ENGINE_CFLAGS, so that
+              # index never matches and --cflags raises ValueError before configure runs. The same
+              # flags reach --extra-cflags through LT_ENGINE_CFLAGS, which the script appends without
+              # indexing anything; --ldflags has no such lookup and stays a flag.
+              export LT_ENGINE_CFLAGS="-fprofile-use=${LT_ENGINE_PGO_PATH} -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-backend-plugin"
               pgo_args=(
-                --cflags "-fprofile-use=${LT_ENGINE_PGO_PATH} -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-backend-plugin"
                 --ldflags "-fprofile-use=${LT_ENGINE_PGO_PATH} -Wl,-z,keep-text-section-prefix"
               )
             fi
