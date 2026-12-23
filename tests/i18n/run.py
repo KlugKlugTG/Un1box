@@ -35,7 +35,7 @@ ACTIVITY = SRC / "MainActivity.kt"
 # crash-report's own headings, and the glue the screens concatenate around a value.
 KEEP_ENGLISH = {
     "Un1box", "iOS", "iPad", "iPhone", "iPod", "Payload", "Info.plist", "Legacy Store",
-    "English", "简体中文", "Русский", "ANGLE", "ARM64", "x86-64", "HTTP", "GPU", "GL", "vCPU", "CPU",
+    "English", "简体中文", "Русский", "ANGLE", "ARM64", "Bluetooth", "x86-64", "HTTP", "GPU", "GL", "vCPU", "CPU",
     # glue a sentence is assembled from; the whole sentence is translated instead
     "Installing ", "Downloading ", " of ", "and ", " else ",
 }
@@ -45,7 +45,7 @@ SCREENS = [
     "DevicesSheet.kt", "DeviceDetails.kt", "FullscreenScreen.kt", "StoreScreen.kt",
     "StoreBrowse.kt", "StoreInstalled.kt", "StoreInstaller.kt", "LicenseDialog.kt",
     "InstallQueue.kt", "Shell.kt", "IpaPreflight.kt", "MainActivity.kt",
-    "Carrier.kt", "ScreenScaling.kt",
+    "Carrier.kt", "ScreenScaling.kt", "BluetoothScreen.kt",
 ]
 KEEP_PATTERNS = [
     # product, chip and model names stay as the hardware world writes them

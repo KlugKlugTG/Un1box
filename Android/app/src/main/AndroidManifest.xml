@@ -9,6 +9,16 @@
     <!-- Settings > Vibration: the phone vibrates while an emulated iPhone runs its vibration motor. -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Settings > Bluetooth: finding a phone, tablet or computer nearby, to pair with it and hand it a
+         file through Android's own Bluetooth share. A scan never needs the location, which is what
+         neverForLocation says; before Android 12 the system made discovery a location permission. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+    <!-- A phone without a radio still runs everything else, so Bluetooth is not required to install. -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <!-- The Jailbreak tab fetches package indexes from repositories the user types in, and those
          for these systems are http:// (Cydia's own sources are): Android refuses cleartext
          without this, which is what "Cleartext HTTP traffic to apt.saurik.com not permitted"

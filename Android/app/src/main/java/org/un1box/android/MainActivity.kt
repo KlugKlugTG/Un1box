@@ -488,6 +488,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                         Screen.SETTINGS -> SettingsScreen(this@MainActivity) { overlay = null }
                         Screen.CARRIER -> CarrierScreen(this@MainActivity) { overlay = null }
                         Screen.SCREEN_SCALING -> ScreenScalingScreen(this@MainActivity) { overlay = null }
+                        Screen.BLUETOOTH -> BluetoothScreen { overlay = null }
                         Screen.DETAILS -> detailsDevice?.let { DeviceDetails(it) { overlay = null; openDevices() } }
                         Screen.STORE -> StoreScreen(store, running = status == "running" && muxSocket.isNotEmpty(),
                             onPickLocal = { localIpa.launch(arrayOf("application/octet-stream", "*/*")) }) { overlay = null }
