@@ -23,6 +23,17 @@ on:
         description: Engine branch, tag or commit
         required: true
         default: 7d0501f050b1e6ae69ffafc75b477335347eb567
+      runner:
+        description: >-
+          Runner to build on. xcode-27 is GitHub's hosted macOS 27 image (the only hosted one with
+          Xcode 27); macos-26 and macos-15 have Xcode 26 and fail the toolchain check; a self-hosted
+          label works if that Mac has Xcode 27.1.
+        required: true
+        default: xcode-27
+      xcode:
+        description: Xcode version on the runner, e.g. 27.1 (empty uses the runner's default)
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -50,18 +61,51 @@ jobs:
     name: Build guest itpacks only
     needs: confirm
     if: always() && needs.confirm.result != 'failure' && needs.confirm.result != 'cancelled'
-    # Xcode 27.1's linker emits no lazy binds; the legacy iOS linker rewrite rejects those from Xcode 26.
-    runs-on: xcode-27
+    # The guest binaries need Xcode 27.1's ld, and no other hosted image has it. Xcode 26's linker
+    # calls other images through lazy stubs (__picsymbolstub4/__stub_helper), which
+    # `machotool mkold --legacy` refuses with "has lazy binds" -- and an OpenGLES built that way
+    # crash-loops SpringBoard on the guest (contrib/armv6-toolchain/README.md, "Command Line Tools
+    # alone"). GitHub's `xcode-27` image is macOS 27 with 27.1 as its default Xcode; the check below
+    # turns a wrong runner into a one-minute failure instead of a ninety-minute one.
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner || 'xcode-27' }}
     timeout-minutes: 120
     env:
       ENGINE_REPO: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_repository || 'KlugKlugTG/qemu-ios' }}
       ENGINE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_ref || '7d0501f050b1e6ae69ffafc75b477335347eb567' }}
       GH_TOKEN: ${{ github.token }}
-      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
 
     steps:
       - name: Check out Un1box and the patch series
         uses: actions/checkout@v4
+
+      - name: Select the Xcode to build with
+        if: github.event_name == 'workflow_dispatch' && inputs.xcode != ''
+        run: |
+          set -euo pipefail
+          app="/Applications/Xcode_${{ inputs.xcode }}.app"
+          if [ ! -d "$app" ]; then
+            echo "::error::This runner has no $app. It has: $(ls -d /Applications/Xcode*.app 2>/dev/null | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=$app/Contents/Developer" >> "$GITHUB_ENV"
+
+      - name: Check the runner's toolchain
+        run: |
+          set -euo pipefail
+          echo "runner: $(uname -m) $(sw_vers -productVersion)"
+          ls -d /Applications/Xcode*.app | sort | tr '\n' ' '; echo
+          echo "selected: $(xcode-select -p)"
+          xcodebuild -version
+          xcrun ld -v
+          xcode="$(xcodebuild -version | sed -nE 's/^Xcode ([0-9][0-9.]*).*/\1/p')"
+          major="${xcode%%.*}"
+          minor="$(printf '%s' "${xcode#*.}" | cut -d. -f1)"
+          if [ -z "$xcode" ] || [ "${major:-0}" -lt 27 ] ||
+             { [ "${major:-0}" -eq 27 ] && [ "${minor:-0}" -lt 1 ]; }; then
+            echo "::error::This runner builds with Xcode ${xcode:-unknown}, and the guest binaries need 27.1's ld. Xcode 26 links through lazy stubs (__picsymbolstub4/__stub_helper), which machotool mkold refuses with \"has lazy binds\", and the OpenGLES it produces crash-loops SpringBoard on the guest (contrib/armv6-toolchain/README.md). Run this on xcode-27 (GitHub's macOS 27 image, whose default Xcode is 27.1), or on a self-hosted Mac with Xcode 27.1 selected."
+            exit 1
+          fi
+          echo "Xcode $xcode: its linker is the one the legacy armv6 link needs"
 
       - name: Check engine patch defaults
         run: python3 tests/engine-patches/run.py
@@ -103,9 +147,7 @@ jobs:
       - name: Prepare the guest build tools
         timeout-minutes: 20
         run: |
-          xcodebuild -version
           xcrun --find clang
-          xcrun ld -v
           if ! command -v ldid >/dev/null; then brew install ldid; fi
           if ! command -v jq >/dev/null; then brew install jq; fi
 
