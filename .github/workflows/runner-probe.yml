@@ -3,8 +3,8 @@ name: Runner probe (temporary)
 # Which hosted macOS images can actually get a machine for this repository right now?
 # Every job is the same three commands, so the only difference is the image label.
 on:
-  push:
-    branches: [arena/8372a051-un1box]
+  # Manual only: push it as-is when a macOS job will not start, and the label that gets a machine
+  # within minutes is the one to build on. It reads the same queue the real build reads.
   workflow_dispatch:
 
 concurrency:
