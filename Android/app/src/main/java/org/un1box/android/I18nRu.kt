@@ -218,6 +218,7 @@ internal object I18nRu {
         put("Send with", "Отправить через")
         put("Scan", "Сканировать")
         put("Tap Scan to look for devices nearby.", "Нажмите «Сканировать», чтобы найти устройства рядом.")
+        put("This is your phone's Bluetooth, not the emulated device's. The iPod or iPhone inside Un1box has a Bluetooth chip of its own, and nothing outside it can be paired: iOS's Bluetooth settings keep searching and find nothing.", "Это Bluetooth вашего телефона, а не эмулируемого устройства. У iPod или iPhone внутри Un1box свой Bluetooth-чип, и снаружи к нему ничего не подключить: настройки Bluetooth в iOS будут искать и ничего не найдут.")
         put("Add device", "Добавить устройство")
         put("Background", "Фон")
         put("Camera off", "Камера выключена")

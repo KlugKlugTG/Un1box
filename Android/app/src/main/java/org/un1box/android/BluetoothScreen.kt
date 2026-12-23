@@ -45,6 +45,11 @@ internal fun BluetoothScreen(onBack: () -> Unit) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Ios6NavBar("Bluetooth", start = { Ios6BackButton("Back", onBack, tag = "bluetooth_back") })
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).testTag("bluetooth_settings")) {
+                // The page a person actually opens first is iOS's own Bluetooth settings, inside the emulated
+                // device, and that one searches forever: say which Bluetooth this is before anything else.
+                Text("This is your phone's Bluetooth, not the emulated device's. The iPod or iPhone inside Un1box has a Bluetooth chip of its own, and nothing outside it can be paired: iOS's Bluetooth settings keep searching and find nothing.",
+                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SettingsGroup("Bluetooth") {
                     SwitchRow(LtIcons.Bluetooth, "Bluetooth", "Find a phone, tablet or computer near you", radio.enabled, "bluetooth_toggle") { on ->
                         if (!on) radio.stop()

@@ -218,6 +218,7 @@ internal object I18nZh {
         put("Send with", "发送方式")
         put("Scan", "扫描")
         put("Tap Scan to look for devices nearby.", "点“扫描”查找附近的设备。")
+        put("This is your phone's Bluetooth, not the emulated device's. The iPod or iPhone inside Un1box has a Bluetooth chip of its own, and nothing outside it can be paired: iOS's Bluetooth settings keep searching and find nothing.", "这是手机的蓝牙，不是模拟设备的蓝牙。Un1box 里的 iPod 或 iPhone 有自己的蓝牙芯片，外面没有设备能和它配对：iOS 的蓝牙设置会一直搜索，什么也找不到。")
         put("Add device", "添加设备")
         put("Background", "背景")
         put("Camera off", "摄像头已关闭")
