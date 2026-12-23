@@ -310,8 +310,11 @@ jobs:
             else
               # Search every branch. The guest package is reusable when its patch and build recipe
               # match; requiring the APK PR's branch misses valid artifacts from an earlier PR.
+              # A cancelled run still carries serial 59 when its packaging job finished before the
+              # cancel (which is how serial 59 was made), and the checks below are what decide
+              # reuse: the artifact, its ENGINE_REVISION, the patches and the package recipe.
               CANDIDATES="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?per_page=100" \
-                --jq '.workflow_runs[] | select(.conclusion == "success") | .id')"
+                --jq '.workflow_runs[] | select(.conclusion == "success" or .conclusion == "cancelled") | .id')"
             fi
 
             while IFS= read -r RUN_ID; do
