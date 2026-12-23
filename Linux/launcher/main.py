@@ -35,14 +35,14 @@ def main():
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
-        messagebox.showerror("LightTouch already open", "Use the existing LightTouch launcher for this library.", parent=window)
+        messagebox.showerror("Chestnut already open", "Use the existing Chestnut launcher for this library.", parent=window)
         window.destroy()
         return 1
     try:
         Launcher(window, args)
         window.mainloop()
     except (SetupError, OSError) as error:
-        messagebox.showerror("LightTouch", str(error), parent=window)
+        messagebox.showerror("Chestnut", str(error), parent=window)
         window.destroy()
         return 1
     finally:

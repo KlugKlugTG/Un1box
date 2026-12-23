@@ -403,7 +403,7 @@ mod tests {
         let mut w = Writer::create(&path, 2 * CLUSTER * L2_ENTRIES).unwrap();
         let a: Vec<u8> = (0..70000u32).map(|i| (i * 7 % 256) as u8).collect();
         w.put(CLUSTER * L2_ENTRIES + 4000, &a).unwrap();
-        w.put(3, b"LightTouch").unwrap();
+        w.put(3, b"Chestnut").unwrap();
         w.finish().unwrap();
         let digest = hex::encode(Sha256::digest(std::fs::read(&path).unwrap()));
         assert_eq!(digest, GOLDEN);

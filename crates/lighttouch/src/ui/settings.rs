@@ -280,7 +280,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                     &p,
                     icons::DOWNLOAD,
                     "Export logs",
-                    "Saves LightTouch's logs and a summary of this computer as a zip, to attach to a problem report",
+                    "Saves Chestnut's logs and a summary of this computer as a zip, to attach to a problem report",
                     |ui| {
                         export_logs = widgets::tonal_enabled(
                             ui,
@@ -291,7 +291,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                         .clicked();
                     },
                 );
-                widgets::setting_row(ui, &p, icons::FILE, "Log folder", "Where LightTouch keeps its logs", |ui| {
+                widgets::setting_row(ui, &p, icons::FILE, "Log folder", "Where Chestnut keeps its logs", |ui| {
                     if widgets::tonal(ui, &p, "Open folder").clicked() {
                         let dir = app.model.dirs.logs();
                         let _ = std::fs::create_dir_all(&dir);
@@ -348,11 +348,11 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                     ui,
                     &p,
                     icons::INFO,
-                    &format!("LightTouch {}", env!("CARGO_PKG_VERSION")),
+                    &format!("Chestnut {}", env!("CARGO_PKG_VERSION")),
                     "Free software under the GNU GPL, version 2 or later",
                     |ui| {
                         if widgets::tonal(ui, &p, "Source code").clicked() {
-                            open_path(std::path::Path::new("https://github.com/blake-lucas/LightTouch"));
+                            open_path(std::path::Path::new("https://github.com/blake-lucas/Chestnut"));
                         }
                     },
                 );
@@ -361,7 +361,7 @@ pub fn show(app: &mut App, ui: &mut Ui) {
                     &p,
                     icons::FILE,
                     "Open source licenses",
-                    "The components LightTouch includes and their licenses",
+                    "The components Chestnut includes and their licenses",
                     |ui| {
                         if widgets::tonal(ui, &p, "View").clicked() {
                             app.page = Page::Licenses;

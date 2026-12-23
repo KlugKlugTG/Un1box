@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -97,21 +98,29 @@ internal val LocalIosBottomInset = compositionLocalOf { 0.dp }
  * fine vertical lines, almost no sheen. The texture is only here to keep a large empty page from
  * looking like flat plastic, so it stays a hair above the base wash.
  */
-internal fun Modifier.ios6Pinstripe(dark: Boolean): Modifier = drawBehind {
+internal fun Modifier.ios6Pinstripe(dark: Boolean): Modifier = drawWithCache {
     val top = if (dark) Ios6.PageDarkTop else Ios6.PageTop
     val bottom = if (dark) Ios6.PageDarkBottom else Ios6.PageBottom
-    drawRect(Brush.verticalGradient(listOf(top, bottom)))
-    val step = 4.dp.toPx()
-    var x = 0f
-    while (x < size.width) {
-        drawLine(Color.White.copy(alpha = if (dark) 0.010f else 0.085f), Offset(x, 0f), Offset(x, size.height), 1f)
-        drawLine(Color.Black.copy(alpha = if (dark) 0.035f else 0.014f), Offset(x + step / 2f, 0f), Offset(x + step / 2f, size.height), 1f)
-        x += step
-    }
+    // The two washes depend on the theme, not on the page's size or on a frame: built with the layer.
+    val paper = Brush.verticalGradient(listOf(top, bottom))
     // One full-height stop: the page is lit a little from above, and nothing else.
-    drawRect(Brush.verticalGradient(
+    val sheen = Brush.verticalGradient(
         0f to Color.White.copy(alpha = if (dark) 0.012f else 0.035f),
-        0.35f to Color.Transparent))
+        0.35f to Color.Transparent)
+    // The lines are a stroke per strip, so they stay in the draw; only their colours are hoisted.
+    val light = Color.White.copy(alpha = if (dark) 0.010f else 0.085f)
+    val shade = Color.Black.copy(alpha = if (dark) 0.035f else 0.014f)
+    val step = 4.dp.toPx()
+    onDrawBehind {
+        drawRect(paper)
+        var x = 0f
+        while (x < size.width) {
+            drawLine(light, Offset(x, 0f), Offset(x, size.height), 1f)
+            drawLine(shade, Offset(x + step / 2f, 0f), Offset(x + step / 2f, size.height), 1f)
+            x += step
+        }
+        drawRect(sheen)
+    }
 }
 
 /**
@@ -119,14 +128,19 @@ internal fun Modifier.ios6Pinstripe(dark: Boolean): Modifier = drawBehind {
  * above and no drawn ornament at all. Two washes are enough; rings and coloured glows read as
  * an illustration of water rather than the thing itself.
  */
-internal fun Modifier.ios6Wallpaper(): Modifier = drawBehind {
-    drawRect(Brush.verticalGradient(listOf(Color(0xFF23486B), Color(0xFF102942), Color(0xFF071522))))
-    drawRect(Brush.radialGradient(listOf(Color(0xFF5C8FB6).copy(alpha = 0.16f), Color.Transparent),
-        center = Offset(size.width * 0.38f, size.height * 0.20f), radius = size.maxDimension * 0.9f))
-    drawRect(Brush.verticalGradient(
+internal fun Modifier.ios6Wallpaper(): Modifier = drawWithCache {
+    val water = Brush.verticalGradient(listOf(Color(0xFF23486B), Color(0xFF102942), Color(0xFF071522)))
+    val glow = Brush.radialGradient(listOf(Color(0xFF5C8FB6).copy(alpha = 0.16f), Color.Transparent),
+        center = Offset(size.width * 0.38f, size.height * 0.20f), radius = size.maxDimension * 0.9f)
+    val foot = Brush.verticalGradient(
         0f to Color.Transparent,
         0.58f to Color.Transparent,
-        1f to Color.Black.copy(alpha = 0.26f)))
+        1f to Color.Black.copy(alpha = 0.26f))
+    onDrawBehind {
+        drawRect(water)
+        drawRect(glow)
+        drawRect(foot)
+    }
 }
 
 /**
@@ -135,17 +149,21 @@ internal fun Modifier.ios6Wallpaper(): Modifier = drawBehind {
  * it; painting it across half the control is what makes a hand-drawn theme look like a mock-up.
  */
 internal fun Modifier.ios6Lacquer(shape: Shape, top: Color, bottom: Color, edge: Color, gloss: Float = 1f): Modifier =
-    this.clip(shape).drawBehind {
-        drawRect(Brush.verticalGradient(listOf(top, bottom)))
-        if (gloss > 0f) {
-            drawRect(Brush.verticalGradient(
-                0f to Color.White.copy(alpha = 0.26f * gloss),
-                0.22f to Color.White.copy(alpha = 0.10f * gloss),
-                0.24f to Color.Transparent,
-                1f to Color.Black.copy(alpha = 0.06f * gloss)))
+    this.clip(shape).drawWithCache {
+        val lacquer = Brush.verticalGradient(listOf(top, bottom))
+        val glossBand = Brush.verticalGradient(
+            0f to Color.White.copy(alpha = 0.26f * gloss),
+            0.22f to Color.White.copy(alpha = 0.10f * gloss),
+            0.24f to Color.Transparent,
+            1f to Color.Black.copy(alpha = 0.06f * gloss))
+        onDrawBehind {
+            drawRect(lacquer)
+            if (gloss > 0f) {
+                drawRect(glossBand)
+            }
+            drawLine(Color.White.copy(alpha = 0.34f * gloss), Offset(0f, 1f), Offset(size.width, 1f), 1f)
+            drawLine(Color.Black.copy(alpha = 0.22f * gloss), Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1f)
         }
-        drawLine(Color.White.copy(alpha = 0.34f * gloss), Offset(0f, 1f), Offset(size.width, 1f), 1f)
-        drawLine(Color.Black.copy(alpha = 0.22f * gloss), Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1f)
     }.border(1.dp, edge, shape)
 
 /**
@@ -222,15 +240,19 @@ internal fun Ios6NavBar(
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Row(
             modifier.fillMaxWidth().height(if (subtitle != null) 58.dp else 44.dp)
-                .drawBehind {
-                    drawRect(Brush.verticalGradient(listOf(top, mid, bottom)))
-                    drawRect(Brush.verticalGradient(
+                .drawWithCache {
+                    val bar = Brush.verticalGradient(listOf(top, mid, bottom))
+                    val gloss = Brush.verticalGradient(
                         0f to Color.White.copy(alpha = 0.22f),
                         0.20f to Color.White.copy(alpha = 0.07f),
                         0.22f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.08f)))
-                    drawLine(Color.White.copy(alpha = 0.30f), Offset(0f, 1f), Offset(size.width, 1f), 1f)
-                    drawLine(Color.Black.copy(alpha = 0.45f), Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1f)
+                        1f to Color.Black.copy(alpha = 0.08f))
+                    onDrawBehind {
+                        drawRect(bar)
+                        drawRect(gloss)
+                        drawLine(Color.White.copy(alpha = 0.30f), Offset(0f, 1f), Offset(size.width, 1f), 1f)
+                        drawLine(Color.Black.copy(alpha = 0.45f), Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1f)
+                    }
                 }
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -356,9 +378,11 @@ internal fun Ios6Separator(modifier: Modifier = Modifier, inset: Dp = 0.dp, dark
 internal fun Modifier.ios6TableRow(dark: Boolean = Ios6.isDark(), separator: Boolean = true,
                                    inset: Dp = 12.dp,
                                    background: Color = Ios6.cell(dark)): Modifier =
-    this.background(background).drawBehind {
-        if (separator) drawLine(Ios6.separator(dark), Offset(inset.toPx(), size.height - 0.5f),
-            Offset(size.width, size.height - 0.5f), 1f)
+    this.background(background).drawWithCache {
+        onDrawBehind {
+            if (separator) drawLine(Ios6.separator(dark), Offset(inset.toPx(), size.height - 0.5f),
+                Offset(size.width, size.height - 0.5f), 1f)
+        }
     }
 
 // ---------------------------------------------------------------- bars and tables
@@ -371,10 +395,13 @@ internal data class Ios6TabItem(val label: String, val icon: ImageVector)
 internal fun Ios6TabBar(items: List<Ios6TabItem>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier,
                         tags: Map<Int, String> = emptyMap()) {
     Row(modifier.fillMaxWidth().height(49.dp)
-        .drawBehind {
-            drawRect(Brush.verticalGradient(listOf(Ios6.TabTop, Ios6.TabBottom)))
-            drawLine(Color.White.copy(alpha = 0.18f), Offset(0f, 1f), Offset(size.width, 1f), 1f)
-            drawLine(Color.Black, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1f)
+        .drawWithCache {
+            val bar = Brush.verticalGradient(listOf(Ios6.TabTop, Ios6.TabBottom))
+            onDrawBehind {
+                drawRect(bar)
+                drawLine(Color.White.copy(alpha = 0.18f), Offset(0f, 1f), Offset(size.width, 1f), 1f)
+                drawLine(Color.Black, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1f)
+            }
         },
         verticalAlignment = Alignment.CenterVertically) {
         items.forEachIndexed { index, item ->
@@ -382,12 +409,15 @@ internal fun Ios6TabBar(items: List<Ios6TabItem>, selected: Int, onSelect: (Int)
             Column(
                 Modifier.weight(1f).fillMaxHeight()
                     // iOS 6 lights the chosen tab itself; it does not slide a pill under it.
-                    .then(if (isSelected) Modifier.drawBehind {
-                        drawRect(Brush.verticalGradient(
+                    .then(if (isSelected) Modifier.drawWithCache {
+                        val lit = Brush.verticalGradient(
                             0f to Color.White.copy(alpha = 0.12f),
                             0.30f to Color.White.copy(alpha = 0.03f),
-                            1f to Color.Black.copy(alpha = 0.14f)))
-                        drawLine(Color.White.copy(alpha = 0.12f), Offset(0f, 0f), Offset(size.width, 0f), 1f)
+                            1f to Color.Black.copy(alpha = 0.14f))
+                        onDrawBehind {
+                            drawRect(lit)
+                            drawLine(Color.White.copy(alpha = 0.12f), Offset(0f, 0f), Offset(size.width, 0f), 1f)
+                        }
                     } else Modifier)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (!isSelected) onSelect(index) }
                     .then(tags[index]?.let { Modifier.testTag(it) } ?: Modifier)
@@ -449,9 +479,15 @@ internal fun Ios6Switch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?,
             enabled = enabled && onCheckedChange != null, role = Role.Switch) { onCheckedChange?.invoke(it) }
         .then(if (tag != null) Modifier.testTag(tag) else Modifier)
         .alpha(if (enabled) 1f else 0.5f)) {
-        Box(Modifier.fillMaxSize().drawBehind {
-            drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.20f), 0.42f to Color.White.copy(alpha = 0.04f), 0.43f to Color.Transparent))
-            drawLine(Color.White.copy(alpha = 0.30f), Offset(0f, 1.5f), Offset(size.width, 1.5f), 1f)
+        Box(Modifier.fillMaxSize().drawWithCache {
+            val fill = Brush.verticalGradient(
+                0f to Color.White.copy(alpha = 0.20f),
+                0.42f to Color.White.copy(alpha = 0.04f),
+                0.43f to Color.Transparent)
+            onDrawBehind {
+                drawRect(fill)
+                drawLine(Color.White.copy(alpha = 0.30f), Offset(0f, 1.5f), Offset(size.width, 1.5f), 1f)
+            }
         })
         Text(if (checked) "ON" else "OFF", Modifier.align(if (checked) Alignment.CenterStart else Alignment.CenterEnd)
             .padding(start = if (checked) 7.dp else 0.dp, end = if (checked) 0.dp else 7.dp),
@@ -460,9 +496,13 @@ internal fun Ios6Switch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?,
         Box(Modifier.offset(x = (2f + offset).dp, y = 2.dp).size(27.dp).clip(CircleShape)
             .background(Brush.verticalGradient(listOf(Ios6.SwitchKnobTop, Ios6.SwitchKnobBottom)))
             .border(1.dp, Color(0xFF7C7C82), CircleShape)
-            .drawBehind {
-                drawCircle(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.Transparent), 0f, size.height * 0.6f))
-                drawLine(Color.White.copy(alpha = 0.55f), Offset(size.width * 0.18f, 1f), Offset(size.width * 0.82f, 1f), 1f)
+            .drawWithCache {
+                val catch = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.Transparent),
+                    0f, size.height * 0.6f)
+                onDrawBehind {
+                    drawCircle(catch)
+                    drawLine(Color.White.copy(alpha = 0.55f), Offset(size.width * 0.18f, 1f), Offset(size.width * 0.82f, 1f), 1f)
+                }
             })
     }
 }
@@ -554,15 +594,17 @@ internal fun Ios6ProgressBar(progress: Float?, modifier: Modifier = Modifier, he
         val fraction = progress?.coerceIn(0f, 1f)
         Box(Modifier.fillMaxHeight().fillMaxWidth(fraction ?: 1f).clip(RoundedCornerShape(height / 2))
             .background(Brush.verticalGradient(listOf(Ios6.ButtonTop, Ios6.ButtonMid, Ios6.ButtonBottom)))
-            .drawBehind {
-                drawLine(Color.White.copy(alpha = 0.65f), Offset(1f, 1.5f), Offset(size.width - 1f, 1.5f), 1.4f)
-                if (fraction == null) {
-                    // The candy stripes only move while the length is unknown.
-                    val stripe = 12.dp.toPx()
-                    var x = -stripe + shift * stripe * 2
-                    while (x < size.width) {
-                        drawLine(Color.White.copy(alpha = 0.18f), Offset(x, size.height), Offset(x + stripe, 0f), stripe / 2.2f)
-                        x += stripe * 2
+            .drawWithCache {
+                onDrawBehind {
+                    drawLine(Color.White.copy(alpha = 0.65f), Offset(1f, 1.5f), Offset(size.width - 1f, 1.5f), 1.4f)
+                    if (fraction == null) {
+                        // The candy stripes only move while the length is unknown.
+                        val stripe = 12.dp.toPx()
+                        var x = -stripe + shift * stripe * 2
+                        while (x < size.width) {
+                            drawLine(Color.White.copy(alpha = 0.18f), Offset(x, size.height), Offset(x + stripe, 0f), stripe / 2.2f)
+                            x += stripe * 2
+                        }
                     }
                 }
             })

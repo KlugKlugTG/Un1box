@@ -17,11 +17,11 @@ pub fn describe(data: &Path, library: &Path) -> Vec<(&'static str, String)> {
         lines.push(("Memory", gib(bytes)));
     }
     if let Some(bytes) = free_bytes(data) {
-        lines.push(("Free storage", format!("{} where LightTouch keeps its data", gib(bytes))));
+        lines.push(("Free storage", format!("{} where Chestnut keeps its data", gib(bytes))));
     }
     if !library.starts_with(data) {
         if let Some(bytes) = free_bytes(library) {
-            lines.push(("Free storage for devices", format!("{} where LightTouch keeps its devices", gib(bytes))));
+            lines.push(("Free storage for devices", format!("{} where Chestnut keeps its devices", gib(bytes))));
         }
     }
     #[cfg(target_os = "linux")]

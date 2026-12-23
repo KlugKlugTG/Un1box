@@ -269,7 +269,7 @@ pub fn prepare(source: &Path, destination: &Path, target: &Target) -> Result<Ipa
     let mut zip = Zip::open(source)?;
     let unpacked: u64 = zip.entries.iter().map(|e| e.size).sum();
     if unpacked > MAX_UNPACKED {
-        return fail("The unpacked IPA is larger than LightTouch supports.");
+        return fail("The unpacked IPA is larger than Chestnut supports.");
     }
     let mut names = std::collections::HashSet::new();
     for index in 0..zip.entries.len() {

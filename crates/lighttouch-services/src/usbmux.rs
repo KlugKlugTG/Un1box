@@ -62,8 +62,8 @@ impl Mux {
     }
 
     fn exchange(&self, io: &mut dyn Io, mut request: Dictionary) -> Result<Dictionary> {
-        request.insert("ClientVersionString".into(), "LightTouch".into());
-        request.insert("ProgName".into(), "LightTouch".into());
+        request.insert("ClientVersionString".into(), "Chestnut".into());
+        request.insert("ProgName".into(), "Chestnut".into());
         let body = to_xml(&Value::Dictionary(request))?;
         let mut header = Vec::with_capacity(16 + body.len());
         header.extend_from_slice(&(16 + body.len() as u32).to_le_bytes());

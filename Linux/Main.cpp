@@ -912,7 +912,7 @@ static int frontend(const Options &o, int argc, char **argv) {
     SDL_Renderer *&renderer = sdl.renderer;
     SDL_Texture *&texture = sdl.texture;
     SDL_AudioDeviceID &sound = sdl.sound;
-    std::string last_window_title = "LightTouch - starting";
+    std::string last_window_title = "Chestnut - starting";
     auto set_window_title = [&](const std::string &title) {
         if (window && title != last_window_title) {
             SDL_SetWindowTitle(window, title.c_str());
@@ -1007,7 +1007,7 @@ static int frontend(const Options &o, int argc, char **argv) {
                       << " total=" << progress.total << " phase=" << lt::admission_phase_name(progress.phase)
                       << " worker_pid=" << pid << " start_ticks=" << child.ticks << std::endl;
             if (window) {
-                const std::string title = "LightTouch - validating prepared device: " + std::to_string(progress.done) +
+                const std::string title = "Chestnut - validating prepared device: " + std::to_string(progress.done) +
                                           "/" + std::to_string(progress.total) + " bytes - Escape cancels";
                 set_window_title(title);
             }
@@ -1036,7 +1036,7 @@ static int frontend(const Options &o, int argc, char **argv) {
     std::cout << "admission hello_verified_observed_monotonic_ns=" << now_ns() << " worker_pid=" << pid
               << " start_ticks=" << child.ticks << " mapping_bytes=" << hello.mapping_bytes
               << "; guest readiness still pending" << std::endl;
-    set_window_title("LightTouch - starting guest");
+    set_window_title("Chestnut - starting guest");
     struct Mapping {
         const void *p;
         size_t n;
@@ -1316,7 +1316,7 @@ static int frontend(const Options &o, int argc, char **argv) {
                           << " pcm_epoch=" << update.audio_epoch << " pcm_command=" << update.audio_command
                           << " pcm_underruns=unavailable pcm_physical_audibility=unobserved" << std::endl;
                 if (window) {
-                    std::string title = "LightTouch - " + std::string(s.state == LT_RUNNING    ? "running"
+                    std::string title = "Chestnut - " + std::string(s.state == LT_RUNNING    ? "running"
                                                                       : s.state == LT_PAUSED   ? "paused"
                                                                       : s.state == LT_STOPPING ? "stopping"
                                                                       : s.state == LT_STARTING ? "starting"
@@ -1692,7 +1692,7 @@ int main(int argc, char **argv) {
             return 0;
         return o.worker ? worker(o) : frontend(o, argc, argv);
     } catch (const std::exception &e) {
-        std::cerr << "LightTouch: " << e.what() << "\n";
+        std::cerr << "Chestnut: " << e.what() << "\n";
         return 1;
     }
 }

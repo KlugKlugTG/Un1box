@@ -1,7 +1,7 @@
 //! The preparation's boots (the keybag and seal one-shots): the engine run headless on one QEMU command line, in a
 //! process of its own (`firmwarekit oneshot`), while the serial log and the clock are watched here.
 //!
-//!   firmwarekit oneshot LightTouch -M <machine,...> -serial file:<log> ...   (argv as boot.rs makes it)
+//!   firmwarekit oneshot Chestnut -M <machine,...> -serial file:<log> ...   (argv as boot.rs makes it)
 //!   firmwarekit oneshot '{"mode":{"machines":{}}}'                         (the machine listing)
 //!
 //! The helper is this program itself unless `create --helper` names another launcher. A helper quits QEMU cleanly

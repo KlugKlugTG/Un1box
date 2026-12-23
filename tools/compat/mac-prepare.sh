@@ -1,9 +1,9 @@
 #!/bin/zsh
 # Prepare an upstream-made base for a catalog id: prep.sh ID IPSW_URL
 set -e
-cd ~/Documents/LightTouch-Compat
+cd ~/Documents/Chestnut-Compat
 ID=$1; URL=$2
-if [ ! -d app/"Light Touch.app" ]; then
+if [ ! -d app/"Chestnut.app" ]; then
   mkdir -p app && cd app
   curl -fL -o lt.zip https://github.com/samhenrigold/LightTouchMac/releases/download/v1.0-2026.10.20b/LightTouchMac-universal.zip
   ditto -x -k lt.zip . && rm lt.zip && cd ..

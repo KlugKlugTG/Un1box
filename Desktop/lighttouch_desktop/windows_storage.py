@@ -169,7 +169,7 @@ class _Api:
                     if kind not in (0, 1): raise OSError("Unsupported Windows folder access rule; files were retained.")
                     entries.append((kind, self.sid(ace.value + 8)))
             if not private_acl(self.sid(owner), control.value, entries, self.user_sid):
-                raise OSError("Device data requires a private folder owned by this user. Choose a new LightTouch data folder; existing files were retained.")
+                raise OSError("Device data requires a private folder owned by this user. Choose a new Chestnut data folder; existing files were retained.")
         finally: self.free(descriptor)
 
     def checked_handle(self, path, access, disposition, directory=False, security=None):
@@ -193,7 +193,7 @@ class WindowsStorage(StorageOps):
     def _local(self, path):
         root = PureWindowsPath(path).anchor
         if root.startswith("\\\\") or self.api.drive(root) != 3:
-            raise OSError("Writable LightTouch data requires a local fixed Windows drive.")
+            raise OSError("Writable Chestnut data requires a local fixed Windows drive.")
 
     @contextmanager
     def _directories(self, path, create=False, private=False):
@@ -261,7 +261,7 @@ class WindowsStorage(StorageOps):
 
     def flush_file(self, fd):
         import msvcrt
-        if not self.api.flush(msvcrt.get_osfhandle(fd)): self.api.fail("Cannot flush LightTouch metadata.")
+        if not self.api.flush(msvcrt.get_osfhandle(fd)): self.api.fail("Cannot flush Chestnut metadata.")
 
     def make_sparse(self, fd):
         # FSCTL_SET_SPARSE: an iPod touch 4G NAND image is 17 GiB of mostly unwritten pages.
@@ -283,7 +283,7 @@ class WindowsStorage(StorageOps):
             try: fd = self.open_regular(destination, os.O_RDWR | os.O_BINARY)
             except FileNotFoundError: pass
             else: os.close(fd)
-            if not self.api.move(source, destination, 1 | 8): self.api.fail("Cannot durably replace LightTouch metadata; prior data was retained.")
+            if not self.api.move(source, destination, 1 | 8): self.api.fail("Cannot durably replace Chestnut metadata; prior data was retained.")
 
     def immutable_base(self, path, attributes):
         # Windows directory READONLY is decorative; it does not stop creating

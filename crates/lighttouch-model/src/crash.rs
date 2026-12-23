@@ -96,7 +96,7 @@ fn engine_hint(engine: &[String]) -> Option<String> {
     for line in engine.iter().rev() {
         if let Some((name, id)) = unhandled(line) {
             return Some(format!(
-                "The emulator's log shows the app called {name} (id {id}), a graphics function LightTouch doesn't \
+                "The emulator's log shows the app called {name} (id {id}), a graphics function Chestnut doesn't \
                  support yet, and got 0 back. If the app crashed right after, that is the likely cause."
             ));
         }
@@ -366,7 +366,7 @@ fn verdict(
     } else {
         format!(
             "The app crashed in its own code ({culprit}). The emulation can still be the cause if the app relied on \
-             something LightTouch doesn't support yet."
+             something Chestnut doesn't support yet."
         )
     }
 }

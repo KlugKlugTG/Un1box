@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// CPU-library contract experiment only. This is not a LightTouch CPU backend.
+// CPU-library contract experiment only. This is not a Chestnut CPU backend.
 #include <array>
 #include <cstdint>
 #include <cstdio>

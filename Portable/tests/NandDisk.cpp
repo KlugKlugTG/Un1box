@@ -74,7 +74,7 @@ int main() {
         for (uint32_t i = 0; i < a.size(); ++i)
             a[i] = uint8_t(i * 7 % 256);
         w.put(cluster * l2_entries + 4000, a.data(), a.size());
-        w.put(3, reinterpret_cast<const uint8_t *>("LightTouch"), 10);
+        w.put(3, reinterpret_cast<const uint8_t *>("Chestnut"), 10);
         w.finish();
         assert(sha(read(root / "golden.qcow2")) == "49fd8076235f5fe2c6c40391b2b7d61c9bdab4f8181d4a93987d9b0422ef1364");
     }

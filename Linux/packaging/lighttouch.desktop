@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=LightTouch
+Name=Chestnut
 Comment=Run a prepared iOS device with persistent private state
 Exec=AppRun
 Icon=lighttouch

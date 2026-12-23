@@ -124,11 +124,11 @@ pub struct App {
 /// The GPU the window draws with, read once the window has a GL context (or wgpu adapter).
 static GPU: std::sync::OnceLock<String> = std::sync::OnceLock::new();
 
-/// Open this run's app log (docs/LOGS.md) with what LightTouch and this computer are, and send panics to it too.
+/// Open this run's app log (docs/LOGS.md) with what Chestnut and this computer are, and send panics to it too.
 fn start_logging() {
     let dirs = lighttouch_model::data_dirs();
     let mut header = format!(
-        "LightTouch {} (commit {}), desktop, {}\n",
+        "Chestnut {} (commit {}), desktop, {}\n",
         env!("CARGO_PKG_VERSION"),
         lighttouch_core::COMMIT,
         std::env::consts::OS
@@ -142,7 +142,7 @@ fn start_logging() {
         t.year, t.month, t.day, t.hour, t.minute, t.second
     ));
     if let Err(e) = lighttouch_core::logs::start_app_log(&dirs.logs(), &header) {
-        eprintln!("LightTouch couldn't open its log in {}: {e}", dirs.logs().display());
+        eprintln!("Chestnut couldn't open its log in {}: {e}", dirs.logs().display());
     }
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -178,8 +178,8 @@ fn gpu_name(cc: &eframe::CreationContext) -> Option<String> {
 pub fn run() -> eframe::Result {
     start_logging();
     let viewport = egui::ViewportBuilder::default()
-        .with_title("LightTouch")
-        .with_app_id("org.lighttouch.LightTouch")
+        .with_title("Chestnut")
+        .with_app_id("org.lighttouch.Chestnut")
         .with_icon(
             eframe::icon_data::from_png_bytes(include_bytes!("../../assets/icon/lighttouch.png")).unwrap_or_default(),
         )
@@ -199,7 +199,7 @@ pub fn run() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native(
-        "LightTouch",
+        "Chestnut",
         options,
         Box::new(|cc| {
             if let Some(gpu) = gpu_name(cc) {
@@ -271,27 +271,27 @@ pub fn export_device(app: &mut App, id: &str, name: &str) {
     let file = rfd::FileDialog::new()
         .set_title(format!("Export {name}"))
         .set_file_name(lighttouch_model::transfer::file_name(name))
-        .add_filter("LightTouch device", &["zip"])
+        .add_filter("Chestnut device", &["zip"])
         .save_file();
     if let Some(file) = file {
         app.model.export_device(id, file);
     }
 }
 
-/// Ask for a device file (exported by LightTouch on any computer or phone) and add it as a new device.
+/// Ask for a device file (exported by Chestnut on any computer or phone) and add it as a new device.
 pub fn import_device(app: &mut App) {
     let file =
-        rfd::FileDialog::new().set_title("Import a device").add_filter("LightTouch device", &["zip"]).pick_file();
+        rfd::FileDialog::new().set_title("Import a device").add_filter("Chestnut device", &["zip"]).pick_file();
     if let Some(file) = file {
         app.model.import_device(file);
     }
 }
 
-/// Ask where to save LightTouch's logs, then save them there in the background (Settings › Diagnostics, and the
+/// Ask where to save Chestnut's logs, then save them there in the background (Settings › Diagnostics, and the
 /// preparation pages).
 pub fn save_logs(app: &mut App) {
     let file = rfd::FileDialog::new()
-        .set_title("Save LightTouch's logs")
+        .set_title("Save Chestnut's logs")
         .set_file_name(lighttouch_model::diagnostics::file_name())
         .add_filter("Zip archive", &["zip"])
         .save_file();
@@ -355,11 +355,11 @@ impl eframe::App for Root {
         egui::CentralPanel::default().frame(Frame::new().fill(p.background)).show(ui, |ui| {
             ui.vertical_centered(|ui| {
                 ui.add_space(ui.available_height() * 0.38);
-                ui.label(RichText::new("Getting LightTouch ready").font(theme::headline()));
+                ui.label(RichText::new("Getting Chestnut ready").font(theme::headline()));
                 ui.add_space(12.0);
                 match error {
                     Some(e) => {
-                        ui.label(RichText::new(format!("LightTouch couldn't unpack its files: {e}")).color(p.error));
+                        ui.label(RichText::new(format!("Chestnut couldn't unpack its files: {e}")).color(p.error));
                     }
                     None => {
                         ui.label(
@@ -390,7 +390,7 @@ impl App {
         } else {
             Page::Device
         });
-        // As on Android: a preparation LightTouch closed during comes back ready to run again.
+        // As on Android: a preparation Chestnut closed during comes back ready to run again.
         let mut prepare = prepare::PrepareState::default();
         if let Some(request) = model.interrupted.take() {
             if prepare.resume(request) {
@@ -434,7 +434,7 @@ impl App {
         if self.applied != Some(key) {
             self.palette = if dark { theme::DARK } else { theme::LIGHT };
             theme::apply(ctx, &self.palette);
-            // The title bar LightTouch draws itself on GNOME's Wayland follows the app's theme too.
+            // The title bar Chestnut draws itself on GNOME's Wayland follows the app's theme too.
             #[cfg(target_os = "linux")]
             if self.applied.is_none_or(|(old, _)| old != self.model.settings.theme) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(match self.model.settings.theme {
@@ -844,17 +844,17 @@ impl App {
                     let (title, body) = match (&preparing, transfer) {
                         (Some(what), _) => (
                             format!("Still preparing {what}"),
-                            "Closing LightTouch stops it. You can prepare it again later, and a download picks up where it left off.",
+                            "Closing Chestnut stops it. You can prepare it again later, and a download picks up where it left off.",
                         ),
                         (None, Some(what)) if matches!(self.model.busy(), Some((lighttouch_model::Activity::MovingLibrary { .. }, _))) => (
                             format!("Still {}", what[..1].to_lowercase() + &what[1..]),
-                            "Closing LightTouch stops it, and your devices stay where they were: you can move them again later.",
+                            "Closing Chestnut stops it, and your devices stay where they were: you can move them again later.",
                         ),
                         (None, Some(what)) => (
                             format!("Still {}", what[..1].to_lowercase() + &what[1..]),
-                            "Closing LightTouch stops it, and nothing is kept: you can start it again later.",
+                            "Closing Chestnut stops it, and nothing is kept: you can start it again later.",
                         ),
-                        (None, None) => ("Still preparing a device".to_string(), "Closing LightTouch stops it."),
+                        (None, None) => ("Still preparing a device".to_string(), "Closing Chestnut stops it."),
                     };
                     ui.label(RichText::new(title).font(theme::title()));
                     ui.add_space(4.0);

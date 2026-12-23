@@ -84,7 +84,7 @@ impl Embedded {
             let want = left.min(buf.len() as u64) as usize;
             let n = f.read(&mut buf[..want]).map_err(|e| e.to_string())?;
             if n == 0 {
-                return Err("LightTouch's executable is cut short; download it again".into());
+                return Err("Chestnut's executable is cut short; download it again".into());
             }
             hash.update(&buf[..n]);
             payload.extend_from_slice(&buf[..n]);
@@ -92,7 +92,7 @@ impl Embedded {
             progress((self.len - left) / 2, self.len);
         }
         if hash.finalize().as_slice() != self.sha256 {
-            return Err("LightTouch's executable is damaged; download it again".into());
+            return Err("Chestnut's executable is damaged; download it again".into());
         }
         let stage = root.join(format!("{}.partial-{}", hex(&self.sha256[..8]), std::process::id()));
         let _ = std::fs::remove_dir_all(&stage);
@@ -114,7 +114,7 @@ impl Embedded {
     }
 }
 
-/// `Runtime/` beside the data folder (Windows: `%LOCALAPPDATA%\LightTouch\Runtime`).
+/// `Runtime/` beside the data folder (Windows: `%LOCALAPPDATA%\Chestnut\Runtime`).
 fn root() -> PathBuf {
     let data = crate::paths::data_root();
     match data.parent() {
@@ -182,7 +182,7 @@ fn extract(payload: &[u8], stage: &Path, progress: &mut dyn FnMut(u64)) -> Resul
 }
 
 /// Remove other versions' folders and abandoned partial unpacks (an hour old: a younger one may be another
-/// LightTouch's first start). A folder a running older LightTouch still has open fails on Windows and goes next time.
+/// Chestnut's first start). A folder a running older Chestnut still has open fails on Windows and goes next time.
 fn prune(root: &Path, keep: &Path) {
     let Ok(entries) = std::fs::read_dir(root) else { return };
     for e in entries.flatten() {

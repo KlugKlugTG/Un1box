@@ -120,7 +120,7 @@ impl StoreApp {
             "Needs hardware this device doesn't have"
         } else {
             match reason {
-                "encrypted" => "Encrypted, so it can't run in LightTouch",
+                "encrypted" => "Encrypted, so it can't run in Chestnut",
                 "unavailable" => "Download no longer available",
                 "not_analyzed" => "Not checked for compatibility yet",
                 _ => "Not compatible with this device",

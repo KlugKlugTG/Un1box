@@ -57,7 +57,7 @@ struct NativeServicesReceipt: Encodable {
             // Optional app management never weakens guest admission or turns a
             // missing/bad packaged service input into a successful endpoint.
             publish(launch: launch, profile: profile, generation: 1, state: "unavailable", socket: nil)
-            hostLine("LightTouch: explicit app-services inputs unavailable: \(String(reflecting: error)); bridge=\(String(reflecting: binary)); guest USB management disabled")
+            hostLine("Chestnut: explicit app-services inputs unavailable: \(String(reflecting: error)); bridge=\(String(reflecting: binary)); guest USB management disabled")
             return nil
         }
     }
@@ -172,7 +172,7 @@ struct NativeServicesReceipt: Encodable {
     }
 
     private func unavailable(_ reason: String? = nil) {
-        if let reason { hostLine("LightTouch: app-services unavailable: \(reason)") }
+        if let reason { hostLine("Chestnut: app-services unavailable: \(reason)") }
         ready = false; emit("unavailable")
     }
 

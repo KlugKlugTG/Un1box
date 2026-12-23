@@ -17,11 +17,11 @@ tested only the iPad on 3.2, 3.2.2 and 4.2.1 and the iPod touch 2G on 2.2, 2.2.1
 | iPhone 4 (n90ap) | 6.1.3 (10B329) | its last iOS 6 (6.1.6 shipped only for the 3GS and iPod touch 4G); wide app range | not run off the Mac |
 
 Later: the iPhone 4 on 4.2.1/4.3.5 and the 3GS on 5.1.1 (Tested, slow), the iPod touch 3G 4.2.1 (Tested), the
-iPad, the iPod touch 1G and the original iPhone (never booted off the Mac), iOS 7 (skipped for now).
+iPad, iOS 7 (skipped for now).
 
 - [ ] Bring up the iPhone 4 on 6.1.3: prepare on Linux and the Poco, `compat.py` and `services.py` to `clean`.
-- [ ] iPod touch 1G / original iPhone white screen: the S5L8900's iBoot never boots the kernel after preparation
-  (upstream rechecked 2026-11-01). They now show **Doesn't start yet** in the app's device and version lists.
+- [x] iPod touch 1G / original iPhone white screen (2026-12-23): they boot and run iPhone OS 1 on a phone, so the
+  app's device and version lists mark them **Tested** (`firstGenerationBoards` in `FirmwareCatalog.kt`).
 - [ ] A validation run per target that a person doesn't have to watch, extending LT Bench and the
   compat harness (`tools/compat/`):
   1. Machine-readable results: LT Bench writes its results as JSON to its Documents folder, and the
@@ -119,6 +119,13 @@ iPad, the iPod touch 1G and the original iPhone (never booted off the Mac), iOS 
   recorded run is the case this changes. Check the pixel report (`IT_GLES_FRAME_METRICS=1`) and the picture
   for a torn frame, and that `eglCreateSyncKHR`/`eglDupNativeFenceFDANDROID` exist on both phones: the
   engine prints `[gles-ahb] no native fence` once if they do not and falls back.
+- [x] No brush or test tag built per draw in the shell. The device page, the bars and the fullscreen
+  keys redrew their gradients from `drawBehind`, so every ripple, scroll and transition rebuilt the
+  same colour stops (and the device body rebuilt its side-button list, three `Regex` objects and the
+  tags from the labels). They now go through `drawWithCache { onDrawBehind { ... } }`, or `remember`
+  where the value depends on the skin rather than the size, and `tests/kotlin/run.py` fails on a
+  `Brush` constructor inside a per-draw lambda. What is left per frame is the draw itself; the
+  device body's chrome is drawn on the app's side and does not touch the guest's present path.
 - [ ] Presenter and vsync threads at `THREAD_PRIORITY_DISPLAY` (`display_priority.h`,
   `LT_PRESENT_PRIO=off` for A/B). Unmeasured: take the 1% low and the hitch count rather than the mean,
   on both phones, and check that the presenter preempting the vCPU costs the guest nothing.
@@ -317,7 +324,7 @@ iPad, the iPod touch 1G and the original iPhone (never booted off the Mac), iOS 
   'legacy'" (reported on Windows). Engine dev/perf now carries upstream's `cb400606d2`. Checked on Linux:
   the v0.0.5 engine fails with that error on an imported `n72ap-7E18.itbase`, and the new engine boots
   it to SpringBoard. Users need a new release to get it.
-- [ ] Owner decision: attach `LightTouch-n72ap-7E18.zip` (itbase + armv6.itpack + bootrom.bin,
+- [ ] Owner decision: attach `Chestnut-n72ap-7E18.zip` (itbase + armv6.itpack + bootrom.bin,
   built locally in `~/Documents/LightTouch-Development/release-assets/`) to a release. It is
   Apple's copyrighted firmware; upstream and devos50/qemu-ios `n72ap_v1` host the same kind of
   files, but rehosting carries DMCA-takedown risk. If attached, add it as route 1 in ASSETS.md.

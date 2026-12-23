@@ -195,7 +195,7 @@ inline std::string to_json(const Settings &s) {
 
 // The name the settings had before the defaults took this app's own, so a record saved then reads as the default
 // now: an operator the user never chose should not keep a name from another release in the status bar.
-inline constexpr const char *LEGACY_DEFAULT_CARRIER = "Light Touch";
+inline constexpr const char *LEGACY_DEFAULT_CARRIER = "Chestnut";
 
 // The saved settings, or the defaults where there are none or they don't parse or validate.
 inline Settings load(const fs::path &path) {

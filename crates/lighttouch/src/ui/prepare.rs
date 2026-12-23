@@ -64,7 +64,7 @@ impl PrepareState {
         self.pending = None;
     }
 
-    /// Set up to run `request` again (one LightTouch closed during): its choices, at the IPSW step, saying why.
+    /// Set up to run `request` again (one Chestnut closed during): its choices, at the IPSW step, saying why.
     pub fn resume(&mut self, request: PrepareRequest) -> bool {
         let Some(firmware) = Catalog::get().find(&request.firmware_id) else { return false };
         self.product = Some(firmware.product_type.clone());
@@ -78,7 +78,7 @@ impl PrepareState {
         self.name = request.name.unwrap_or_default();
         self.jailbreak = request.jailbreak;
         let download = if self.ipsw_file.is_none() { "; its download picks up where it left off" } else { "" };
-        self.error = Some(format!("LightTouch closed before this preparation finished. Prepare it again{download}."));
+        self.error = Some(format!("Chestnut closed before this preparation finished. Prepare it again{download}."));
         self.step = Step::Files;
         true
     }
@@ -157,7 +157,7 @@ fn device_step(app: &mut App, ui: &mut Ui) {
     });
     let groups = Catalog::get().devices();
     let (tested, untested): (Vec<&DeviceGroup>, Vec<&DeviceGroup>) = groups.iter().partition(|g| g.works());
-    for (title, list) in [("Tested on LightTouch", tested), ("Not tested on LightTouch yet", untested)] {
+    for (title, list) in [("Tested on Chestnut", tested), ("Not tested on Chestnut yet", untested)] {
         if list.is_empty() {
             continue;
         }
@@ -191,7 +191,7 @@ fn version_step(app: &mut App, ui: &mut Ui) {
         app,
         ui,
         &format!("Choose iOS for {name}"),
-        "Tested versions are checked on LightTouch; the others are yours to try.",
+        "Tested versions are checked on Chestnut; the others are yours to try.",
         |app| app.prepare.step = Step::Device,
     );
     let betas = group.firmwares.iter().filter(|f| f.is_beta()).count();
@@ -396,7 +396,7 @@ fn files_step(app: &mut App, ui: &mut Ui) {
     ui.label(
         widgets::muted(
             &p,
-            format!("Takes {time} and needs about {space} free. You can use the rest of LightTouch while it works."),
+            format!("Takes {time} and needs about {space} free. You can use the rest of Chestnut while it works."),
         )
         .size(12.5),
     );
@@ -445,7 +445,7 @@ pub fn choose_ipsw(app: &mut App, file: PathBuf, ctx: &egui::Context) {
         let unreadable = || IpswCheck {
             verdict: "not_ipsw".into(),
             bypass: false,
-            message: "LightTouch can't read that file.".into(),
+            message: "Chestnut can't read that file.".into(),
             firmware: None,
             switch_label: None,
         };
@@ -654,7 +654,7 @@ fn progress_step(app: &mut App, ui: &mut Ui) {
             ui.label(widgets::muted(
                 &p,
                 format!(
-                    "This takes {time}. You can use the rest of LightTouch meanwhile; keep it open until it finishes."
+                    "This takes {time}. You can use the rest of Chestnut meanwhile; keep it open until it finishes."
                 ),
             ));
             ui.add_space(12.0);

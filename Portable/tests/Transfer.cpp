@@ -96,7 +96,7 @@ static lt_library *open_library(const fs::path &root) {
 static lt_status export_to(lt_library *l, const std::string &id, const fs::path &path, Progress *progress,
                            lt_error &error) {
     const std::string out = path.string();
-    lt_export_config config{sizeof(config), 1, id.c_str(), out.c_str(), -1, "LightTouch test"};
+    lt_export_config config{sizeof(config), 1, id.c_str(), out.c_str(), -1, "Chestnut test"};
     return lt_library_export(l, &config, progress ? Progress::notify : nullptr, progress, &error);
 }
 static lt_status import_from(lt_library *l, const fs::path &path, Progress *progress, lt_record_info &info,
@@ -244,7 +244,7 @@ int main() {
             for (ssize_t n; (n = read(out[0], buffer, sizeof buffer)) > 0;)
                 streamed.append(buffer, size_t(n));
         });
-        lt_export_config config{sizeof(config), 1, id.c_str(), nullptr, out[1], "LightTouch test"};
+        lt_export_config config{sizeof(config), 1, id.c_str(), nullptr, out[1], "Chestnut test"};
         assert(lt_library_export(a, &config, nullptr, nullptr, &error) == LT_OK);
         close(out[1]);
         drain.join();

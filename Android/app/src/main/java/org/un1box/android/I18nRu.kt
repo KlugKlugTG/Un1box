@@ -335,7 +335,6 @@ internal object I18nRu {
         put("Android interface", "Интерфейс Android")
         put("Choose the folder", "Выберите папку")
         put("Copying to device", "Копирование на устройство")
-        put("Doesn't start yet", "Пока не запускается")
         put("Download failed: ", "Скачивание не удалось: ")
         put("Exception Subtype", "Подтип исключения")
         put("Finished installs", "Завершённые установки")
@@ -665,7 +664,6 @@ internal object I18nRu {
         put("Select an IPA containing one Payload app and Info.plist.", "Выберите IPA с одним приложением в Payload и файлом Info.plist.")
         put("This phone's cameras feed the device from the next start", "Со следующего запуска устройство будет получать изображение с камер телефона")
         put("Also show it on the drawn device, not only in full screen", "Показывать также на отрисованном устройстве, а не только в полноэкранном режиме")
-        put("Stops at a white screen after it's set up. Not fixed yet.", "После настройки останавливается на белом экране. Пока не исправлено.")
         put("Titles in grey haven't been preserved in the archive yet.", "Серые заголовки ещё не сохранены в архиве.")
         put("Graphics provider selection requires a fresh unused worker", "Для выбора графического провайдера нужен новый неиспользованный рабочий процесс")
         put("Previous guest worker has not exited. Retry after it stops.", "Предыдущий гостевой рабочий процесс ещё не завершился. Повторите после его остановки.")
@@ -1071,7 +1069,7 @@ internal object I18nRu {
         Regex("^The app crashed in (.+), called from (.+), using something that didn't exist\\. On a real device that is a bug in the app; here it can also mean the emulated iOS didn't provide something the app expected\\. The system log below may say which\\.\$") to "Приложение упало в \$1, вызов из \$2, использовано то, чего не существует. На реальном устройстве это ошибка приложения; здесь это также может означать, что эмулируемая iOS не предоставила то, что ожидало приложение. Системный журнал ниже может указать, что именно.",
         Regex("^Reusing the one from (.+)\$") to "Повторно используется экземпляр из \$1",
         Regex("^Last (.+)\$") to "Последние \$1",
-        Regex("^(Tested|Tested, slow|Experimental|Untested|Doesn't start yet): (.+)\$") to "\$1: \$2",
+        Regex("^(Tested|Tested, slow|Experimental|Untested): (.+)\$") to "\$1: \$2",
         Regex("^Guest start failed: (.+)\\. Writable state and private diagnostics retained\\.\$") to "Не удалось запустить гостевую систему: \$1. Записываемое состояние и приватная диагностика сохранены.",
         Regex("^Couldn't record the system log \\((.+)\\)\\.") to "Не удалось записать системный журнал (\$1).",
         Regex("^(.+) \\((.+)\\)\\. It is the same for every iOS version\\.\$") to "\$1 (\$2). Одинаково для всех версий iOS.",

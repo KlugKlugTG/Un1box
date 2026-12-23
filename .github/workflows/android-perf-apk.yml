@@ -68,7 +68,7 @@ on:
       base_release_repository:
         description: Fallback release if guest-package lacks the full guest-tools set
         required: true
-        default: blake-lucas/LightTouch
+        default: blake-lucas/Chestnut
       base_release_tag:
         description: Fallback release tag (e.g. v0.0.15, or "latest")
         required: false
@@ -113,7 +113,7 @@ on:
       pgo_bundle_url:
         description: Engine PGO profile bundle (.profdata tarball)
         required: true
-        default: https://github.com/blake-lucas/LightTouch/releases/download/ci-inputs-2/engine-arm64-pgo-v2.tar.gz
+        default: https://github.com/blake-lucas/Chestnut/releases/download/ci-inputs-2/engine-arm64-pgo-v2.tar.gz
       pgo_bundle_sha256:
         description: Expected SHA256 of the PGO profile bundle
         required: true
@@ -147,6 +147,10 @@ on:
           - "false"
           - "true"
         default: "false"
+      app_version:
+        description: Version name the APK calls itself (Settings shows "Un1box <this>")
+        required: true
+        default: "9.0"
   # The jailbreak build's entry point (jailbreak-apk.yml): the same build, with preparation passing
   # --jailbreak and libjbBz2.so shipped for it. Only the inputs that workflow sets are declared here; the rest
   # keep the workflow_dispatch defaults above.
@@ -160,7 +164,7 @@ on:
         default: 7d0501f050b1e6ae69ffafc75b477335347eb567
       base_release_repository:
         type: string
-        default: blake-lucas/LightTouch
+        default: blake-lucas/Chestnut
       base_release_tag:
         type: string
         default: v0.0.15
@@ -186,6 +190,10 @@ on:
         description: Build the jailbreak APK (--jailbreak on every preparation, libjbBz2.so shipped)
         type: string
         default: "false"
+      app_version:
+        description: Version name the APK calls itself (Settings shows "Un1box <this>")
+        type: string
+        default: "9.0"
 
 permissions:
   actions: read
@@ -228,7 +236,7 @@ jobs:
       LT_JOBS: ${{ inputs.jobs || '4' }}
       ENGINE_REPO: ${{ inputs.engine_repository || 'KlugKlugTG/qemu-ios' }}
       ENGINE_REF: ${{ inputs.engine_ref || '7d0501f050b1e6ae69ffafc75b477335347eb567' }}
-      DECLARED_BASE_RELEASE_REPO: ${{ inputs.base_release_repository || 'blake-lucas/LightTouch' }}
+      DECLARED_BASE_RELEASE_REPO: ${{ inputs.base_release_repository || 'blake-lucas/Chestnut' }}
       DECLARED_BASE_RELEASE_TAG: ${{ inputs.base_release_tag || 'v0.0.15' }}
       DECLARED_DEBUGGABLE: ${{ inputs.debuggable || 'true' }}
       DECLARED_VARIANT: ${{ inputs.variant || 'release' }}
@@ -236,13 +244,14 @@ jobs:
       ANGLE_BUNDLE_URL: ${{ inputs.angle_bundle_url || 'https://github.com/KlugKlugTG/Un1box/releases/download/angle-arm64-v8a-4a5ccd7/angle-lighttouch-arm64-v8a.tar.gz' }}
       ANGLE_BUNDLE_SHA256: ${{ inputs.angle_bundle_sha256 || 'c1fc24118f0251f334495a5357bf00e0904a9d70a2faec6ce9674c07c35537e1' }}
       DECLARED_ENGINE_PGO: ${{ inputs.engine_pgo || 'true' }}
-      PGO_BUNDLE_URL: ${{ inputs.pgo_bundle_url || 'https://github.com/blake-lucas/LightTouch/releases/download/ci-inputs-2/engine-arm64-pgo-v2.tar.gz' }}
+      PGO_BUNDLE_URL: ${{ inputs.pgo_bundle_url || 'https://github.com/blake-lucas/Chestnut/releases/download/ci-inputs-2/engine-arm64-pgo-v2.tar.gz' }}
       PGO_BUNDLE_SHA256: ${{ inputs.pgo_bundle_sha256 || '13a1a4a45fcc3927f76e294c08234114b6f3c3a735bb1948ad3f127ce812272f' }}
       DECLARED_DEPENDENCY_VERIFICATION: ${{ inputs.dependency_verification || 'strict' }}
       # The jailbreak build, when this run is the one jailbreak-apk.yml calls. Everything it changes is
       # gated on this: the Gradle property that carries --jailbreak and stages libjbBz2.so, the names below,
       # and the release tag. A normal run has "false".
       DECLARED_JAILBREAK: ${{ inputs.jailbreak || 'false' }}
+      DECLARED_APP_VERSION: ${{ inputs.app_version || '9.0' }}
       MESON: ${{ github.workspace }}/meson/bin/meson
 
     steps:
@@ -301,8 +310,11 @@ jobs:
             else
               # Search every branch. The guest package is reusable when its patch and build recipe
               # match; requiring the APK PR's branch misses valid artifacts from an earlier PR.
+              # A cancelled run still carries serial 59 when its packaging job finished before the
+              # cancel (which is how serial 59 was made), and the checks below are what decide
+              # reuse: the artifact, its ENGINE_REVISION, the patches and the package recipe.
               CANDIDATES="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?per_page=100" \
-                --jq '.workflow_runs[] | select(.conclusion == "success") | .id')"
+                --jq '.workflow_runs[] | select(.conclusion == "success" or .conclusion == "cancelled") | .id')"
             fi
 
             while IFS= read -r RUN_ID; do
@@ -401,7 +413,7 @@ jobs:
           python3 - <<'PY'
           import fnmatch, json, os, pathlib, re, shutil, subprocess, urllib.request, zipfile
 
-          UPSTREAM_REPO = 'blake-lucas/LightTouch'
+          UPSTREAM_REPO = 'blake-lucas/Chestnut'
           raw_repo = os.environ.get('BASE_RELEASE_REPO', '').strip().strip('"\' ')
           raw_tag = os.environ.get('BASE_RELEASE_TAG', '').strip().strip('"\' ')
 
@@ -661,10 +673,16 @@ jobs:
       - name: Patch the engine for Android
         run: |
           git -C qemu-ios apply "$GITHUB_WORKSPACE"/ci/engine-patches/*.patch
+          # ci/engine-fixups is not part of ci/engine-patches on purpose: the patch series is
+          # hash-paired with the guest package artifact, so anything that belongs to the Android
+          # build alone lives here -- the engine at the pinned revision is missing the closing brace
+          # of qemu_ios_ui_modem_write(), which no guest package compiles but every Android engine
+          # build does.
+          git -C qemu-ios apply "$GITHUB_WORKSPACE"/ci/engine-fixups/*.patch
           git -C qemu-ios add -A
           GIT_AUTHOR_DATE=2001-01-01T00:00:00Z GIT_COMMITTER_DATE=2001-01-01T00:00:00Z \
             git -C qemu-ios -c user.name=ci -c user.email=ci@localhost \
-            commit -q -m "ci: engine patches (slirp DNS, GLES, TCG fast paths, buffer mapping)"
+            commit -q -m "ci: engine patches (slirp DNS, GLES, TCG fast paths, buffer mapping, UI brace)"
           git -C qemu-ios log --oneline -1
           git -C qemu-ios status --porcelain
 
@@ -1068,8 +1086,14 @@ jobs:
           engine() {
             local pgo_args=()
             if [ -n "${LT_ENGINE_PGO_PATH:-}" ]; then
+              # The pinned engine's build-engine.py appends --cflags by looking up its own argv with
+              #     args[args.index('--extra-cflags=-fPIC -DQEMU_IOS_PORTABLE_CRYPTO')]
+              # while the entry it stores ends with a space followed by LT_ENGINE_CFLAGS, so that
+              # index never matches and --cflags raises ValueError before configure runs. The same
+              # flags reach --extra-cflags through LT_ENGINE_CFLAGS, which the script appends without
+              # indexing anything; --ldflags has no such lookup and stays a flag.
+              export LT_ENGINE_CFLAGS="-fprofile-use=${LT_ENGINE_PGO_PATH} -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-backend-plugin"
               pgo_args=(
-                --cflags "-fprofile-use=${LT_ENGINE_PGO_PATH} -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-backend-plugin"
                 --ldflags "-fprofile-use=${LT_ENGINE_PGO_PATH} -Wl,-z,keep-text-section-prefix"
               )
             fi
@@ -1173,6 +1197,7 @@ jobs:
             -PsourceReference="https://github.com/${GITHUB_REPOSITORY}/tree/${GITHUB_REF_NAME}" \
             -Pdebuggable="$DECLARED_DEBUGGABLE" \
             -Pjailbreak="$DECLARED_JAILBREAK" \
+            -PappVersion="$DECLARED_APP_VERSION" \
             "${angle_args[@]}" \
             ":app:assemble${DECLARED_VARIANT^}"
 
@@ -1244,6 +1269,7 @@ jobs:
             else
               echo "- ARM64 ANGLE provider: not packaged"
             fi
+            echo "- app version: Un1box $DECLARED_APP_VERSION (Settings > About)"
             echo "- variant: $DECLARED_VARIANT (debuggable: $DECLARED_DEBUGGABLE)"
             if [ "$DECLARED_JAILBREAK" = "true" ]; then
               echo "- application: org.un1box.android.jb, signed with the jailbreak keystore ($LT_JB_SIGNER_SHA256):"
@@ -1289,7 +1315,12 @@ jobs:
           # key), so a phone holds both and the two releases must not be confused for one another.
           if [ "$DECLARED_JAILBREAK" = "true" ]; then PREFIX="jb"; else PREFIX="ci"; fi
           TAG="$PREFIX-$(git -C qemu-ios rev-parse --short HEAD)-r${{ github.run_number }}"
-          gh release create "$TAG" ci/Un1box-*.apk ci/PROVENANCE.txt \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --prerelease --title "$TAG" --notes-file ci/PROVENANCE.txt
+          # The APK is built and checked by now, so a hiccup in creating the release must not throw it away:
+          # one retry with the same tag, which fails loudly again if the tag really is in the way.
+          create() {
+            gh release create "$TAG" ci/Un1box-*.apk ci/PROVENANCE.txt \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --prerelease --title "$TAG" --notes-file ci/PROVENANCE.txt
+          }
+          create || { echo "::warning::attaching $TAG failed; trying once more"; sleep 20; create; }
           echo "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"

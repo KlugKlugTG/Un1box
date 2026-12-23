@@ -1,4 +1,4 @@
-//! The iPhone 5's (14G61) pairing with LightTouch, made at preparation, so the guest trusts the app from its first
+//! The iPhone 5's (14G61) pairing with Chestnut, made at preparation, so the guest trusts the app from its first
 //! start and never asks "Trust This Computer?".
 //!
 //! iOS 10's lockdownd keeps its pairing key in the keychain, but when the keychain has none and

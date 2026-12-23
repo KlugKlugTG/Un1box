@@ -133,7 +133,7 @@ import LightTouchSharedDesktopMac
         window = try SharedGuestWindow(link: process.link, title: instance.name,
             stopRequested: { [weak self] in self?.stop() },
             screenshotRequested: { [weak self] surface in self?.screenshot(surface) },
-            reportError: { hostLine("LightTouch: shared window failed: \($0)") })
+            reportError: { hostLine("Chestnut: shared window failed: \($0)") })
         input = HostInput { [weak self] in self?.stop() }
         process.onTermination = { [weak self] _, termination, qemuExit in
             self?.termination = termination; self?.qemuExit = qemuExit
@@ -142,7 +142,7 @@ import LightTouchSharedDesktopMac
         process.start({ [weak self] info in
             guard let self else { return nil }
             do { return try self.configuration(info) } catch {
-                hostLine("LightTouch: native boot assembly refused: \(error)"); return nil
+                hostLine("Chestnut: native boot assembly refused: \(error)"); return nil
             }
         }, preparation: { [weak self] in
             guard let self else { throw CancellationError() }
@@ -172,7 +172,7 @@ import LightTouchSharedDesktopMac
             case .success(let info):
                 self.booted = true; self.window?.didBoot()
                 hostLine("admission worker_pid=\(info.pid) fresh_worker=1")
-            case .failure(let error): hostLine("LightTouch: native session start failed: \(error)")
+            case .failure(let error): hostLine("Chestnut: native session start failed: \(error)")
             }
         }
         let timer = Timer(timeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
@@ -246,7 +246,7 @@ import LightTouchSharedDesktopMac
                 // A deadline is never permission to orphan the helper or emit
                 // a terminal receipt before retirement. An external finite tree
                 // supervisor remains necessary for a kernel-stuck process.
-                hostLine("LightTouch: helper cleanup overdue; native owner retained; state remains dirty")
+                hostLine("Chestnut: helper cleanup overdue; native owner retained; state remains dirty")
             }
         }
         if Date().timeIntervalSince(lastStatus) > 1 {
@@ -275,7 +275,7 @@ import LightTouchSharedDesktopMac
         let status = process.status
         var clean = booted && reaped && process.link.pid == 0 && termination == .exited(0) && qemuExit == 0
             && status?.shutdownConfirmed == true && status?.storageFailed == false && !forced && servicesClean
-        if !servicesClean { hostLine("LightTouch: app-services cleanup unconfirmed; state remains dirty") }
+        if !servicesClean { hostLine("Chestnut: app-services cleanup unconfirmed; state remains dirty") }
         if clean {
             do {
                 let paths = instance.paths(state: state, logs: state.appendingPathComponent("logs"))
@@ -287,7 +287,7 @@ import LightTouchSharedDesktopMac
                 // If a directory flush failed after unlink, conservatively
                 // restore the interrupted marker before reporting failure.
                 try? markers.replace(".dirty", with: dirtyBytes)
-                hostLine("LightTouch: clean-state publication refused: \(error)")
+                hostLine("Chestnut: clean-state publication refused: \(error)")
             }
         }
         capture.flush()
@@ -308,7 +308,7 @@ import LightTouchSharedDesktopMac
             let image = try SharedSurfacePNG.data(surface)
             let path = directory.appendingPathComponent("host-\(UUID().uuidString).png")
             try image.write(to: path, options: .atomic)
-            hostLine("LightTouch: host screenshot saved: \(path.path)")
-        } catch { hostLine("LightTouch: screenshot failed: \(error)") }
+            hostLine("Chestnut: host screenshot saved: \(path.path)")
+        } catch { hostLine("Chestnut: screenshot failed: \(error)") }
     }
 }

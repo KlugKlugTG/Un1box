@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compatibility runs: does a device and iOS version start on LightTouch, and how far does it get?
+"""Compatibility runs: does a device and iOS version start on Chestnut, and how far does it get?
 
   compat.py prepare ID [--mac USER@HOST]   make BASES/ID.itbase with Light Touch for Mac's firmwarekit
   compat.py linux ID [ID ...]              headless Linux run per ID (base imported once, fresh state)
@@ -10,7 +10,7 @@ Each run boots a fresh device, presses Home once iOS has had time to start, asks
 which app is in front, shuts down, and grades how far it got (docs/COMPATIBILITY.md):
   admitted  the engine accepted the base and started
   lit       the guest drew its first lit frame
-  tools     LightTouch's guest tools loaded (guest package judged good)
+  tools     Chestnut's guest tools loaded (guest package judged good)
   ui        an app is in front (SpringBoard, or Setup on a base that was not set up)
   clean     iOS shut down cleanly when asked
 """
@@ -120,7 +120,7 @@ def prepare(args):
     for firmware_id in args.ids:
         entry = catalog_entry(firmware_id)
         url = entry["source"]["url"]
-        mac, remote = args.mac, "~/Documents/LightTouch-Compat"
+        mac, remote = args.mac, "~/Documents/Chestnut-Compat"
         subprocess.run(["ssh", mac, f"mkdir -p {remote}"], check=True)
         subprocess.run(["scp", "-q", str(Path(__file__).with_name("mac-prepare.sh")), f"{mac}:{remote}/prep.sh"], check=True)
         subprocess.run(["ssh", mac, f"zsh -l {remote}/prep.sh {firmware_id} '{url}'"], check=True)

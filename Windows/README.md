@@ -1,7 +1,7 @@
 # Windows x86_64 compile preview
 
 The maintained Windows package now uses the shared Python/Tk launcher and SDL
-guest controls; run `LightTouch.cmd`. See [Desktop/README.md](../Desktop/README.md).
+guest controls; run `Chestnut.cmd`. See [Desktop/README.md](../Desktop/README.md).
 The native WinForms preview instructions below are retained for reference.
 
 If an older shared package reports "Folder grants access outside this user,
@@ -22,7 +22,7 @@ depends on filesystem/scanner behavior and remains to be measured on hardware.
 Normal Starts reuse the successful import validation for a read-only system.
 The helper checks the directory's Windows file identity, ownership/protection
 and the small `device.lock.json`, without hashing NAND again. Receipts live in
-`%LOCALAPPDATA%\LightTouch\SharedWindows\system-validation`. Older imports get
+`%LOCALAPPDATA%\Chestnut\SharedWindows\system-validation`. Older imports get
 one full, four-reader verification on their first Start with this version.
 Missing/stale receipts or replaced directories/changed system locks require a
 full check. In Advanced, **Recheck all system files before starting (slow)**
@@ -86,7 +86,7 @@ copy for the base. Same-file and hardlink protection remains enabled.
 
 Prepared base contents remain read-only. Private NOR, NAND overlay, regenerated
 package offer and logs live under
-`%LOCALAPPDATA%\LightTouch\Windows-preview\devices\<id>`. The `running.lock`
+`%LOCALAPPDATA%\Chestnut\Windows-preview\devices\<id>`. The `running.lock`
 prevents two launchers from using that same writable state. Do not reuse an
 Android/Linux state directory: this preview creates its own state/identity pin.
 
@@ -114,7 +114,7 @@ serialization bug; no guest data or firmware change is required.
 Choose **Open data folder** in the launcher. Within `devices`, each saved device
 has its own folder containing `emulator.log` (native errors and graphics
 diagnostics), `serial.log` (iOS boot output) and its writable saves. The full log
-paths are `%LOCALAPPDATA%\LightTouch\Windows-preview\devices\<id>\emulator.log`
+paths are `%LOCALAPPDATA%\Chestnut\Windows-preview\devices\<id>\emulator.log`
 and `serial.log` in that same folder. `library.json` maps device IDs to names.
 These files remain available after the emulator exits.
 
@@ -195,8 +195,8 @@ after a failed session. New workers log `[windows-startup]` phases and an
 unhandled `[windows-crash]` exception address, module and offset in the normal
 session diagnostics. A native exception always leaves shutdown unconfirmed.
 
-Packages with app services also include `LightTouch-without-app-bridge.cmd`.
+Packages with app services also include `Chestnut-without-app-bridge.cmd`.
 This explicit diagnostic launcher opens the same saved configurations with Apps
-unavailable. Close LightTouch before switching launchers. If ordinary startup
+unavailable. Close Chestnut before switching launchers. If ordinary startup
 fails but this route starts, retain both session logs to isolate the bridge
 path. It is a diagnostic comparison, not verified Legacy Store support.

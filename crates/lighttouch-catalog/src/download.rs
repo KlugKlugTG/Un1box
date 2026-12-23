@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const USER_AGENT: &str =
-    concat!("LightTouch/", env!("CARGO_PKG_VERSION"), " (+https://github.com/blake-lucas/LightTouch)");
+    concat!("Chestnut/", env!("CARGO_PKG_VERSION"), " (+https://github.com/blake-lucas/Chestnut)");
 
 /// Progress: what is happening, bytes done and total. Return `false` to cancel.
 pub type Progress<'a> = dyn FnMut(&str, u64, u64) -> bool + 'a;

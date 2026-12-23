@@ -398,10 +398,10 @@ pub fn save_report(
     let at = |ns: u64| ns.saturating_sub(snapshot.start_ns()) as f64 / 1e9;
 
     let mut summary = String::new();
-    let _ = writeln!(summary, "LightTouch frame report  {stamp} UTC");
+    let _ = writeln!(summary, "Chestnut frame report  {stamp} UTC");
     let _ = writeln!(
         summary,
-        "LightTouch {} on {}, device: {}",
+        "Chestnut {} on {}, device: {}",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
         snapshot.device

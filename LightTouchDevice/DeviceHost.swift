@@ -19,7 +19,7 @@ final class DeviceHost: @unchecked Sendable {
     var onExit: ((Int32) -> Void)?
     var bootStorageAuthority: ((StorageBootProof) throws -> Void)?
 
-    private let pumpQueue = DispatchQueue(label: "LightTouch.frames", qos: .userInteractive)
+    private let pumpQueue = DispatchQueue(label: "Chestnut.frames", qos: .userInteractive)
     private var pump: DispatchSourceTimer?
     private var ticks = 0
     private var frameSerial: UInt64 = 0
@@ -443,7 +443,7 @@ final class DeviceHost: @unchecked Sendable {
 /// it, and cancels what outlives its deadline.
 final class AgentDispatcher: @unchecked Sendable {
     private let qemu: Qemu
-    private let queue = DispatchQueue(label: "LightTouch.agent")
+    private let queue = DispatchQueue(label: "Chestnut.agent")
     private var pending: [String: (deadline: Date, reply: @Sendable (LinkReply) -> Void)] = [:]
     private var timer: DispatchSourceTimer?
 
@@ -503,7 +503,7 @@ final class AgentDispatcher: @unchecked Sendable {
 final class AudioPump: @unchecked Sendable {
     private let qemu: Qemu
     private let emit: (LinkEvent) -> Void
-    private let queue = DispatchQueue(label: "LightTouch.audio", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "Chestnut.audio", qos: .userInitiated)
     private var generation: UInt64 = 0
     private var stopAt: Date?
     private var timer: DispatchSourceTimer?

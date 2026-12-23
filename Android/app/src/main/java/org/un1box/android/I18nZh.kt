@@ -335,7 +335,6 @@ internal object I18nZh {
         put("Android interface", "Android 接口")
         put("Choose the folder", "选择文件夹")
         put("Copying to device", "正在复制到设备")
-        put("Doesn't start yet", "暂无法启动")
         put("Download failed: ", "下载失败：")
         put("Exception Subtype", "异常子类型")
         put("Finished installs", "已完成的安装")
@@ -665,7 +664,6 @@ internal object I18nZh {
         put("Select an IPA containing one Payload app and Info.plist.", "请选择含一个 Payload 应用和 Info.plist 的 IPA。")
         put("This phone's cameras feed the device from the next start", "下次启动后由本机摄像头向设备提供画面")
         put("Also show it on the drawn device, not only in full screen", "在绘制的设备上也显示，而不只是全屏时")
-        put("Stops at a white screen after it's set up. Not fixed yet.", "配置完成后停在白屏，尚未修复。")
         put("Titles in grey haven't been preserved in the archive yet.", "灰色标题表示归档中尚未收录。")
         put("Graphics provider selection requires a fresh unused worker", "图形提供者选择需要新的、未使用过的工作线程")
         put("Previous guest worker has not exited. Retry after it stops.", "上一个客户机工作进程尚未退出，停止后再重试。")
@@ -1071,7 +1069,7 @@ internal object I18nZh {
         Regex("^The app crashed in (.+), called from (.+), using something that didn't exist\\. On a real device that is a bug in the app; here it can also mean the emulated iOS didn't provide something the app expected\\. The system log below may say which\\.\$") to "应用在 \$1 中崩溃，调用来自 \$2，用到了并不存在的东西。在真机上这是应用的 bug；在这里也可能意味着模拟的 iOS 没有提供应用期望的东西。下面的系统日志可能会说明是哪一种。",
         Regex("^Reusing the one from (.+)\$") to "复用来自 \$1 的那一份",
         Regex("^Last (.+)\$") to "最近 \$1",
-        Regex("^(Tested|Tested, slow|Experimental|Untested|Doesn't start yet): (.+)\$") to "\$1：\$2",
+        Regex("^(Tested|Tested, slow|Experimental|Untested): (.+)\$") to "\$1：\$2",
         Regex("^Guest start failed: (.+)\\. Writable state and private diagnostics retained\\.\$") to "启动客户机失败：\$1。可写状态与私有诊断信息已保留。",
         Regex("^Couldn't record the system log \\((.+)\\)\\.") to "记录系统日志失败（\$1）。",
         Regex("^(.+) \\((.+)\\)\\. It is the same for every iOS version\\.\$") to "\$1（\$2）。各 iOS 版本都相同。",

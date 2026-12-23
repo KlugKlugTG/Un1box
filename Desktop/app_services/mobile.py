@@ -94,7 +94,7 @@ class Mobile:
         self.check(self.lib.idevice_new(C.byref(self.device), None), "find guest")
         try:
             self.check(self.lib.lockdownd_client_new_with_handshake(self.device, C.byref(self.lockdown),
-                                                                  b"LightTouchLinux"), "lockdown handshake")
+                                                                  b"ChestnutLinux"), "lockdown handshake")
         except BaseException:
             self.close()
             raise
@@ -142,7 +142,7 @@ class Mobile:
 
     def target(self):
         product, ios = self.value("ProductType"), self.value("ProductVersion")
-        # The boards LightTouch boots (lighttouch_desktop/boards.py); no architecture is inferred for any other.
+        # The boards Chestnut boots (lighttouch_desktop/boards.py); no architecture is inferred for any other.
         arch = PRODUCT_ARCH.get(product)
         if arch is None:
             raise InstallError("IPA installation does not support this device ({}).".format(product))
@@ -160,7 +160,7 @@ class Mobile:
                     self.lockdown = P()
                 time.sleep(0.5 * attempt)
                 code = self.lib.lockdownd_client_new_with_handshake(self.device, C.byref(self.lockdown),
-                                                                   b"LightTouchLinux")
+                                                                   b"ChestnutLinux")
                 if code != 0:
                     self.lockdown = P()
                     continue

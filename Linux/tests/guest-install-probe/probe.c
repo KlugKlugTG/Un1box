@@ -19,7 +19,7 @@ static void *send;
 static Object window;
 static Object label;
 static int taps;
-static char title[] = "LightTouch\nInstall probe\nLAUNCH CONFIRMED\nTap to verify input";
+static char title[] = "Chestnut\nInstall probe\nLAUNCH CONFIRMED\nTap to verify input";
 
 static Object call0(Object object, const char *name) {
     return ((Object (*)(Object, Selector))send)(object, get_selector(name));
@@ -37,7 +37,7 @@ static void log_line(const char *line, unsigned length) { (void)write(2, line, l
 static void tapped(Object self, Selector selector, Object sender) {
     (void)self; (void)selector; (void)sender;
     taps++;
-    call1(label, "setText:", string(taps & 1 ? "LightTouch\nInstall probe\nINPUT CONFIRMED\nTap again" : title));
+    call1(label, "setText:", string(taps & 1 ? "Chestnut\nInstall probe\nINPUT CONFIRMED\nTap again" : title));
     call1(window, "setBackgroundColor:", call0(get_class("UIColor"), taps & 1 ? "blueColor" : "purpleColor"));
     log_line("LT_INSTALL_PROBE_TOUCH\n", sizeof("LT_INSTALL_PROBE_TOUCH\n") - 1);
 }

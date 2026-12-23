@@ -52,7 +52,7 @@ class WindowsHost:
         return Profiles(directory, storage=self.storage)
 
     def create_session(self, application_log):
-        self.session = WindowsSession(application_log, storage=self.storage, label="LightTouch shared Windows launcher")
+        self.session = WindowsSession(application_log, storage=self.storage, label="Chestnut shared Windows launcher")
         return self.session
 
     def inspect_base(self, path):

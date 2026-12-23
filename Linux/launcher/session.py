@@ -82,7 +82,7 @@ class Session:
                             stream.write(raw)
                 except OSError as log_error:
                     # Failure to save diagnostics must not hide the real error.
-                    print("LightTouch: could not write {}: {}".format(path, log_error), file=sys.stderr)
+                    print("Chestnut: could not write {}: {}".format(path, log_error), file=sys.stderr)
 
     @property
     def active(self):
@@ -103,7 +103,7 @@ class Session:
                 if size > len(beginning):
                     stream.seek(max(len(beginning), size - 65536))
                     ending = stream.read(65536)
-        header = ["LightTouch Linux diagnostic log", "Host: " + platform.platform(),
+        header = ["Chestnut Linux diagnostic log", "Host: " + platform.platform(),
                   "Desktop session: " + os.environ.get("XDG_SESSION_TYPE", "unknown"),
                   "Log file: " + str(self.log_path), "Application log: " + str(self.application_log),
                   "Worker: " + str(self.identity),
@@ -152,7 +152,7 @@ class Session:
                 if not raw:
                     break
                 line = raw.decode("utf-8", errors="replace").rstrip()
-                critical = line.startswith(("FINAL ", "LightTouch:", "admission worker_pid="))
+                critical = line.startswith(("FINAL ", "Chestnut:", "admission worker_pid="))
                 if size + len(raw) <= MAX_LOG_BYTES or critical:
                     log.write(raw)
                     size += len(raw)

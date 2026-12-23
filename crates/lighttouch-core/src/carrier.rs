@@ -232,7 +232,7 @@ mod tests {
     #[test]
     fn modem_status_parses_the_engine_json() {
         let s = ModemStatus::parse(
-            r#"{"carrier":"Light Touch","mcc-mnc":"00101","call-state":"alerting","last-dialed":"5551234",
+            r#"{"carrier":"Chestnut","mcc-mnc":"00101","call-state":"alerting","last-dialed":"5551234",
                 "last-mo-sms":"5551234|hi | there","gps-fix":"","sim-lock":"READY","registered":true,
                 "sim-present":true,"emergency-call":false,"attached":true,"gps":false,"signal-dbm":-63,
                 "mo-sms-count":2,"power-offs":1,"error":"nope"}"#,

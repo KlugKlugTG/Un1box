@@ -62,7 +62,7 @@ class MacSession(ManagedSession):
     and packaged mobile libraries still need implementation and qualification.
     """
     def __init__(self, application_log=None, **kwargs):
-        super().__init__(application_log, label="LightTouch shared macOS launcher", **kwargs)
+        super().__init__(application_log, label="Chestnut shared macOS launcher", **kwargs)
         self.services = NativeServicesState()
         self._service_error = None
 

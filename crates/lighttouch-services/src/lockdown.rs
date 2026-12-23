@@ -11,7 +11,7 @@ use std::io::{Read, Write};
 use std::time::Duration;
 
 const PORT: u16 = 62078;
-const LABEL: &str = "LightTouch";
+const LABEL: &str = "Chestnut";
 /// Replies larger than this are refused (an installed-apps list is well under it).
 const REPLY_LIMIT: usize = 32 << 20;
 
@@ -83,7 +83,7 @@ fn tls(io: Box<dyn Io>, record: &PairRecord, ios_major: u32) -> Result<SslStream
     builder.set_security_level(0);
     builder.set_min_proto_version(Some(SslVersion::TLS1))?;
     // Before iOS 10, lockdownd's TLS fails on newer versions and ECDHE key exchange (iOS 5.1.1 closes the
-    // connection); TLS 1.0 with RSA key exchange works on every version LightTouch runs.
+    // connection); TLS 1.0 with RSA key exchange works on every version Chestnut runs.
     if ios_major < 10 {
         builder.set_max_proto_version(Some(SslVersion::TLS1))?;
         builder.set_cipher_list("ALL:!aNULL:!eNULL:!kECDHE:@SECLEVEL=0")?;
@@ -225,7 +225,7 @@ impl Lockdown {
                 ]),
             )
             .map_err(|e| match e.0.contains("PairingDialogResponsePending") {
-                true => Error("Unlock the guest and tap Trust on its screen to let LightTouch install apps.".into()),
+                true => Error("Unlock the guest and tap Trust on its screen to let Chestnut install apps.".into()),
                 false => e,
             })?;
         record.insert("HostPrivateKey".into(), Value::Data(keys.host_private_key));

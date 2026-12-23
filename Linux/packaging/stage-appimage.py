@@ -22,7 +22,7 @@ HOST_LIBRARIES.update({"libgbm.so.1", "libdrm.so.2"})
 HOST_LIBRARIES.update({"libwayland-client.so.0", "libwayland-server.so.0",
                        "libwayland-cursor.so.0", "libwayland-egl.so.1"})
 FORBIDDEN = {"device.lock.json", "nor.bin", "kboot.bin", "gid-blobs.bin", "iboot.bin", "bootrom.bin", ".dirty", ".base-identity"}
-REQUIRED = {"usr/bin/python3", "usr/bin/lighttouch-linux", "usr/lib/lighttouch/libqemu-arm.so", "usr/share/licenses/LightTouch/SOURCE.txt"}
+REQUIRED = {"usr/bin/python3", "usr/bin/lighttouch-linux", "usr/lib/lighttouch/libqemu-arm.so", "usr/share/licenses/Chestnut/SOURCE.txt"}
 
 
 def stage_desktop_sources(output):

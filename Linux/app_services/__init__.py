@@ -7,5 +7,5 @@ from pathlib import Path
 
 _shared = Path(__file__).resolve().parents[2] / "Desktop" / "app_services"
 if not _shared.is_dir():
-    raise ImportError("The shared LightTouch desktop app-services package is missing.")
+    raise ImportError("The shared Chestnut desktop app-services package is missing.")
 __path__ = [str(_shared)]

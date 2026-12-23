@@ -11,7 +11,7 @@ from lighttouch_desktop.windows_preview import (PreviewImportError, proposal,
 
 
 class PreviewTests(unittest.TestCase):
-    root = r"C:\Users\Blake\AppData\Local\LightTouch\Windows-preview"
+    root = r"C:\Users\Blake\AppData\Local\Chestnut\Windows-preview"
 
     def record(self, **changes):
         value = {"Id": "abcde123" * 4, "Name": "My saved iPod", "BasePath": r"D:\iOS\n72",

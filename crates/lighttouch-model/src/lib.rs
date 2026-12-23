@@ -1,4 +1,4 @@
-//! Everything the LightTouch app does, without any UI toolkit: the device list, adding devices, running one,
+//! Everything the Chestnut app does, without any UI toolkit: the device list, adding devices, running one,
 //! settings and background work. A frontend renders the public state and calls the methods; `tick()` once per
 //! frame applies background results. `Waker` lets background threads ask the frontend to redraw.
 pub mod carrier;
@@ -158,9 +158,9 @@ pub struct Model {
     finished: Option<Finished>,
     /// Screenshots being written: the folder, and whether it worked.
     screenshots: (std::sync::mpsc::Sender<Result<PathBuf, String>>, std::sync::mpsc::Receiver<Result<PathBuf, String>>),
-    /// A preparation LightTouch closed during, to offer again (taken by the UI).
+    /// A preparation Chestnut closed during, to offer again (taken by the UI).
     pub interrupted: Option<prepare::PrepareRequest>,
-    /// The GPU LightTouch's window draws with, for exported logs (set by the frontend).
+    /// The GPU Chestnut's window draws with, for exported logs (set by the frontend).
     pub gpu: Option<String>,
     /// A log export in progress, and how the last one went (the zip, or why not).
     exporting: bool,
@@ -224,7 +224,7 @@ impl Model {
             );
         }
         if let Some(request) = &model.interrupted {
-            app_log!("a preparation of {} was interrupted when LightTouch last closed", request.firmware_id);
+            app_log!("a preparation of {} was interrupted when Chestnut last closed", request.firmware_id);
         }
         model
     }
@@ -718,7 +718,7 @@ impl Model {
         self.refresh();
     }
 
-    /// Save LightTouch's logs as a zip at `dest` in the background (Settings › Diagnostics › Export logs, and the
+    /// Save Chestnut's logs as a zip at `dest` in the background (Settings › Diagnostics › Export logs, and the
     /// preparation pages' Save logs). A notice says where when it is done.
     pub fn export_logs(&mut self, dest: PathBuf) {
         if self.exporting {
@@ -884,7 +884,7 @@ impl Model {
             return;
         }
         let stamp = chrono_like_stamp();
-        let path = dir.join(format!("LightTouch {stamp}.png"));
+        let path = dir.join(format!("Chestnut {stamp}.png"));
         let Some(session) = &self.session else { return };
         let (tx, waker) = (self.screenshots.0.clone(), self.waker.clone());
         if let Err(e) = session.save_png(&path, move |result| {
@@ -936,7 +936,7 @@ impl Model {
         self.task = Some((activity, task));
     }
 
-    /// Add the device in a device file (another LightTouch's export) in the background.
+    /// Add the device in a device file (another Chestnut's export) in the background.
     pub fn import_device(&mut self, source: PathBuf) {
         if self.task.is_some() {
             return;

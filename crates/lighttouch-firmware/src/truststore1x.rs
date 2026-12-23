@@ -130,10 +130,10 @@ mod tests {
         v
     }
 
-    /// The subject: C=us (PrintableString), CN=Light Touch (UTF8String).
+    /// The subject: C=us (PrintableString), CN=Chestnut (UTF8String).
     fn subject_content() -> Vec<u8> {
         let mut c = tlv(0x31, &tlv(0x30, &[tlv(0x06, &[0x55, 0x04, 0x06]), tlv(0x13, b"us")].concat()));
-        c.extend(tlv(0x31, &tlv(0x30, &[tlv(0x06, &[0x55, 0x04, 0x03]), tlv(0x0c, b"Light Touch")].concat())));
+        c.extend(tlv(0x31, &tlv(0x30, &[tlv(0x06, &[0x55, 0x04, 0x03]), tlv(0x0c, b"Chestnut")].concat())));
         c
     }
 
@@ -162,7 +162,7 @@ mod tests {
         expected[us] = b'U';
         expected[us + 1] = b'S';
         assert_eq!(normalized, expected);
-        assert!(String::from_utf8_lossy(&normalized).contains("Light Touch"));
+        assert!(String::from_utf8_lossy(&normalized).contains("Chestnut"));
         assert!(normalized_subject(&certificate()[..10]).is_err());
     }
 

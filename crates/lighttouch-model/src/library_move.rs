@@ -28,9 +28,9 @@ const SPARE_BYTES: u64 = 256 << 20;
 #[derive(Debug, Clone, PartialEq)]
 pub enum Choice {
     /// `target` is empty or new: the current devices (`devices` of them, `bytes` on disk) move there, or stay
-    /// where they are while LightTouch starts over there.
+    /// where they are while Chestnut starts over there.
     New { target: PathBuf, devices: usize, bytes: u64 },
-    /// `target` already holds `devices` LightTouch devices: LightTouch switches to them, and the current ones stay
+    /// `target` already holds `devices` Chestnut devices: Chestnut switches to them, and the current ones stay
     /// where they are.
     Existing { target: PathBuf, devices: usize },
 }
@@ -43,7 +43,7 @@ impl Choice {
     }
 }
 
-/// What choosing `picked` for the devices means. A folder that has other things in it gets a `LightTouch` folder
+/// What choosing `picked` for the devices means. A folder that has other things in it gets a `Chestnut` folder
 /// inside, so a later move never has to empty a folder the user keeps other files in.
 pub fn plan(dirs: &DataDirs, picked: &Path) -> Result<Choice, String> {
     if !picked.is_absolute() {
@@ -52,7 +52,7 @@ pub fn plan(dirs: &DataDirs, picked: &Path) -> Result<Choice, String> {
     let target = if is_library(picked) || is_empty(picked) {
         picked.to_path_buf()
     } else {
-        let inside = picked.join("LightTouch");
+        let inside = picked.join("Chestnut");
         if !(is_library(&inside) || is_empty(&inside)) {
             return Err(format!("{} already has other files in it. Choose an empty folder.", inside.display()));
         }
@@ -77,7 +77,7 @@ pub fn plan(dirs: &DataDirs, picked: &Path) -> Result<Choice, String> {
     Ok(Choice::New { target, devices: device_count(&current), bytes })
 }
 
-/// A LightTouch device library: `records/`, and nothing that isn't the library's (hidden names are its
+/// A Chestnut device library: `records/`, and nothing that isn't the library's (hidden names are its
 /// temporaries).
 pub fn is_library(dir: &Path) -> bool {
     dir.join("records").is_dir()
@@ -131,7 +131,7 @@ pub struct Move {
     /// The data folder's own library: the setting is cleared, not saved, when the devices go back there.
     pub default: PathBuf,
     pub to: PathBuf,
-    /// The settings to save once the devices are in place, so LightTouch finds them there from then on.
+    /// The settings to save once the devices are in place, so Chestnut finds them there from then on.
     pub settings: Settings,
     pub settings_path: PathBuf,
     /// Tests turn renaming off to try the copy a move to another drive makes.
@@ -170,15 +170,15 @@ struct Item {
     copied: bool,
 }
 
-/// Move the devices. Nothing may run meanwhile (the model checks its own session; another LightTouch's device
+/// Move the devices. Nothing may run meanwhile (the model checks its own session; another Chestnut's device
 /// holds its lease, which this takes). On failure or cancel everything is put back as it was.
 pub fn run(m: Move, reporter: &Reporter) -> Result<Finished, String> {
     let started = Instant::now();
     reporter.report("Checking your devices", 0, 0);
-    // The library lock keeps another LightTouch from adding or removing devices meanwhile; the leases keep it from
+    // The library lock keeps another Chestnut from adding or removing devices meanwhile; the leases keep it from
     // starting one.
     let _library_lock = lock(&m.from.join(LIBRARY_LOCK), true)
-        .map_err(|_| "Another LightTouch window is changing your devices. Try again when it's done.".to_string())?;
+        .map_err(|_| "Another Chestnut window is changing your devices. Try again when it's done.".to_string())?;
     let mut leases = leases(&m.from)?;
 
     let mut items: Vec<Item> = Vec::new();
@@ -201,7 +201,7 @@ pub fn run(m: Move, reporter: &Reporter) -> Result<Finished, String> {
     // library left without devices has only empty folders, which make way.
     for item in &items {
         if std::fs::remove_dir(&item.to).is_err() && item.to.exists() {
-            return Err(format!("{} already has LightTouch files in it. Choose an empty folder.", m.to.display()));
+            return Err(format!("{} already has Chestnut files in it. Choose an empty folder.", m.to.display()));
         }
     }
     let created_to = !m.to.exists();
@@ -211,7 +211,7 @@ pub fn run(m: Move, reporter: &Reporter) -> Result<Finished, String> {
         return Err(e);
     }
 
-    // In place: from now on LightTouch looks for the devices there.
+    // In place: from now on Chestnut looks for the devices there.
     let mut settings = m.settings.clone();
     settings.library = m.setting();
     if let Err(e) = settings.save(&m.settings_path) {
@@ -359,7 +359,7 @@ fn leases(from: &Path) -> Result<Vec<File>, String> {
         match lock(&record.path().join("state").join(LEASE), false) {
             Ok(Some(file)) => leases.push(file),
             Ok(None) => {}
-            Err(_) => return Err("A device is running in another LightTouch window. Stop it first.".into()),
+            Err(_) => return Err("A device is running in another Chestnut window. Stop it first.".into()),
         }
     }
     Ok(leases)
@@ -423,7 +423,7 @@ mod tests {
         std::fs::write(games.join("notes.txt"), b"mine").unwrap();
         match plan(&dirs, &games).unwrap() {
             Choice::New { target, devices, .. } => {
-                assert_eq!(target, games.join("LightTouch"));
+                assert_eq!(target, games.join("Chestnut"));
                 assert_eq!(devices, 2);
             }
             other => panic!("{other:?}"),
@@ -456,7 +456,7 @@ mod tests {
         std::fs::write(dirs.library().join("records/a/state/nand.qcow2"), b"blocks").unwrap();
         std::fs::create_dir_all(dirs.downloads()).unwrap();
         std::fs::write(dirs.downloads().join("x.ipsw"), b"zip").unwrap();
-        let target = root.join("elsewhere/LightTouch");
+        let target = root.join("elsewhere/Chestnut");
 
         let Finished::LibraryMoved { library, .. } = run_move(Move::new(&dirs, &Settings::default(), &target)).unwrap()
         else {

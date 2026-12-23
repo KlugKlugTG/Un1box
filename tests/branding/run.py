@@ -60,7 +60,7 @@ def the_label_is_the_product_name():
     default = re.search(r'resValue\("string", "app_name", if \(jailbreak\) "[^"]+" else "([^"]+)"\)', gradle)
     require(default is not None, "build.gradle.kts defines no app_name resource, so the label is unresolved")
     require(default.group(1) == "Un1box", f'the launcher would show "{default.group(1)}"')
-    require("LightTouch" not in manifest, "the manifest still carries the old product name")
+    require("Chestnut" not in manifest, "the manifest still carries the old product name")
 
 
 def the_package_is_un1box():

@@ -13,7 +13,7 @@ pub enum Soc {
     S5l8950,
 }
 
-/// The boards Light Touch runs and the facts preparation reads.
+/// The boards Chestnut runs and the facts preparation reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Board {
     N45,
