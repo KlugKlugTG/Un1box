@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -53,28 +54,35 @@ internal data class DeviceSkin(
     val earpiece: GlassDetail? = null, val frontCamera: GlassDetail? = null,
 ) {
     companion object {
+        /** Polished stainless: the iPhone 3G and 3GS edge, the chrome rim of the iPods. */
+        private val CHROME = listOf(Color(0xFFFBFBFD), Color(0xFF8E9098), Color(0xFF26262E))
+        /** Anodised slate, the iPhone 5 edge. */
+        private val SLATE = listOf(Color(0xFFD8D9DF), Color(0xFF5C5E66), Color(0xFF1A1C22))
+        /** Bead-blasted aluminium, the iPad's edge. */
+        private val ALUMINIUM = listOf(Color(0xFFF7F8FA), Color(0xFFA2A4AB), Color(0xFF3E4046))
+
         // iPod touch 2nd generation: 110 x 61.8 mm, 3.5" 320x480 panel, black glass, chrome back.
         val ipodTouch2 = DeviceSkin(61.8f, 110f, 8.5f, 5.95f, 17.6f, 49.9f, 74.8f, 101.4f, 10.5f,
-            Color(0xFF0B0B0C), listOf(Color(0xFFE8E8EA), Color(0xFF8E8E93), Color(0xFFD1D1D6)))
+            Color(0xFF070708), CHROME, rimWidth = 0.7f)
         // iPod touch 4th generation: 111 x 58.9 mm, 3.5" panel, flatter rim.
         // Its front camera sits centred over the panel, level with the top of the glass.
         val ipodTouch4 = DeviceSkin(58.9f, 111f, 7.5f, 4.5f, 18.1f, 49.9f, 74.8f, 102.3f, 9.6f,
-            Color(0xFF0B0B0C), listOf(Color(0xFFD9D9DC), Color(0xFF9A9AA0), Color(0xFFC7C7CC)),
+            Color(0xFF070708), CHROME, rimWidth = 0.7f,
             frontCamera = GlassDetail(29.45f, 9.4f, 1.8f, 1.8f))
         // The 3G and 3GS have no front camera: the glass carries the earpiece slot and nothing else.
         val iphone = DeviceSkin(62.1f, 115.5f, 9f, 6.1f, 20.3f, 49.9f, 74.8f, 105.6f, 10.5f,
-            Color(0xFF0B0B0C), listOf(Color(0xFFC7C7CC), Color(0xFF6E6E73), Color(0xFFAEAEB2)),
+            Color(0xFF070708), CHROME, rimWidth = 0.8f,
             earpiece = GlassDetail(31.05f, 8.6f, 16f, 1.6f))
         // iPhone 5: 123.8 x 58.6 mm, a 4" 640x1136 panel at 326 ppi (49.9 x 88.5 mm), black glass, slate rim.
         val iphone5 = DeviceSkin(58.6f, 123.8f, 8.5f, 4.35f, 17.65f, 49.9f, 88.5f, 115f, 10.9f,
-            Color(0xFF0B0B0C), listOf(Color(0xFF5A5A5E), Color(0xFF2C2C2E), Color(0xFF48484A)),
+            Color(0xFF070708), SLATE, rimWidth = 0.6f,
             power = 38f to 11.5f, volumeUp = 22f to 7.5f, volumeDown = 32f to 7.5f,
             earpiece = GlassDetail(29.3f, 9.3f, 15f, 1.5f), frontCamera = GlassDetail(21.2f, 9.3f, 1.8f, 1.8f))
         // iPad (first generation): 242.8 x 189.7 mm, 9.7" 4:3 panel (197.1 x 147.8 mm) centred in the glass, a wide
         // aluminium rim, Sleep/Wake at the top right and the volume rocker on the right edge below the side switch.
         val ipad = DeviceSkin(189.7f, 242.8f, 13f, 20.95f, 22.85f, 147.8f, 197.1f, 231.4f, 11.5f,
-            Color(0xFF0B0B0C), listOf(Color(0xFFD1D1D6), Color(0xFF8E8E93), Color(0xFFC7C7CC)),
-            rimWidth = 2.4f, power = 156f to 12f, volumeRight = true, volumeUp = 45f to 12f, volumeDown = 57.5f to 12f)
+            Color(0xFF070708), ALUMINIUM, rimWidth = 1f,
+            power = 156f to 12f, volumeRight = true, volumeUp = 45f to 12f, volumeDown = 57.5f to 12f)
         fun forBoard(board: String?): DeviceSkin = when {
             board == null -> ipodTouch2
             board.startsWith("n81") -> ipodTouch4
@@ -157,22 +165,30 @@ internal fun DeviceBody(skin: DeviceSkin, scale: Float, screenSize: Pair<Dp, Dp>
         val glass = RoundedCornerShape(mm(skin.corner - skin.rimWidth))
         Box(Modifier.offset(mm(margin), mm(margin)).size(mm(skin.width), mm(skin.height))
             .shadow(mm(6f), body, ambientColor = Color.Black, spotColor = Color.Black)
-            // The metal edge lit from the top left: the chrome itself is the skin's gradient, and a
-            // hairline over it is the chamfer turning over into the glass -- bright on the side that
-            // catches the light, dark on the other.
+            // One light for the whole body: the metal is bright where it faces the top left and dark
+            // where it turns away, and its outermost pixel is an occlusion line against the page.
             .background(Brush.linearGradient(skin.rim), body)
-            .border(BorderStroke(mm(0.18f), Brush.linearGradient(listOf(Color.White.copy(alpha = 0.62f), Color.Transparent, Color.Black.copy(alpha = 0.5f)))), body)
+            .border(BorderStroke(mm(0.14f), Color.Black.copy(alpha = 0.5f)), body)
             .padding(mm(skin.rimWidth))
             .background(skin.face, glass)
-            .border(BorderStroke(mm(0.12f), Color.Black.copy(alpha = 0.9f)), glass)) {
-            // The glass catches the light along one diagonal and falls away at the top and the bottom,
-            // the way a dished front does. Without these a black face is one flat rectangle, which is
-            // what made every device here look like every other one.
+            // The polished chamfer where the metal turns into the glass: lit on the same side as the
+            // metal, a dark line on the other.
+            .border(BorderStroke(mm(0.16f), Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.45f)))), glass)) {
+            // The studio light on the glass: one soft band across the diagonal, and the light falling
+            // away at the top and the bottom of the dished front. This is what reads as glass; a flat
+            // black rectangle is what made every device here look like one another.
             Box(Modifier.matchParentSize().background(
-                Brush.linearGradient(listOf(Color.White.copy(alpha = 0.035f), Color.Transparent, Color.Black.copy(alpha = 0.12f))), glass))
+                Brush.linearGradient(
+                    0.16f to Color.Transparent,
+                    0.29f to Color.White.copy(alpha = 0.040f),
+                    0.38f to Color.White.copy(alpha = 0.075f),
+                    0.47f to Color.White.copy(alpha = 0.030f),
+                    0.62f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = 0.20f),
+                    start = Offset.Zero, end = Offset.Infinite), glass))
             Box(Modifier.matchParentSize().background(
-                Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.26f), 0.04f to Color.Transparent,
-                    0.96f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.22f)), glass))
+                Brush.verticalGradient(0f to Color.White.copy(alpha = 0.10f), 0.03f to Color.Transparent,
+                    0.95f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.18f)), glass))
             skin.earpiece?.let { Earpiece(it, skin.rimWidth, scale) }
             skin.frontCamera?.let { FrontCamera(it, skin.rimWidth, scale) }
             // The panel sits in a hairline of its own shadow, so it reads as sunk into the glass.
@@ -206,29 +222,37 @@ internal fun Modifier.held(enabled: Boolean, id: Int, button: (Int, Boolean) -> 
         })
     }
 
-/** The earpiece slot: a dark pill cut into the glass, with the metal of its grille catching the light. */
+/** The earpiece slot: a pill cut into the glass, with the slits of its grille inside it. */
 @Composable
 private fun Earpiece(detail: GlassDetail, rimWidth: Float, scale: Float) {
     fun mm(value: Float): Dp = (value * scale).dp
     val shape = RoundedCornerShape(mm(detail.height / 2))
     Box(Modifier.offset(mm(detail.x - detail.width / 2 - rimWidth), mm(detail.y - detail.height / 2 - rimWidth))
         .size(mm(detail.width), mm(detail.height))
-        .background(Color(0xFF070708), shape)
-        .border(BorderStroke(mm(0.1f), Color.White.copy(alpha = 0.14f)), shape))
+        .background(Color(0xFF030304), shape)
+        .padding(mm(0.3f))
+        .background(Brush.verticalGradient(listOf(Color(0xFF2A2A2E), Color(0xFF0A0A0B))), shape),
+        contentAlignment = Alignment.Center) {
+        Column(verticalArrangement = Arrangement.spacedBy(mm(0.22f))) {
+            repeat(3) { Box(Modifier.size(mm(detail.width * 0.8f), mm(0.11f)).background(Color(0xFF050506))) }
+        }
+    }
 }
 
-/** The front camera: a lens in the glass, with the one catch of light a lens shows from straight on. */
+/** The front camera: a lens set into the glass, with the one catch of light a lens shows from straight on. */
 @Composable
 private fun FrontCamera(detail: GlassDetail, rimWidth: Float, scale: Float) {
     fun mm(value: Float): Dp = (value * scale).dp
     Box(Modifier.offset(mm(detail.x - detail.width / 2 - rimWidth), mm(detail.y - detail.height / 2 - rimWidth))
         .size(mm(detail.width), mm(detail.height))
-        .background(Brush.radialGradient(listOf(Color(0xFF3E5064), Color(0xFF07080C))), CircleShape)
-        .border(BorderStroke(mm(0.08f), Color(0xFF101014)), CircleShape),
+        .background(Brush.radialGradient(listOf(Color(0xFF35485E), Color(0xFF080A10))), CircleShape)
+        .border(BorderStroke(mm(0.1f), Color(0xFF0C0C10)), CircleShape)
+        .padding(mm(0.22f))
+        .background(Color(0xFF06070A), CircleShape),
         contentAlignment = Alignment.TopStart) {
-        Box(Modifier.offset(mm(detail.width * 0.18f), mm(detail.height * 0.18f))
-            .size(mm(detail.width * 0.28f))
-            .background(Color.White.copy(alpha = 0.5f), CircleShape))
+        Box(Modifier.offset(mm(detail.width * 0.22f), mm(detail.height * 0.22f))
+            .size(mm(detail.width * 0.26f))
+            .background(Color.White.copy(alpha = 0.55f), CircleShape))
     }
 }
 
@@ -238,14 +262,16 @@ private fun HomeButton(modifier: Modifier, controls: Boolean, enabled: Boolean, 
     val control = if (controls) Modifier.semantics { contentDescription = "Home"; role = Role.Button }.testTag("device_home")
         .held(enabled, GuestButton.HOME, button, haptic) else Modifier
     Box(modifier.then(control)
-        // The polished ring the button is set into, then the dished glass inside it.
-        .background(Brush.linearGradient(listOf(Color(0xFFF2F2F4), Color(0xFFA2A2A8), Color(0xFFDEDEE2), Color(0xFF8C8C92))), CircleShape)
-        .padding(ring)
-        .background(Brush.radialGradient(listOf(Color(0xFF232327), Color(0xFF08080A))), CircleShape)
-        .border(ring, Color(0xFF3C3C40), CircleShape),
+        // The polished ring the button is set into -- a sweep gradient, so the metal turns bright at
+        // one side of the circle and dark at the other, as a ring does -- then the dished glass.
+        .background(Brush.radialGradient(listOf(Color(0xFF1B1B1F), Color(0xFF050506))), CircleShape)
+        .border(BorderStroke(ring, Brush.sweepGradient(listOf(
+            Color(0xFFF4F4F8), Color(0xFF9A9AA2), Color(0xFF3E3E46),
+            Color(0xFF8A8A92), Color(0xFFF4F4F8)))), CircleShape),
         contentAlignment = Alignment.Center) {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(maxWidth * 0.38f).border(ring, Color(0xFF9A9AA0), RoundedCornerShape(maxWidth * 0.11f)))
+            Box(Modifier.size(maxWidth * 0.37f)
+                .border(BorderStroke(maxWidth * 0.012f, Color(0xFF8E8E96)), RoundedCornerShape(maxWidth * 0.10f)))
         }
     }
 }
