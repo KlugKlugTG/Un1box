@@ -661,10 +661,16 @@ jobs:
       - name: Patch the engine for Android
         run: |
           git -C qemu-ios apply "$GITHUB_WORKSPACE"/ci/engine-patches/*.patch
+          # ci/engine-fixups is not part of ci/engine-patches on purpose: the patch series is
+          # hash-paired with the guest package artifact, so anything that belongs to the Android
+          # build alone lives here -- the engine at the pinned revision is missing the closing brace
+          # of qemu_ios_ui_modem_write(), which no guest package compiles but every Android engine
+          # build does.
+          git -C qemu-ios apply "$GITHUB_WORKSPACE"/ci/engine-fixups/*.patch
           git -C qemu-ios add -A
           GIT_AUTHOR_DATE=2001-01-01T00:00:00Z GIT_COMMITTER_DATE=2001-01-01T00:00:00Z \
             git -C qemu-ios -c user.name=ci -c user.email=ci@localhost \
-            commit -q -m "ci: engine patches (slirp DNS, GLES, TCG fast paths, buffer mapping)"
+            commit -q -m "ci: engine patches (slirp DNS, GLES, TCG fast paths, buffer mapping, UI brace)"
           git -C qemu-ios log --oneline -1
           git -C qemu-ios status --porcelain
 

@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PIN = '7d0501f050b1e6ae69ffafc75b477335347eb567'
 PATCHES = sorted((ROOT / 'ci/engine-patches').glob('*.patch'))
+FIXUPS = sorted((ROOT / 'ci/engine-fixups').glob('*.patch'))
 
 
 def main():
@@ -25,6 +26,7 @@ def main():
         assert text.count(PIN) == count, f'{name}: inconsistent engine pin'
         assert not re.search(r"(?:default: perf\b|\|\| 'perf')", text), name
     assert '+serial 59\n' in PATCHES[0].read_text()
+    assert FIXUPS, 'no engine fixups'
     print('workflow defaults and guest serial agree')
     if args.engine:
         with tempfile.TemporaryDirectory() as temp:
@@ -37,7 +39,11 @@ def main():
             subprocess.run(['git', '-C', temp, 'apply', *map(str, PATCHES)], check=True)
             version = (Path(temp) / 'contrib/guest-package/VERSION').read_text()
             assert re.search(r'^serial 59$', version, re.MULTILINE), version
-            print(f'{len(PATCHES)} patches apply to pinned engine; guest serial is 59')
+            subprocess.run(['git', '-C', temp, 'apply', *map(str, FIXUPS)], check=True)
+            ui = (Path(temp) / 'contrib/ios-app/qemu-ios-ui.c').read_text()
+            assert ui.count('{') == ui.count('}'), 'the engine UI file is unbalanced after the fixups'
+            print(f'{len(PATCHES)} patches and {len(FIXUPS)} fixups apply to pinned engine; '
+                  f'guest serial is 59; the engine UI file is balanced')
 
 
 if __name__ == '__main__':
