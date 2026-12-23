@@ -47,7 +47,7 @@ can change between versions.
 
 | Platform | Build | Status |
 | --- | --- | --- |
-| **Android** | APK, ARM64 (Android 10+) | **This is Un1box.** Tested on a Poco F3 and a Pixel 10. Graphics, audio, touch, tilt, the back camera and IPA installs work; the Legacy Store browses like the website, with installs queued in the background; **Settings › Bluetooth** finds a computer or phone near you, pairs with it and hands it a file. |
+| **Android** | APK, ARM64 (Android 10+) | **This is Un1box.** Tested on a Poco F3 and a Pixel 10. Graphics, audio, touch, tilt, the back camera and IPA installs work; the Legacy Store browses like the website, with installs queued in the background. |
 | Linux | x86_64 AppImage | Chestnut frontend. Boot, input, accelerated graphics, audio, the Legacy Store and IPA installs work; prepares devices with `firmwarekit`. |
 | Windows | x86_64 ZIP | Chestnut preview. Boot, graphics, audio and store installs confirmed by users. Cannot prepare devices yet: copy a prepared `.itbase`. |
 | macOS | Apple Silicon app ZIP | The shared desktop UI builds and packages; guest services are not fully checked, and it needs macOS 26. Upstream's [Light Touch for Mac](https://github.com/samhenrigold/LightTouchMac/releases) is the tested Mac app. |

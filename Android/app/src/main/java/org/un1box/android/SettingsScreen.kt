@@ -86,9 +86,6 @@ internal fun SettingsScreen(host: GuestHost, onBack: () -> Unit) {
                     ActionRow(LtIcons.Signal, "Carrier", carrierSubtitle, enabled = device?.cellular == true, tag = "carrier_row") {
                         host.navigate(Screen.CARRIER)
                     }
-                    ActionRow(LtIcons.Bluetooth, "Bluetooth", "Find a phone, tablet or computer nearby and send it a file", tag = "bluetooth_row") {
-                        host.navigate(Screen.BLUETOOTH)
-                    }
                 }
                 // No camera row: the viewfinder and the stills are not good enough to offer yet
                 // (the picture is upside down on the 4G, its colours invert after a switch and the

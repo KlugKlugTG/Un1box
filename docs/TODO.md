@@ -19,14 +19,6 @@ tested only the iPad on 3.2, 3.2.2 and 4.2.1 and the iPod touch 2G on 2.2, 2.2.1
 Later: the iPhone 4 on 4.2.1/4.3.5 and the 3GS on 5.1.1 (Tested, slow), the iPod touch 3G 4.2.1 (Tested), the
 iPad, iOS 7 (skipped for now).
 
-- [ ] Settings › Bluetooth (2026-12-23): the scan, the pairing and the share are written and the radio's own
-  logic is unit-tested (`BluetoothFoundTest`, `Bluetooth.kt`), but none of it has been tried on a phone yet: the
-  first person to open Settings › Bluetooth on a real device with a laptop nearby is the test. The file itself
-  travels through Android's Bluetooth share, so the part that can fail is the scan, the permission and the pair.
-- [ ] Bluetooth inside the guest is the emulated chip, not the phone's radio: iOS's own Settings › Bluetooth
-  searches forever and finds nothing, and the page says so. Bridging the two would need a real HCI controller on
-  the host — an HCI socket exists on Linux (`vhci`), Android gives an app no such thing without root — so the
-  realistic path is the phone's radio, which is what Settings › Bluetooth uses.
 - [ ] Bring up the iPhone 4 on 6.1.3: prepare on Linux and the Poco, `compat.py` and `services.py` to `clean`.
 - [x] iPod touch 1G / original iPhone white screen (2026-12-23): they boot and run iPhone OS 1 on a phone, so the
   app's device and version lists mark them **Tested** (`firstGenerationBoards` in `FirmwareCatalog.kt`).
