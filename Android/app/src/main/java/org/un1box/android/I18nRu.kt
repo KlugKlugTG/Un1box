@@ -217,6 +217,7 @@ internal object I18nRu {
         put("Nothing could take the file.", "Ни одно приложение не приняло файл.")
         put("Send with", "Отправить через")
         put("Scan", "Сканировать")
+        put("Tap Scan to look for devices nearby.", "Нажмите «Сканировать», чтобы найти устройства рядом.")
         put("Add device", "Добавить устройство")
         put("Background", "Фон")
         put("Camera off", "Камера выключена")

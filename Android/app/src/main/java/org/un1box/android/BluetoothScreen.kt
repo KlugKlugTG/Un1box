@@ -49,13 +49,25 @@ internal fun BluetoothScreen(onBack: () -> Unit) {
                     SwitchRow(LtIcons.Bluetooth, "Bluetooth", "Find a phone, tablet or computer near you", radio.enabled, "bluetooth_toggle") { on ->
                         if (!on) radio.stop()
                         else if (!radio.permitted) permissions.launch(BluetoothRadio.required)
+                        // Already on: there is no state change to wait for, so scan here or the switch
+                        // would look dead (the system dialog only appears when the radio is off).
+                        else if (radio.enabled) radio.scan()
                         else radio.askToTurnOn()
                     }
                     ActionRow(LtIcons.Bluetooth, "Scan", if (radio.scanning) "Scanning…" else "Look for devices nearby", tag = "bluetooth_scan") {
-                        if (radio.permitted) radio.scan() else permissions.launch(BluetoothRadio.required)
+                        // One tap does the whole thing: the permission, the radio and the sweep, in that order.
+                        if (!radio.permitted) permissions.launch(BluetoothRadio.required)
+                        else if (!radio.enabled) radio.askToTurnOn()
+                        else radio.scan()
                     }
                 }
-                if (radio.message.isNotEmpty()) Text(radio.message, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).testTag("bluetooth_message"),
+                val status = when {
+                    radio.message.isNotEmpty() -> radio.message
+                    radio.scanning -> "Scanning…"
+                    radio.enabled && radio.devices.isEmpty() -> "Tap Scan to look for devices nearby."
+                    else -> ""
+                }
+                if (status.isNotEmpty()) Text(status, Modifier.padding(horizontal = 16.dp, vertical = 6.dp).testTag("bluetooth_message"),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 SectionLabel("Nearby devices")
                 GlassSurface(Modifier.fillMaxWidth()) {

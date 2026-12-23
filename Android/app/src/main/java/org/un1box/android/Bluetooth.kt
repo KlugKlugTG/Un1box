@@ -5,6 +5,8 @@ import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -12,6 +14,8 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,9 +29,12 @@ import androidx.compose.runtime.setValue
  * share, so nothing here invents a transport (and nothing leaves the phone through Un1box's own code).
  *
  * Permissions are the modern ones: BLUETOOTH_SCAN (never for location) and BLUETOOTH_CONNECT on Android 12
- * and later, and location on the versions before, which is what a discovery scan needed then. Discovery is
- * the classic one (`startDiscovery`), not BLE: a laptop, a phone or a headset is what a person is looking
- * for, and classic discovery lists all three.
+ * and later, and location on the versions before, which is what a discovery scan needed then.
+ *
+ * Two sweeps run together, because either one alone leaves the list empty too often: classic discovery
+ * (`startDiscovery`) lists phones, computers and headsets that are in discoverable mode, and a Bluetooth LE
+ * scan hears everything that advertises at all, which most laptops do whether or not anyone opened their
+ * Bluetooth settings.
  */
 internal class BluetoothRadio(context: Context) {
     private val app = context.applicationContext
@@ -45,6 +52,35 @@ internal class BluetoothRadio(context: Context) {
     var message by mutableStateOf(""); private set
 
     private var attached = false
+    private val main = Handler(Looper.getMainLooper())
+
+    /**
+     * Ends a scan that the system never announced the end of. Discovery normally finishes itself in about
+     * twelve seconds; this is what keeps the page honest if that broadcast is late or missing.
+     */
+    private val scanTimeout = Runnable {
+        if (scanning) {
+            runCatching { adapter?.cancelDiscovery() }
+            runCatching { adapter?.bluetoothLeScanner?.stopScan(leCallback) }
+            scanning = false
+            if (devices.isEmpty()) message = "Nothing answered. Make sure the other device is discoverable, then scan again."
+        }
+    }
+
+    /**
+     * The modern half of the sweep. Classic discovery only lists what is in "discoverable" mode, which a
+     * laptop usually is not; a Bluetooth LE scan hears every device that advertises at all, so the list has
+     * something in it even when the other side never opened its settings. Answers arrive on a binder
+     * thread, so they are handed to the main one before they touch Compose's state.
+     */
+    private val leCallback = object : ScanCallback() {
+        override fun onScanResult(callbackType: Int, result: ScanResult) {
+            val found = runCatching { result.device.describe(result.rssi) }.getOrNull() ?: return
+            main.post { devices = devices.withFound(found) }
+        }
+        // A failed LE scan is not worth a message of its own: classic discovery is still running.
+        override fun onScanFailed(errorCode: Int) {}
+    }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -57,6 +93,7 @@ internal class BluetoothRadio(context: Context) {
                 BluetoothAdapter.ACTION_DISCOVERY_STARTED -> { scanning = true; message = "" }
                 BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
                     scanning = false
+                    runCatching { adapter?.bluetoothLeScanner?.stopScan(leCallback) }
                     message = if (devices.isEmpty()) "Nothing answered. Make sure the other device is discoverable, then scan again." else ""
                 }
                 BluetoothAdapter.ACTION_STATE_CHANGED -> {
@@ -92,7 +129,10 @@ internal class BluetoothRadio(context: Context) {
             addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
         }
-        runCatching { androidx.core.content.ContextCompat.registerReceiver(app, receiver, filter, androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED) }
+        // EXPORTED, deliberately: ACTION_FOUND and the discovery and bond broadcasts are sent by the
+        // Bluetooth stack, which is another app (not the framework). A receiver registered NOT_EXPORTED
+        // never hears them on Android 14 and later, which is exactly how Scan did nothing at all.
+        runCatching { androidx.core.content.ContextCompat.registerReceiver(app, receiver, filter, androidx.core.content.ContextCompat.RECEIVER_EXPORTED) }
         attached = true
         refresh()
     }
@@ -110,6 +150,7 @@ internal class BluetoothRadio(context: Context) {
         runCatching { app.startActivity(on) }.onFailure { message = "Bluetooth could not be switched on." }
     }
 
+    @SuppressLint("MissingPermission")  // guarded by `permitted` and by the radio's own state checks below
     fun scan() {
         val radio = adapter ?: run { message = "This phone has no Bluetooth radio."; return }
         if (!permitted) { message = "Un1box needs the Bluetooth permission to scan."; return }
@@ -117,14 +158,21 @@ internal class BluetoothRadio(context: Context) {
         devices = emptyList()
         message = ""
         // A running discovery has to be cancelled first; Android refuses a second one otherwise.
-        runCatching { radio.cancelDiscovery(); radio.startDiscovery() }.onFailure {
-            scanning = false
-            message = "The scan could not start."
-        }
+        val started = runCatching { radio.cancelDiscovery(); radio.startDiscovery() }.getOrDefault(false)
+        // Show the scan at once rather than waiting for DISCOVERY_STARTED: the row says Scanning… as soon
+        // as the radio accepted it, and a refused start says so instead of doing nothing.
+        scanning = started
+        if (!started) message = "The scan could not start."
+        runCatching { radio.bluetoothLeScanner?.startScan(leCallback) }
+        main.removeCallbacks(scanTimeout)
+        if (started) main.postDelayed(scanTimeout, 15_000)
     }
 
+    @SuppressLint("MissingPermission")
     fun stop() {
         runCatching { adapter?.cancelDiscovery() }
+        runCatching { adapter?.bluetoothLeScanner?.stopScan(leCallback) }
+        main.removeCallbacks(scanTimeout)
         scanning = false
     }
 
@@ -150,10 +198,12 @@ internal class BluetoothRadio(context: Context) {
     }
 
     /** A BluetoothDevice from either API: the typed lookup from 33, the deprecated one before it. */
-    @SuppressLint("DEPRECATION")
-    private fun Intent.device(): BluetoothDevice? =
-        if (Build.VERSION.SDK_INT >= 33) getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
-        else @Suppress("DEPRECATION") getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+    private fun Intent.device(): BluetoothDevice? = if (Build.VERSION.SDK_INT >= 33) {
+        getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+    } else {
+        @Suppress("DEPRECATION")
+        getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+    }
 
     @SuppressLint("MissingPermission")
     private fun BluetoothDevice.isPaired() = runCatching { bondState == BluetoothDevice.BOND_BONDED }.getOrDefault(false)

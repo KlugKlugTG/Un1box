@@ -217,6 +217,7 @@ internal object I18nZh {
         put("Nothing could take the file.", "没有应用能接收这个文件。")
         put("Send with", "发送方式")
         put("Scan", "扫描")
+        put("Tap Scan to look for devices nearby.", "点“扫描”查找附近的设备。")
         put("Add device", "添加设备")
         put("Background", "背景")
         put("Camera off", "摄像头已关闭")
