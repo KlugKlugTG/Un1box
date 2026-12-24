@@ -121,6 +121,17 @@ def folders():
     require('\\"size\\":-1' in body, "an unknown size is reported as a real one")
 
 
+@check("the helper compiles as the C it is")
+def helper_c():
+    helper = read(HELPER)
+    require(helper.startswith("/*") or helper.lstrip().startswith("#include") or "int main" in helper,
+            "the helper is not a C source at all")
+    # It is compiled with a plain C compiler: bool and true need this header, and the last build
+    # stopped on exactly that.
+    require("#include <stdbool.h>" in helper,
+            "the helper uses bool without <stdbool.h>: a C compiler stops at the first declaration")
+
+
 @check("the Kotlin reads the description, and older helpers still list")
 def parsing():
     apps = read(ANDROID / "GuestApps.kt")
