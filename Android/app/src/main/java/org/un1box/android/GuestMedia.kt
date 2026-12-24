@@ -29,9 +29,18 @@ internal fun importMusic(engine: IEngine?, stagingId: String): String {
             val state = poll.getInt("state")
             if (state >= 2) {
                 runCatching { worker.guestCancel(id) }
-                return if (state == 2 && poll.getInt("guestStatus") == 0) ""
-                else poll.getString("output")?.trim()?.takeIf { it.isNotEmpty() }
-                    ?: "iOS didn't add the track (helper exit ${poll.getInt("guestStatus")})."
+                val status = poll.getInt("guestStatus")
+                val said = poll.getString("output")?.trim().orEmpty()
+                // A negative status is not the helper's exit code but the agent's own errno: -2 is
+                // ENOENT, "the thing to run is not there", which is what a guest without the
+                // package's importer answers.
+                return when {
+                    state == 2 && status == 0 -> ""
+                    status == -2 || status == -20 -> "Music needs the guest's own importer, and this device doesn't have it."
+                    status < 0 -> "iOS didn't add the track (guest tools failed: $status)."
+                    said.isNotEmpty() -> said
+                    else -> "iOS didn't add the track (helper exit $status)."
+                }
             }
             Thread.sleep(100)
         }

@@ -33,7 +33,8 @@ internal class GuestFiles(private val context: Context) {
     enum class Kind { AUDIO, IMAGE, VIDEO, OTHER }
 
     /** What one send put where, and the one refusal that can stop a place from taking it. */
-    class Sent(val files: Int, val photos: Int, val music: Int, val musicError: String?)
+    class Sent(val files: Int, val photos: Int, val music: Int, val musicError: String?,
+               val photoNote: String? = null)
 
     companion object {
         /** Where the files land on the device, beside Apple's own folders. */
@@ -169,6 +170,7 @@ internal class GuestFiles(private val context: Context) {
             if (!photoNumbers) return name
             return photoName(name, photoNumber++)
         }
+        var lastPhoto: String? = null
         var files = 0
         var photos = 0
         var music = 0
@@ -189,8 +191,10 @@ internal class GuestFiles(private val context: Context) {
                 for (place in wanted) {
                     if (place == Place.MUSIC) continue
                     if (cancelled()) return Sent(files, photos, music, musicError)
-                    val remote = "${dir(place)}/" + if (place == Place.PHOTOS) nextPhotoName(name) else name
+                    val remoteName = if (place == Place.PHOTOS) nextPhotoName(name) else name
+                    val remote = "${dir(place)}/$remoteName"
                     upload(socket, staged, remote, cancelled, onPercent)
+                    if (place == Place.PHOTOS) lastPhoto = remoteName
                     if (place == Place.FILES) files++ else photos++
                     onSent(remote)
                 }
@@ -206,7 +210,17 @@ internal class GuestFiles(private val context: Context) {
                 staged.delete()
             }
         }
-        return Sent(files, photos, music, musicError)
+        // Photos is not a folder the app writes to and forgets: iOS builds its own library, so say
+        // whether the picture is really in the folder, and when it will be on the screen.
+        var photoNote: String? = null
+        if (photos > 0) photoNote = runCatching {
+            val names = apps.files(socket, REMOTE_PHOTOS)
+            val landed = lastPhoto
+            if (landed != null && landed !in names)
+                "The picture never reached $REMOTE_PHOTOS: the folder holds ${names.size} files."
+            else "iOS shows a new picture in Photos after it restarts."
+        }.getOrNull()
+        return Sent(files, photos, music, musicError, photoNote)
     }
 
     /** The first free number in Photos' camera roll: the highest IMG_nnnn there plus one. */

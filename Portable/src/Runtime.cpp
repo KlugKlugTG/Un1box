@@ -1493,8 +1493,18 @@ lt_status lt_runtime_guest_request(lt_runtime *r, const lt_guest_request *c, uin
                                 std::string::npos,
                         "media import needs a plain staging id", LT_INVALID);
             const std::string staged = "/var/mobile/Media/LightTouch/" + argument;
-            op = "exec";
-            argument = "/usr/local/lighttouch/current/bin/itmedia " + staged + "/metadata.plist " + argument;
+            // The agent's spawn takes argv as NUL-terminated strings and needs no /bin/sh. exec ran
+            // the helper through "/bin/sh -c", and a stock guest has no shell: the agent answered
+            // -ENOENT before the helper ever started, which the app could only report as a track
+            // iOS did not take.
+            op = "spawn";
+            body = "/usr/local/lighttouch/current/bin/itmedia";
+            body.push_back('\0');
+            body += staged + "/metadata.plist";
+            body.push_back('\0');
+            body += argument;
+            body.push_back('\0');
+            argument.clear();
             break;
         }
         case LT_GUEST_LAUNCH_GYRO_PROBE:

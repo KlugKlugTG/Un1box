@@ -142,6 +142,12 @@ iPad, iOS 7 (skipped for now).
   takes the full path), and reports one error only if neither answers. Photos also shows only what
   looks like camera output, so a picture is uploaded as `IMG_<next>.JPG`, with the number taken from
   the folder's own listing (`files` action over AFC) rather than guessed.
+- [x] The guest agent's `exec` needs a shell, and a stock guest has none. `exec` spawns `/bin/sh -c`,
+  so `LT_GUEST_IMPORT_MEDIA` failed with the agent's -ENOENT before `itmedia` ever ran -- the app saw
+  a finished request with no output and could only say "iOS didn't add the track". The import now
+  goes through the agent's `spawn`, which takes argv as NUL-terminated strings and needs no shell.
+  A negative guest status is the agent's errno (it is reported as itself), while the helper's own
+  exit code comes back as 0..255.
 - [x] No brush or test tag built per draw in the shell. The device page, the bars and the fullscreen
   keys redrew their gradients from `drawBehind`, so every ripple, scroll and transition rebuilt the
   same colour stops (and the device body rebuilt its side-button list, three `Regex` objects and the

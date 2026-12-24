@@ -796,6 +796,10 @@ internal object I18nRu {
         put("The device's guest tools can't add to Music yet: they need a newer guest package.", "Гостевые инструменты устройства пока не умеют добавлять в «Музыку»: нужен более новый пакет.")
         put("Start the device before adding music.", "Сначала запусти устройство.")
         put("iOS didn't add the track.", "iOS не добавил трек.")
+        put("Music needs the guest's own importer, and this device doesn't have it.",
+            "Для музыки нужен собственный импортёр гостя, а на этом устройстве его нет.")
+        put("iOS shows a new picture in Photos after it restarts.",
+            "iOS покажет новый снимок в «Фото» после перезапуска.")
         put("Photos, music, documents: choose where each one goes", "Фото, музыка, документы: выбери, куда что положить")
         put("Send files to the device", "Отправить файлы на устройство")
         put("Anything from this phone: photos, music, .ipa, archives", "Что угодно с этого телефона: фото, музыка, .ipa, архивы")
@@ -1006,6 +1010,8 @@ internal object I18nRu {
     /** The English match, then the Russian replacement, with $1.. for its groups. */
     private val rules: List<Pair<Regex, String>> = listOf(
         Regex("^iOS didn't take the track: (.+)$") to "iOS не принял трек: $1",
+        Regex("^iOS didn't add the track \\(guest tools failed: (-\\d+)\\)\\.$") to "iOS не добавил трек (гостевые утилиты вернули $1).",
+        Regex("^The picture never reached (.+): the folder holds (\\d+) files\\.$") to "Снимок не доехал в $1: в папке $2 файлов.",
         Regex("^iOS didn't add the track \\(helper exit (\\d+)\\)\\.$") to "iOS не добавил трек (код выхода $1).",
         Regex("^(\\d+) tracks are in Music$") to "$1 треков в «Музыке»",
         Regex("^(\\d+) photos are in Photos$") to "$1 фото в «Фото»",
