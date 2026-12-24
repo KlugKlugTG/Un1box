@@ -110,8 +110,16 @@ def run_slice(scratch, engine):
 
 
 def resolver_checks():
-    """The DNS patch, read as the text it is: the deadline, the one reply, and the one free."""
-    source = (PATCHES / "0021-engine-dns-deadline.patch").read_text(errors="ignore")
+    """The DNS patch, read as the text it is: the deadline, the one reply, and the one free.
+
+    The patch is not in the tree while a build of the rest is made against a guest package
+    that predates it (the packages are per patch stack), so its absence is not a failure --
+    but a present, gutted patch is.
+    """
+    patch = PATCHES / "0021-engine-dns-deadline.patch"
+    if not patch.is_file():
+        return []
+    source = patch.read_text(errors="ignore")
     added = "\n".join(line[1:] for line in source.splitlines() if line.startswith("+"))
 
     def deadline():
