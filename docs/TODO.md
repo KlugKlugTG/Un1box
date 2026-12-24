@@ -148,6 +148,15 @@ iPad, iOS 7 (skipped for now).
   goes through the agent's `spawn`, which takes argv as NUL-terminated strings and needs no shell.
   A negative guest status is the agent's errno (it is reported as itself), while the helper's own
   exit code comes back as 0..255.
+- [x] Music is only possible where the guest package carries the importer, and the chooser says so.
+  The package ships `itmedia` in one family (`mkgpk.c`'s IPOD_BIN: the iPod touch 2G on 3.1.3-3.1.x);
+  every armv7 family -- iOS 4.x through 7.x, the iPod touch 3G/4G, the iPhone 3GS/4/5 and the iPads --
+  carries `it_agent` and `it_prefs` only, so there is nothing to run and the track cannot be added.
+  The Music place is now disabled up front with that reason instead of failing after the upload; the
+  runtime's -ENOENT handling stays as the answer for a device prepared with an older package.
+  Photos has no guest importer in any armv7 family either: the copy into DCIM/100APPLE is all there
+  is, iOS indexes that folder when it boots, and a guest resumed from a saved state therefore never
+  shows the picture (Stop, then Start -- not Save & Stop).
 - [x] No brush or test tag built per draw in the shell. The device page, the bars and the fullscreen
   keys redrew their gradients from `drawBehind`, so every ripple, scroll and transition rebuilt the
   same colour stops (and the device body rebuilt its side-button list, three `Regex` objects and the

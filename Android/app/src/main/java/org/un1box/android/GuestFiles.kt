@@ -52,6 +52,18 @@ internal class GuestFiles(private val context: Context) {
 
         /** True when [place] can show this file at all: Photos takes pictures and videos, Music
          *  takes the songs the guest helper imports, the folder takes anything. */
+        /**
+         * Whether the guest package for this device ships `itmedia`, the Music importer.
+         *
+         * The package builds it for one family only (contrib/guest-package/mkpkg.c: IPOD_BIN, the
+         * iPod touch 2G on 3.1.3-3.1.x, builds 7C144/7C145/7D11/7E18). Every armv7 family -- iOS 4.x
+         * through 7.x, so the iPod touch 3G and 4G, the iPhone 3GS/4/5 and the iPads -- carries the
+         * agent and the settings helper and nothing else, so a track there has no importer to run.
+         * The chooser says so before the send instead of failing after the upload.
+         */
+        fun canImportMusic(board: String?, build: String?): Boolean =
+            board == "n72ap" && build in setOf("7C144", "7C145", "7D11", "7E18")
+
         fun takes(place: Place, name: String, kind: Kind): Boolean = when (place) {
             Place.FILES -> true
             Place.PHOTOS -> kind == Kind.IMAGE || kind == Kind.VIDEO
@@ -218,7 +230,7 @@ internal class GuestFiles(private val context: Context) {
             val landed = lastPhoto
             if (landed != null && landed !in names)
                 "The picture never reached $REMOTE_PHOTOS: the folder holds ${names.size} files."
-            else "iOS shows a new picture in Photos after it restarts."
+            else "iOS reads this folder when it starts: stop the device and start it again to see the picture."
         }.getOrNull()
         return Sent(files, photos, music, musicError, photoNote)
     }

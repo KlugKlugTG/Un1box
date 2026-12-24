@@ -790,6 +790,8 @@ internal object I18nZh {
         put("Shown in the device's Photos app", "会显示在设备的“照片”中")
         put("Added to the device's Music library", "会加入设备的“音乐”资料库")
         put("Only images and videos go to Photos", "“照片”只接收图片和视频")
+        put("This device's guest tools can't add to Music",
+            "此设备的来宾工具无法添加到“音乐”")
         put("Only m4a, mp3 and wav songs go to Music", "只有 m4a、mp3 和 wav 歌曲能进入“音乐”")
         put("1 photo is in Photos", "1 张照片已存入“照片”")
         put("1 track is in Music", "1 首曲目已存入“音乐”")
@@ -798,8 +800,8 @@ internal object I18nZh {
         put("iOS didn't add the track.", "iOS 未能加入该曲目。")
         put("Music needs the guest's own importer, and this device doesn't have it.",
             "音乐需要来宾系统自带的导入器，而此设备上没有。")
-        put("iOS shows a new picture in Photos after it restarts.",
-            "iOS 重启后会在“照片”中显示新图片。")
+        put("iOS reads this folder when it starts: stop the device and start it again to see the picture.",
+            "iOS 启动时会读取此文件夹：请先停止设备再重新启动，即可在“照片”中看到图片。")
         put("Photos, music, documents: choose where each one goes", "照片、音乐、文档：选择各自放到哪里")
         put("Send files to the device", "发送文件到设备")
         put("Anything from this phone: photos, music, .ipa, archives", "手机上的任意文件：照片、音乐、.ipa、压缩包")

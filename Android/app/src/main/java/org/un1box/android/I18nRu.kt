@@ -790,6 +790,8 @@ internal object I18nRu {
         put("Shown in the device's Photos app", "Появятся в приложении «Фото» на устройстве")
         put("Added to the device's Music library", "Добавятся в медиатеку «Музыка» на устройстве")
         put("Only images and videos go to Photos", "В «Фото» идут только картинки и видео")
+        put("This device's guest tools can't add to Music",
+            "Гостевые утилиты этого устройства не умеют добавлять в «Музыку»")
         put("Only m4a, mp3 and wav songs go to Music", "В «Музыку» идут только песни m4a, mp3 и wav")
         put("1 photo is in Photos", "1 фото в «Фото»")
         put("1 track is in Music", "1 трек в «Музыке»")
@@ -798,8 +800,8 @@ internal object I18nRu {
         put("iOS didn't add the track.", "iOS не добавил трек.")
         put("Music needs the guest's own importer, and this device doesn't have it.",
             "Для музыки нужен собственный импортёр гостя, а на этом устройстве его нет.")
-        put("iOS shows a new picture in Photos after it restarts.",
-            "iOS покажет новый снимок в «Фото» после перезапуска.")
+        put("iOS reads this folder when it starts: stop the device and start it again to see the picture.",
+            "iOS прочитает эту папку при запуске: остановите устройство и запустите его снова, чтобы увидеть снимок.")
         put("Photos, music, documents: choose where each one goes", "Фото, музыка, документы: выбери, куда что положить")
         put("Send files to the device", "Отправить файлы на устройство")
         put("Anything from this phone: photos, music, .ipa, archives", "Что угодно с этого телефона: фото, музыка, .ipa, архивы")
