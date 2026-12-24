@@ -9,6 +9,8 @@ means four separate files have to agree, and nothing in a Compose file says so:
                and the activity opens it with the guest's socket and its launch helper
   the builds   Cydia is the jailbreak build's tab and nothing else: the plain APK has no such tab
   the call     the fake call lives on this page now, not buried in the full-screen menu
+  the touches  a page drawn over the guest does not hand a tap to the display behind it
+  the folders  a folder is the entry the device will list, and a size it does not give is not 0
   the listing  the helper describes each name (a folder or a file, and its size) in the same
                listing it already reads, and the Kotlin reads that description
   both ways    a file can be taken onto the phone (into Downloads, where its own file manager
@@ -98,6 +100,27 @@ def listing():
     require(files.index('\\"names\\":[') < files.index('\\"entries\\":['), "entries are written before names")
 
 
+@check("a page over the running guest does not pass its taps through")
+def touches():
+    ios6 = read(ANDROID / "Ios6.kt")
+    require("fun Modifier.blocksGuestTouches()" in ios6, "there is nothing to stop a page's taps reaching the display")
+    require("change.consume()" in ios6, "the page lets the event go unhandled: the view behind it gets the tap")
+    page = ios6.split("internal fun Ios6Page", 1)
+    require(len(page) == 2, "Ios6.kt has no Ios6Page")
+    require(".blocksGuestTouches()" in page[1].split("internal fun Ios6WallpaperPage", 1)[0],
+            "the page does not use it, so opening Control guest still presses things inside iOS")
+
+
+@check("a folder is what the device will list, and an unknown size is not zero")
+def folders():
+    helper = read(HELPER)
+    body = helper.split("static int action_files", 1)[1].split("static int action_list", 1)[0]
+    require("afc_read_directory(afc, full" in body,
+            "a folder is decided by a key the device may not send instead of by listing it")
+    require("PLIST_STRING" in body, "a size the device sends as text is read as zero")
+    require('\\"size\\":-1' in body, "an unknown size is reported as a real one")
+
+
 @check("the Kotlin reads the description, and older helpers still list")
 def parsing():
     apps = read(ANDROID / "GuestApps.kt")
@@ -144,6 +167,9 @@ def fake_call():
 def apps():
     screen = read(ANDROID / "GuestControlScreen.kt")
     require("apps.installedApps(socket)" in screen, "the tab does not list the installed apps")
+    require("private fun AppTile(" in screen, "an app has no tile of its own: the list is a column of names")
+    require("app.initials" in screen, "the tile has nothing on it")
+    require("app.container" in screen, "the app's page says nothing about where it keeps its data")
     require("apps.uninstall(socket," in screen, "the tab cannot remove an app")
     require("onLaunch(app.bundleId)" in screen, "the tab cannot open an app")
     require("AlertDialog(" in screen, "removing an app asks nothing first")

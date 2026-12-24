@@ -731,32 +731,59 @@ static int action_files(struct session *s, const char *remote, const char *servi
 			snprintf(full, sizeof full, "%s%s", remote, list[i]);
 		else
 			snprintf(full, sizeof full, "%s/%s", base ? remote : "", list[i]);
+		/* What the device says about the entry, and what it only shows by being asked. A file's
+		 * information comes as a dictionary of strings on some iOS versions and with a numeric
+		 * st_size on others; a folder is the entry a directory listing accepts, which is a thing
+		 * the device always answers and never lies about. */
+		bool is_dir = false, known = false;
+		long long size = -1;
 		plist_t info = NULL;
-		if (afc_get_file_info(afc, full, &info) != AFC_E_SUCCESS || !info) {
-			if (info)
-				plist_free(info);
-			continue;
+		if (afc_get_file_info(afc, full, &info) == AFC_E_SUCCESS && info) {
+			char *kind = dict_string(info, "st_ifmt");
+			if (kind) {
+				is_dir = strcmp(kind, "S_IFDIR") == 0;
+				known = true;
+				free(kind);
+			}
+			plist_t size_node = plist_dict_get_item(info, "st_size");
+			if (size_node) {
+				if (plist_get_node_type(size_node) == PLIST_UINT) {
+					uint64_t value = 0;
+					plist_get_uint_val(size_node, &value);
+					size = (long long)value;
+				} else if (plist_get_node_type(size_node) == PLIST_STRING) {
+					char *text = NULL;
+					plist_get_string_val(size_node, &text);
+					if (text) {
+						size = strtoll(text, NULL, 10);
+						free(text);
+					}
+				}
+			}
+			plist_free(info);
 		}
-		char *kind = dict_string(info, "st_ifmt");
-		uint64_t size = 0;
-		plist_t size_node = plist_dict_get_item(info, "st_size");
-		if (size_node && plist_get_node_type(size_node) == PLIST_UINT)
-			plist_get_uint_val(size_node, &size);
+		if (!known) {
+			char **inner = NULL;
+			if (afc_read_directory(afc, full, &inner) == AFC_E_SUCCESS) {
+				is_dir = true;
+				known = true;
+				if (inner)
+					afc_dictionary_free(inner);
+			}
+		}
+		if (!known)
+			continue;                                   /* not even the device knows what it is */
 		if (described++)
 			buf_puts(&b, ",");
 		buf_puts(&b, "{\"name\":");
 		json_string(&b, list[i]);
-		if (kind && strcmp(kind, "S_IFDIR") == 0) {
-			buf_puts(&b, ",\"dir\":true,\"size\":0}");
-		} else {
+		buf_puts(&b, is_dir ? ",\"dir\":true,\"size\":-1}" : ",\"dir\":false,\"size\":");
+		if (!is_dir) {
 			char number[32];
-			snprintf(number, sizeof number, "%llu", (unsigned long long)size);
-			buf_puts(&b, ",\"dir\":false,\"size\":");
+			snprintf(number, sizeof number, "%lld", size);
 			buf_puts(&b, number);
 			buf_puts(&b, "}");
 		}
-		free(kind);
-		plist_free(info);
 	}
 	buf_puts(&b, "]}}");
 	emit(&b);
@@ -799,6 +826,34 @@ static int action_list(struct session *s)
 		if (short_version) {
 			buf_puts(&b, ",\"short_version\":");
 			json_string(&b, short_version);
+		}
+		/* The rest is what the installer happens to say: an App Store app and a system one carry
+		 * different keys, and a key that is not there is null rather than a missing field. */
+		const char *const extras[] = {
+			"ApplicationType", "CFBundleExecutable", "CFBundlePackageType",
+			"CFBundleInfoDictionaryVersion", "Container", "Path", "CFBundleIconFiles",
+		};
+		for (size_t e = 0; e < sizeof extras / sizeof extras[0]; e++) {
+			plist_t node = plist_dict_get_item(app, extras[e]);
+			if (!node)
+				continue;
+			char *value = NULL;
+			if (plist_get_node_type(node) == PLIST_STRING) {
+				plist_get_string_val(node, &value);
+			} else if (plist_get_node_type(node) == PLIST_ARRAY) {
+				plist_t first = plist_array_get_item(node, 0);
+				if (first && plist_get_node_type(first) == PLIST_STRING)
+					plist_get_string_val(first, &value);
+			}
+			if (!value || !*value) {
+				free(value);
+				continue;
+			}
+			buf_puts(&b, ",\"");
+			buf_puts(&b, extras[e]);
+			buf_puts(&b, "\":");
+			json_string(&b, value);
+			free(value);
 		}
 		buf_puts(&b, "}");
 		free(id); free(name); free(version); free(short_version);

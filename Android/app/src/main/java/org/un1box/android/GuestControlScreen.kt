@@ -50,6 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -319,6 +321,9 @@ internal fun GuestControlScreen(
                     Line("Bundle", app.bundleId)
                     app.version?.let { Line("Version", it) }
                     app.build?.let { Line("Build", it) }
+                    app.kind?.let { Line("Kind", it) }
+                    app.executable?.let { Line("Executable", it) }
+                    app.container?.let { Line("Data folder", it) }
                 }
             },
             confirmButton = { TextButton(onClick = { about = null }) { Text("Done") } })
@@ -397,16 +402,13 @@ private fun AppList(installed: List<InstalledApp>, listing: Boolean, onOpen: (In
             items(installed, key = { it.bundleId }) { app ->
                 GlassSurface(Modifier.fillMaxWidth().clickable { onOpen(app) }) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(32.dp).clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                            contentAlignment = Alignment.Center) {
-                            Icon(LtIcons.Package, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                        }
+                        AppTile(app)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(app.title, style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(listOfNotNull(app.bundleId, app.version).joinToString(" · "),
+                            Text(listOfNotNull(app.version, app.kind?.lowercase()?.replaceFirstChar { it.uppercase() },
+                                    app.bundleId).joinToString(" · "),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -454,6 +456,25 @@ private fun CallPage(live: Boolean, cellular: Boolean, onRing: (String) -> Unit,
             OutlinedButton(onClick = onHangUp, enabled = live && cellular,
                 modifier = Modifier.testTag("fake_call_hangup")) { Text("Hang up") }
         }
+    }
+}
+
+/**
+ * An app's tile. The icon the app ships is inside its bundle, which the media partition's file
+ * service cannot reach -- no jailbreak, no afc2 -- so the tile is the app's own letters over a
+ * colour taken from its bundle identifier: the same app is the same tile on every device, and a
+ * list of names no longer looks like one grey column.
+ */
+@Composable
+private fun AppTile(app: InstalledApp) {
+    val palette = listOf(Color(0xFF3B6FD4), Color(0xFF2E9E63), Color(0xFFC2562F),
+        Color(0xFF7A4BB5), Color(0xFFB5385A), Color(0xFF27788F), Color(0xFF8A6B22))
+    val colour = palette[(app.bundleId.hashCode().rem(palette.size) + palette.size) % palette.size]
+    Box(Modifier.size(34.dp).clip(RoundedCornerShape(9.dp))
+        .background(Brush.verticalGradient(listOf(colour.copy(alpha = 0.95f), colour.copy(alpha = 0.65f))),
+            RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
+        Text(app.initials, style = MaterialTheme.typography.labelMedium.copy(
+            color = Color.White, fontWeight = FontWeight.Bold))
     }
 }
 

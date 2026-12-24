@@ -195,9 +195,29 @@ internal fun Modifier.ios6CellLacquer(shape: Shape = RoundedCornerShape(10.dp), 
 @Composable
 internal fun Ios6Page(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val dark = Ios6.isDark()
-    Box(modifier.fillMaxSize().ios6Pinstripe(dark)) {
+    Box(modifier.fillMaxSize().ios6Pinstripe(dark).blocksGuestTouches()) {
         content()
         Ios6StatusStrip()
+    }
+}
+
+/**
+ * Swallows every touch that reached this page without being used by one of its own controls.
+ *
+ * The guest's display is a SurfaceView behind the Compose view. A page drawn over it that leaves a
+ * touch unhandled -- the gap between two cards, the strip under the navigation bar -- has its event
+ * returned unhandled, and the view group passes it on to the sibling behind: the guest gets the tap.
+ * That is how opening a page over a running device still pressed things inside iOS. Consuming what
+ * is left, after the page's own children have had it, ends the event here.
+ */
+internal fun Modifier.blocksGuestTouches(): Modifier = this.pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) {
+            val event = awaitPointerEvent()
+            for (change in event.changes) {
+                change.consume()
+            }
+        }
     }
 }
 

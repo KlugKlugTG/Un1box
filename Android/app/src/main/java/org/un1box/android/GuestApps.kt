@@ -19,10 +19,20 @@ internal fun guestLaunchError(state: Int, status: Int, output: String?): String?
     else -> "SpringBoard didn't open the app (error $status)."
 }
 
-data class InstalledApp(val bundleId: String, val name: String?, val build: String?, val shortVersion: String?) {
+data class InstalledApp(
+    val bundleId: String, val name: String?, val build: String?, val shortVersion: String?,
+    /** What the installer said beyond the version: "User" or "System", where the app is, its data folder. */
+    val kind: String? = null, val container: String? = null, val executable: String? = null,
+    val icon: String? = null,
+) {
     /** What the app calls its version, which is what the store's version numbers match (the build number can be anything). */
     val version get() = shortVersion ?: build
     val title get() = name ?: bundleId
+
+    /** The letter an app without a readable icon shows instead: two letters read better than one. */
+    val initials: String
+        get() = title.trim().split(" ", "·", "-").filter { it.isNotEmpty() }.take(2)
+            .map { it.first().uppercaseChar() }.joinToString("").ifEmpty { "?" }
 }
 
 /** One row of a guest folder: a name, whether it is a folder, and a file's size in bytes. */
@@ -175,7 +185,11 @@ internal class GuestApps(private val context: Context) {
     fun installedApps(socket: String): List<InstalledApp> {
         val apps = run(socket, listOf("list"), 90).optJSONArray("apps") ?: return emptyList()
         return (0 until apps.length()).mapNotNull { apps.optJSONObject(it) }.filter { it.optString("bundle_id").isNotEmpty() }
-            .map { InstalledApp(it.optString("bundle_id"), it.text("name"), it.text("version"), it.text("short_version")) }
+            .map { app ->
+                InstalledApp(app.optString("bundle_id"), app.text("name"), app.text("version"), app.text("short_version"),
+                    kind = app.text("ApplicationType"), container = app.text("Container"),
+                    executable = app.text("CFBundleExecutable"), icon = app.text("CFBundleIconFiles"))
+            }
             .sortedBy { it.title.lowercase() }
     }
 
