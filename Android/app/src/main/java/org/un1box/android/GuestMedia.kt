@@ -80,6 +80,9 @@ private fun runImport(engine: IEngine?, operation: Int, stagingId: String, cance
                     // The agent's own child deadline (-110) and our own timeout (state 5): the helper
                     // was cut off, not refused, and the library often keeps what it wrote by then.
                     state == 5 || status == -110 -> Import.noted(silent)
+                    // itphoto says this only past a receipt that the picture was saved: on iOS 4 its
+                    // own asset lookup never answers, so the picture is in Saved Photos already.
+                    operation == GuestFiles.IMPORT_PHOTO && said.contains("cannot inspect the saved photo") -> Import.TAKEN
                     status < 0 -> Import.refused("$what (guest tools failed: $status).")
                     said.isNotEmpty() -> Import.refused(said)
                     else -> Import.refused("$what (helper exit $status).")
