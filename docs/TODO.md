@@ -157,7 +157,7 @@ iPad, iOS 7 (skipped for now).
   Photos has no guest importer in any armv7 family either: the copy into DCIM/100APPLE is all there
   is, iOS indexes that folder when it boots, and a guest resumed from a saved state therefore never
   shows the picture (Stop, then Start -- not Save & Stop).
-- [x] The armv7 media helpers exist now (serial 60). `itmedia` and `itphoto` were built only by the
+- [x] The armv7 media helpers exist now (serial 60; 61 adds the agent's exit fix). `itmedia` and `itphoto` were built only by the
   armv6 recipe and listed only in IPOD_BIN, so every armv7 family -- iOS 4.x through 7.x, the iPod
   touch 3G/4G, the iPhone 3GS/4/5 and the iPads -- had no importer at all and a stock guest has no
   shell to try one. `contrib/it-media/build-armv7.sh` runs the same two sources through the iPad's

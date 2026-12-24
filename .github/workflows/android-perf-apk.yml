@@ -10,7 +10,7 @@ name: Android perf APK
 # (libusbmuxd_qemu.so, liblt_appservice.so), jb-bunzip2, and the engine
 # (libqemu-arm.so) from the requested engine ref. The defaults pin the head of
 # the fork's `perf` branch at the revision this patch stack was rebased onto
-# (the guest packages' serial 60 names the same stack): advancing the pin
+# (the guest packages' serial 61 names the same stack): advancing the pin
 # means rebasing ci/engine-patches onto the new head, renumbering the guest
 # serial and rebuilding the packages, which tests/engine-patches/run.py checks.
 #
@@ -21,7 +21,7 @@ name: Android perf APK
 # driver: the bundled ANGLE is selectable, not selected.
 #
 # Guest packages & guest tools: downloaded from the matching serial-60
-# guest-package workflow run (`Un1box-guest-packages-60`, which includes the full
+# guest-package workflow run (`Un1box-guest-packages-61`, which includes the full
 # exported guest-tools tree and armv6/armv7 itpacks). Only if an older
 # `guest_package_run_id` lacking `guest-tools/` is requested does the build fall
 # back to extracting `assets/guest-tools/` from a base release APK before
@@ -275,7 +275,7 @@ jobs:
           echo "sha=$(git -C qemu-ios rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "APK is named ci/Un1box-<engine>-arm64-$DECLARED_VARIANT.apk"
 
-      - name: Overlay guest packages serial 60
+      - name: Overlay guest packages serial 61
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED_RUN_ID: ${{ inputs.guest_package_run_id || '' }}
@@ -293,7 +293,7 @@ jobs:
           PYHASH
           )"
           SELECTED_RUN=""
-          PACKAGE_DIR="$RUNNER_TEMP/guest-packages-60"
+          PACKAGE_DIR="$RUNNER_TEMP/guest-packages-61"
 
           workflow_matches_source() {
             local run_id="$1" package_sha package_patches package_workflow
@@ -310,7 +310,7 @@ jobs:
             else
               # Search every branch. The guest package is reusable when its patch and build recipe
               # match; requiring the APK PR's branch misses valid artifacts from an earlier PR.
-              # A cancelled run still carries serial 60 when its packaging job finished before the
+              # A cancelled run still carries serial 61 when its packaging job finished before the
               # cancel, and the checks below are what decide
               # reuse: the artifact, its ENGINE_REVISION, the patches and the package recipe.
               CANDIDATES="$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$WORKFLOW/runs?per_page=100" \
@@ -320,13 +320,13 @@ jobs:
             while IFS= read -r RUN_ID; do
               [ -n "$RUN_ID" ] || continue
               HAS_ARTIFACT="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" \
-                --jq '[.artifacts[] | select(.name == "Un1box-guest-packages-60" and .expired == false)] | length')"
+                --jq '[.artifacts[] | select(.name == "Un1box-guest-packages-61" and .expired == false)] | length')"
               [ "$HAS_ARTIFACT" -gt 0 ] || continue
               if workflow_matches_source "$RUN_ID"; then
                 rm -rf "$PACKAGE_DIR"
                 mkdir -p "$PACKAGE_DIR"
                 if gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" \
-                    --name Un1box-guest-packages-60 --dir "$PACKAGE_DIR" &&
+                    --name Un1box-guest-packages-61 --dir "$PACKAGE_DIR" &&
                    [ -f "$PACKAGE_DIR/ENGINE_REVISION" ] &&
                    [ "$(cat "$PACKAGE_DIR/ENGINE_REVISION")" = "$(git -C qemu-ios rev-parse HEAD)" ]; then
                   SELECTED_RUN="$RUN_ID"
