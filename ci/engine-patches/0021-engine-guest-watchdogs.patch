@@ -1,0 +1,36 @@
+diff --git a/contrib/guest-package/VERSION b/contrib/guest-package/VERSION
+--- a/contrib/guest-package/VERSION
++++ b/contrib/guest-package/VERSION
+@@ -1,2 +1,2 @@
+-serial 61
++serial 62
+ version 1.1.44
+diff --git a/contrib/it-prefs/it_prefs.c b/contrib/it-prefs/it_prefs.c
+index 287ea9b503a..bba54ed928c 100644
+--- a/contrib/it-prefs/it_prefs.c
++++ b/contrib/it-prefs/it_prefs.c
+@@ -11,6 +11,14 @@
+  *   com.apple.springboard SBHideACPower = true
+  *       SpringBoard's own switch for the AC-power UI: no charging chime, no plug in the status bar, the
+  *       wallpaper (not the charging battery) on the lock screen. The emulated USB cable is always in.
++ *   com.apple.springboard SBNoWatchdogs = true (1.x-5.x), com.apple.backboardd BKNoWatchdogs = true (6.x-7.x)
++ *       The app watchdogs' own off switch, read at each watchdog decision (-[SBApplication shouldWatchdog]
++ *       in 5.1.1's SpringBoard, the same check in 6.1.6's backboardd). iOS kills an app that hasn't
++ *       finished launching in 20 s ("failed to launch in time", 0x8badf00d), a limit set for the real
++ *       CPU; an emulated device on a slower host runs a heavy launch past it (Bounce the Bunny and
++ *       Caribbean Zombie on an Adreno 618 phone, GitHub issues 66 and 67, both CPU-bound in the app).
++ *       With them off a slow launch finishes late instead of being killed; a hung app is left to the
++ *       user (Home) instead of iOS.
+  *   com.apple.locationd AppleLocationServer = http://10.0.2.100:3128/clls/wloc,
+  *                       AppleLocationServerRequiresCert = false
+  *       Wi-Fi location (docs/ipad1/location.md): locationd ignores the PAC and
+@@ -92,6 +100,9 @@ static const struct setting {
+     /* No charging chime, plug in the status bar or battery on the lock screen: the emulated cable is
+      * always in, and the session's battery is the host's business, not the guest's. */
+     { "com.apple.springboard", "SBHideACPower", SPRINGBOARD, TRUE },
++    /* No launch, resume or suspend watchdogs: see the top. Each key is set only where its reader names it. */
++    { "com.apple.springboard", "SBNoWatchdogs", SPRINGBOARD, TRUE },
++    { "com.apple.backboardd", "BKNoWatchdogs", BACKBOARDD, TRUE },
+ #ifndef IT_PREFS_NO_LOCATION   /* the iPod (build-ipod.sh): no Wi-Fi location there */
+     { "com.apple.locationd", "AppleLocationServer", LOCATIOND, STRING,
+       "http://10.0.2.100:3128/clls/wloc", LOCATIOND_JOB },
