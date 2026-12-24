@@ -49,6 +49,7 @@ internal fun SendFilesAction(host: GuestHost) {
     val context = LocalContext.current
     val socket = host.guestSocket
     val files = remember { GuestFiles(context) }
+    val musicImporter = GuestFiles.canImportMusic(host.selected?.board, host.selected?.build)
     var choosing by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var pictures by remember { mutableStateOf(false) }
     var songs by remember { mutableStateOf(false) }
@@ -124,8 +125,12 @@ internal fun SendFilesAction(host: GuestHost) {
                     PlaceRow("Photos", if (pictures) "Shown in the device's Photos app" else "Only images and videos go to Photos",
                         checked = GuestFiles.Place.PHOTOS in places, enabled = pictures,
                         tag = "place_photos") { toggle(GuestFiles.Place.PHOTOS) }
-                    PlaceRow("Music", if (songs) "Added to the device's Music library" else "Only m4a, mp3 and wav songs go to Music",
-                        checked = GuestFiles.Place.MUSIC in places, enabled = songs,
+                    PlaceRow("Music", when {
+                            !musicImporter -> "iOS 1.x has no guest tools for Music; 3.1.3 has them"
+                            songs -> "Added to the device's Music library"
+                            else -> "Only m4a, mp3 and wav songs go to Music"
+                        },
+                        checked = GuestFiles.Place.MUSIC in places, enabled = songs && musicImporter,
                         tag = "place_music") { toggle(GuestFiles.Place.MUSIC) }
                 }
             },

@@ -55,6 +55,17 @@ internal class GuestFiles(private val context: Context) {
 
         /** True when [place] can show this file at all: Photos takes pictures and videos, Music
          *  takes the songs the guest helper imports, the folder takes anything. */
+        /**
+         * Whether the guest package for this device carries the library importers at all.
+         *
+         * The 1G and the original iPhone get the GL front end alone on 1.x (contrib/guest-package's
+         * n45-ios1 family: every helper is 2.x-era code, so that family has no binaries), and Music
+         * there has nothing to run. Their 3.1.x builds are a family of their own, n45-ios3, with the
+         * same armv6 helpers the iPod touch 2G's 3.1.x family ships.
+         */
+        fun canImportMusic(board: String?, build: String?): Boolean =
+            !(board == "n45ap" || board == "m68ap") || build?.startsWith("7") == true
+
         fun takes(place: Place, name: String, kind: Kind): Boolean = when (place) {
             Place.FILES -> true
             Place.PHOTOS -> kind == Kind.IMAGE || kind == Kind.VIDEO

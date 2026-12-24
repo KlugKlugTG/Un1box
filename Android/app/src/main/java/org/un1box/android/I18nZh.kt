@@ -790,6 +790,7 @@ internal object I18nZh {
         put("Shown in the device's Photos app", "会显示在设备的“照片”中")
         put("Added to the device's Music library", "会加入设备的“音乐”资料库")
         put("Only images and videos go to Photos", "“照片”只接收图片和视频")
+        put("iOS 1.x has no guest tools for Music; 3.1.3 has them", "iOS 1.x 没有用于“音乐”的来宾工具；3.1.3 才有")
         put("This device's guest tools can't add to Music",
             "此设备的来宾工具无法添加到“音乐”")
         put("Only m4a, mp3 and wav songs go to Music", "只有 m4a、mp3 和 wav 歌曲能进入“音乐”")

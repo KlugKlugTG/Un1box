@@ -25,7 +25,7 @@ index f257e99bd1..22488b62bf 100755
  mkdir -p "$OUT/tools"
  xcrun clang -O2 -Wall -Werror -o "$OUT/tools/mkpkg" "$HERE/mkpkg.c" -lz -framework CoreFoundation
 diff --git a/contrib/guest-package/mkpkg.c b/contrib/guest-package/mkpkg.c
-index 3d7df4e5f9..977549229c 100644
+index 3d7df4e5f9..032b49aced 100644
 --- a/contrib/guest-package/mkpkg.c
 +++ b/contrib/guest-package/mkpkg.c
 @@ -61,15 +61,18 @@ typedef struct {
@@ -66,7 +66,21 @@ index 3d7df4e5f9..977549229c 100644
       (const Hook[]){{"contrib/it-gles/OpenGLES-1x", OPENGLES, 1}, {0}}},
      {"n72-ios2", "armv6", L("n72ap"), L("5*"), IPOD_LEGACY_BIN, IPOD_JOBS, N72_HOOKS},
      /* 3.0 (7A341, the iPod 2G's only 3.0 build) has 3.1's engine ABI but 2.x's dyld (no LC_DYLD_INFO_ONLY):
-@@ -853,6 +855,15 @@ static void selfcheck(const char *root)
+@@ -107,6 +109,13 @@ static const Family FAMILIES[] = {
+     /* 4.x: it_prefs alone so far; the agent and the rest are still baked there. */
+     {"n72-ios4", "armv6", L("n72ap"), L("8*"), (const Bin[]){{"it_prefs", "build/ipod-guest/it_prefs"}, {0}},
+      L(PREFS_JOB), NULL},
++    /* The 1G and the original iPhone on 3.1.x: the armv6 media helpers, which are 2.x-era code and
++     * were never qualified against 1.x's frameworks -- 1.x keeps IPOD_IOS1_BIN and the agent alone,
++     * so adding a track or a picture there answers "there is nothing to run it with". Everything
++     * else in the row is the iPod 2G's 3.1.x family: same binaries, same hooks. */
++    {"n45-ios3", "armv6", L("n45ap", "m68ap"), L("7C144", "7C145", "7D11", "7E18"), IPOD_BIN, IPOD_JOBS,
++     (const Hook[]){{"contrib/gles-public/OpenGLES", OPENGLES, 1}, {"contrib/it-agent/it_typein.dylib", TYPEIN, 1},
++                    {"build/appsync/libappsync.dylib", "/usr/lib/libappsync.dylib", 0}, {0}}},
+     /* every armv7 board: the payloads read what differs per board at load, as they do per firmware. The family
+      * names stay k48-*, as prepared devices record them in their locks.
+      * 3.x by build: 3.0 (the 3GS's 7A*) has 2.x's dyld (no LC_DYLD_INFO_ONLY), so it is k48-ios30's, as the
+@@ -853,6 +862,15 @@ static void selfcheck(const char *root)
                  CHECK(gl++ == 0 && !strcmp(h->src, "contrib/gles-public/OpenGLES") && !strcmp(h->target, OPENGLES));
          CHECK(gl == 1);
      }
@@ -82,6 +96,17 @@ index 3d7df4e5f9..977549229c 100644
      /* the 3GS's 3.0 is the legacy-linked armv7 family; 3.1+ stay modern */
      const char *n88[][2] = {{"7A341", "k48-ios30"}, {"7A400", "k48-ios30"}, {"7C144", "k48-ios3"}, {"7E18", "k48-ios3"}};
      for (int i = 0; i < 4; i++)
+@@ -873,6 +891,10 @@ static void selfcheck(const char *root)
+     for (const char **b = k30->builds; *b; b++)
+         CHECK(build_matches(LEGACY_BUILDS, *b));
+     CHECK(family_legacy(k30) && !family_legacy(k3));
++    /* the 1G and the original iPhone: 1.x keeps the GL front end alone, 3.1.x gets the armv6 helpers */
++    CHECK(!strcmp(one_family("n45ap", "4B1"), "n45-ios1") && !strcmp(one_family("n45ap", "7E18"), "n45-ios3"));
++    CHECK(!strcmp(one_family("m68ap", "7E18"), "n45-ios3"));
++    CHECK(bin_src(fam("n45-ios3"), "itmedia") && bin_src(fam("n45-ios3"), "itphoto") && !bin_src(fam("n45-ios1"), "itmedia"));
+     /* every iPod 2G build has one family; 3.0's is legacy-linked (its dyld is 2.x's) and carries the engine */
+     const char *n72[][2] = {{"5F138", "n72-ios2"}, {"7A341", "n72-ios30"}, {"7C145", "n72-ios3"},
+                             {"7E18", "n72-ios3"}, {"8C148", "n72-ios4"}};
 diff --git a/contrib/it-media/build-armv7.sh b/contrib/it-media/build-armv7.sh
 new file mode 100755
 index 0000000000..44cb350d49

@@ -790,6 +790,7 @@ internal object I18nRu {
         put("Shown in the device's Photos app", "Появятся в приложении «Фото» на устройстве")
         put("Added to the device's Music library", "Добавятся в медиатеку «Музыка» на устройстве")
         put("Only images and videos go to Photos", "В «Фото» идут только картинки и видео")
+        put("iOS 1.x has no guest tools for Music; 3.1.3 has them", "У iOS 1.x нет гостевых инструментов для «Музыки»; в 3.1.3 они есть")
         put("This device's guest tools can't add to Music",
             "Гостевые утилиты этого устройства не умеют добавлять в «Музыку»")
         put("Only m4a, mp3 and wav songs go to Music", "В «Музыку» идут только песни m4a, mp3 и wav")
