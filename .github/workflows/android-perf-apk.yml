@@ -134,12 +134,12 @@ on:
           - off
         default: strict
       create_release:
-        description: Attach the APK to a pre-release of this repository
+        description: Attach the APK to a pre-release of this repository (off by default; the releases list is not a build log)
         type: choice
         options:
-          - "true"
           - "false"
-        default: "true"
+          - "true"
+        default: "false"
       jailbreak:
         description: Build the jailbreak APK (--jailbreak on every preparation, libjbBz2.so shipped)
         type: choice
@@ -185,7 +185,7 @@ on:
         default: strict
       create_release:
         type: string
-        default: "true"
+        default: "false"
       jailbreak:
         description: Build the jailbreak APK (--jailbreak on every preparation, libjbBz2.so shipped)
         type: string

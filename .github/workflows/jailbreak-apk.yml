@@ -65,12 +65,12 @@ on:
           - off
         default: strict
       create_release:
-        description: Attach the APK to a pre-release of this repository (tag jb-<engine>-r<run>)
+        description: Attach the APK to a pre-release of this repository, tag jb-<engine>-r<run> (off by default)
         type: choice
         options:
-          - "true"
           - "false"
-        default: "true"
+          - "true"
+        default: "false"
       app_version:
         description: Version name the APK calls itself (Settings shows "Un1box <this>-jailbreak")
         required: true
