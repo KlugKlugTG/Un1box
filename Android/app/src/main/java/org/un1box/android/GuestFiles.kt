@@ -24,13 +24,63 @@ import java.io.File
 internal class GuestFiles(private val context: Context) {
     class Failure(message: String) : Exception(message)
 
+    /** The three places a picked file can go, chosen per send. They are independent: a photo can be
+     * both in the guest's folder and in Photos, and a track in the folder and in the library. */
+    enum class Place { FILES, PHOTOS, MUSIC }
+
+    /** What a file is, as far as the places care. iOS's Photos takes images and videos, its Music
+     * library takes audio, and the folder takes anything. */
+    enum class Kind { AUDIO, IMAGE, VIDEO, OTHER }
+
+    /** What one send put where, and the one refusal that can stop a place from taking it. */
+    class Sent(val files: Int, val photos: Int, val music: Int, val musicError: String?)
+
     companion object {
         /** Where the files land on the device, beside Apple's own folders. */
         const val REMOTE_DIR = "/var/mobile/Media/Un1box"
 
         /** Where photos and videos have to be for iOS to show them in Photos. */
         const val REMOTE_PHOTOS = "/var/mobile/Media/DCIM/100APPLE"
+
+        /** Where a track waits for the guest helper to add it to the library: the folder the
+         * helper reads, named by staging id. iOS copies the file into iTunes_Control itself. */
+        const val REMOTE_STAGING = "/var/mobile/Media/LightTouch"
+
+        /** LT_GUEST_IMPORT_MEDIA: the agent adds an uploaded file to the device's own library. */
+        const val IMPORT_MEDIA = 13
+
+        /** True when [place] can show this file at all: Photos takes pictures and videos, Music
+         *  takes the songs the guest helper imports, the folder takes anything. */
+        fun takes(place: Place, name: String, kind: Kind): Boolean = when (place) {
+            Place.FILES -> true
+            Place.PHOTOS -> kind == Kind.IMAGE || kind == Kind.VIDEO
+            Place.MUSIC -> kind == Kind.AUDIO && MusicMetadata.isSong(name)
+        }
+
+        private val AUDIO = setOf("mp3", "m4a", "m4b", "aac", "alac", "wav", "aif", "aiff", "caf", "aax")
+        private val IMAGE = setOf("jpg", "jpeg", "png", "gif", "bmp", "tif", "tiff", "heic")
+        private val VIDEO = setOf("mov", "mp4", "m4v", "3gp")
+
+        /** A picker that reports no type still has a name, and the name has an extension. */
+        fun kindOf(name: String, mime: String?): Kind {
+            val type = mime?.lowercase().orEmpty()
+            when {
+                type.startsWith("audio/") -> return Kind.AUDIO
+                type.startsWith("image/") -> return Kind.IMAGE
+                type.startsWith("video/") -> return Kind.VIDEO
+                type.isNotEmpty() && type != "application/octet-stream" -> return Kind.OTHER
+            }
+            return when (name.substringAfterLast('.', "").lowercase()) {
+                in AUDIO -> Kind.AUDIO
+                in IMAGE -> Kind.IMAGE
+                in VIDEO -> Kind.VIDEO
+                else -> Kind.OTHER
+            }
+        }
     }
+
+    /** What the picker says this document is; a provider that refuses the query is read by its name. */
+    fun kind(uri: Uri): Kind = kindOf(displayName(uri), try { context.contentResolver.getType(uri) } catch (_: Exception) { null })
 
     private val apps = GuestApps(context)
     val available get() = apps.available
@@ -76,18 +126,21 @@ internal class GuestFiles(private val context: Context) {
     }
 
     /**
-     * Sends every document to [remoteDir], one at a time, and reports each one as it goes: [onFile] with
-     * the file's name and size before it starts moving, [onPercent] with the upload's percentage, and
-     * [onSent] with the guest path once it is there. Stops (throwing) when the guest refuses; a file
-     * that fails leaves the ones before it where they are.
+     * Sends every document to each of [places] that takes it, one at a time, and reports each one as
+     * it goes: [onFile] with the file's name and size before it starts moving, [onPercent] with the
+     * upload's percentage, and [onSent] with the guest path once it is there. A track for Music is
+     * staged for the guest helper and imported through [addToMusic]. Stops (throwing) when the guest
+     * refuses; a file that fails leaves the ones before it where they are.
      */
-    fun send(socket: String, uris: List<Uri>, remoteDir: String = REMOTE_DIR,
+    fun send(socket: String, uris: List<Uri>, places: Set<Place> = setOf(Place.FILES),
+             addToMusic: (String) -> String = { "" },
              cancelled: () -> Boolean = { false },
              onFile: (name: String, bytes: Long, index: Int, total: Int) -> Unit = { _, _, _, _ -> },
              onPercent: (Int) -> Unit = {},
-             onSent: (remote: String) -> Unit = {}) {
+             onSent: (remote: String) -> Unit = {}): Sent {
         if (!available) throw Failure("This build has no guest file service.")
         if (socket.isEmpty()) throw Failure("Start the device first: files are put into its own file system.")
+        if (places.isEmpty()) throw Failure("Choose where the files should go.")
         val names = uris.map { guestName(displayName(it)) }.toMutableList()
         // Two documents can share a name; the second is sent beside the first rather than over it.
         val seen = HashSet<String>()
@@ -100,23 +153,83 @@ internal class GuestFiles(private val context: Context) {
             while (!seen.add("$stem ($n)$extension")) n++
             names[i] = "$stem ($n)$extension"
         }
+        var files = 0
+        var photos = 0
+        var music = 0
+        var musicError: String? = null
         uris.forEachIndexed { index, uri ->
-            if (cancelled()) return
+            if (cancelled()) return Sent(files, photos, music, musicError)
             val name = names[index]
+            val kind = kindOf(name, try { context.contentResolver.getType(uri) } catch (_: Exception) { null })
+            // Photos only takes pictures and videos, Music only audio: a place that would refuse the
+            // file is skipped here rather than reported as a failure by the guest.
+            val wanted = places.filter { takes(it, name, kind) }
             val staged = stage(uri, name)
             try {
                 onFile(name, staged.length(), index + 1, uris.size)
                 onPercent(0)
-                val remote = "$remoteDir/$name"
-                apps.push(socket, staged, remote, timeoutSeconds = 1800, cancelled = cancelled) { event ->
-                    val percent = event.optInt("percent", -1)
-                    if (percent >= 0 && event.optString("phase") == "upload") onPercent(percent)
+                // The folder and Photos are copies in the guest's own file system; Music is the
+                // library, which the guest helper imports once the track is staged where it reads.
+                for (place in wanted) {
+                    if (place == Place.MUSIC) continue
+                    if (cancelled()) return Sent(files, photos, music, musicError)
+                    val remote = "${dir(place)}/$name"
+                    upload(socket, staged, remote, cancelled, onPercent)
+                    if (place == Place.FILES) files++ else photos++
+                    onSent(remote)
+                }
+                if (Place.MUSIC in wanted) {
+                    if (cancelled()) return Sent(files, photos, music, musicError)
+                    // The library is not a folder: the helper wants the file staged beside a
+                    // metadata.plist, in a directory named by an id, and iOS imports it from there.
+                    val refusal = importTrack(socket, staged, name, index, cancelled, onPercent, onSent, addToMusic)
+                    if (refusal.isEmpty()) music++ else musicError = refusal
                 }
                 onPercent(100)
-                onSent(remote)
             } finally {
                 staged.delete()
             }
+        }
+        return Sent(files, photos, music, musicError)
+    }
+
+    private fun dir(place: Place): String = when (place) {
+        Place.FILES -> REMOTE_DIR
+        Place.PHOTOS -> REMOTE_PHOTOS
+        Place.MUSIC -> REMOTE_STAGING
+    }
+
+    /**
+     * Stages one track for the guest helper and asks it to add the track to the library: the file
+     * under a plain component name, a metadata.plist beside it, then the staging id. "" when iOS
+     * took it, else what to show -- a track whose headers don't give a length is refused here,
+     * because the helper will not import one without it.
+     */
+    private fun importTrack(socket: String, staged: File, name: String, index: Int, cancelled: () -> Boolean,
+                            onPercent: (Int) -> Unit, onSent: (String) -> Unit,
+                            addToMusic: (String) -> String): String {
+        val duration = MusicMetadata.durationMs(staged, name)
+            ?: return "$name: its headers don't say how long it is, so Music can't take it."
+        val id = "un1box-" + System.currentTimeMillis() + "-" + index
+        val folder = "$REMOTE_STAGING/$id"
+        val stagedName = MusicMetadata.component(name)
+        upload(socket, staged, "$folder/$stagedName", cancelled, onPercent)
+        onSent("$folder/$stagedName")
+        val tags = MusicMetadata.tags(staged, name)
+        val plist = File(staged.parentFile, "metadata.plist")
+        try {
+            plist.writeText(MusicMetadata.plist(staged, stagedName, tags.title, tags.artist, tags.album, duration))
+            upload(socket, plist, "$folder/metadata.plist", cancelled, onPercent)
+        } finally {
+            plist.delete()
+        }
+        return addToMusic(id)
+    }
+
+    private fun upload(socket: String, staged: File, remote: String, cancelled: () -> Boolean, onPercent: (Int) -> Unit) {
+        apps.push(socket, staged, remote, timeoutSeconds = 1800, cancelled = cancelled) { event ->
+            val percent = event.optInt("percent", -1)
+            if (percent >= 0 && event.optString("phase") == "upload") onPercent(percent)
         }
     }
 }

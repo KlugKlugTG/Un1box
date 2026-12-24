@@ -784,6 +784,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
         }, "guest-type-text").start()
     }
 
+    /** The Music library import lives with the transfer: it is the last step of a send. */
+    override fun addToMusic(stagingId: String): String = importMusic(engine, remotePath)
+
     /** Open an installed app through the guest agent and SpringBoard, waiting for its definitive result. */
     private fun launchGuestApp(bundleId: String): String? {
         val worker = engine ?: return "Start the guest to open apps."

@@ -493,7 +493,15 @@ typedef enum {
      * instead of tapping icons. */
     LT_GUEST_LAUNCH_APP = 11,
     /* No argument; output "locked=0|1 passcode=0|1": whether the lock screen is up (benchmarks unlock until 0). */
-    LT_GUEST_LOCK_STATUS = 12
+    LT_GUEST_LOCK_STATUS = 12,
+    /* argument: a staging id ([A-Za-z0-9._-], at most 128, not starting with '.'). The host has
+     * uploaded a track and its metadata.plist into /var/mobile/Media/LightTouch/<id>/; the runtime
+     * turns the id into the guest helper's own command line (guest package's itmedia, which imports
+     * through iOS's MusicLibrary, so the device writes its library and artwork databases itself and
+     * the host never writes iTunesDB). Answers "" on success or the library's refusal. Audio only
+     * (m4a/mp3/wav songs): Photos needs no agent, its files go to DCIM. Guest packages without
+     * itmedia (the iPad family) answer LT_UNSUPPORTED. */
+    LT_GUEST_IMPORT_MEDIA = 13
 } lt_guest_operation;
 typedef struct {
     uint32_t size, version;

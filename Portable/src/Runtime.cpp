@@ -1481,6 +1481,22 @@ lt_status lt_runtime_guest_request(lt_runtime *r, const lt_guest_request *c, uin
             op = "lockstatus";
             lt::require(argument.empty(), "lockstatus takes no argument");
             break;
+        case LT_GUEST_IMPORT_MEDIA: {
+            // The host has uploaded the track and its metadata.plist into
+            // /var/mobile/Media/LightTouch/<id>/ and knows nothing else: the command line is built
+            // here, from a staging id that cannot hold a space, a slash or a dot at its start. The
+            // helper is the guest package's itmedia, which imports through iOS's own MusicLibrary
+            // (the device writes its library database; the host never does), and it drops to the
+            // mobile user itself.
+            lt::require(argument.size() <= 128 && !argument.empty() && argument[0] != '.' &&
+                            argument.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") ==
+                                std::string::npos,
+                        "media import needs a plain staging id", LT_INVALID);
+            const std::string staged = "/var/mobile/Media/LightTouch/" + argument;
+            op = "exec";
+            argument = "/usr/local/lighttouch/current/bin/itmedia " + staged + "/metadata.plist " + argument;
+            break;
+        }
         case LT_GUEST_LAUNCH_GYRO_PROBE:
             lt::require(r->guest_capabilities & QEMU_IOS_CAP_GYRO,
                         "guest gyro unavailable; authorized gyro workload remains blocked", LT_UNSUPPORTED);

@@ -782,6 +782,21 @@ internal object I18nZh {
         put("Reload", "刷新")
         put("Install anyway", "仍然安装")
         put("Add Source", "添加源")
+        put("Where do they go?", "放到哪里？")
+        put("The device's files", "设备中的文件")
+        put("Kept in /var/mobile/Media/Un1box, visible in iFile", "保存在 /var/mobile/Media/Un1box，可用 iFile 查看")
+        put("Photos", "照片")
+        put("Music", "音乐")
+        put("Shown in the device's Photos app", "会显示在设备的“照片”中")
+        put("Added to the device's Music library", "会加入设备的“音乐”资料库")
+        put("Only images and videos go to Photos", "“照片”只接收图片和视频")
+        put("Only m4a, mp3 and wav songs go to Music", "只有 m4a、mp3 和 wav 歌曲能进入“音乐”")
+        put("1 photo is in Photos", "1 张照片已存入“照片”")
+        put("1 track is in Music", "1 首曲目已存入“音乐”")
+        put("The device's guest tools can't add to Music yet: they need a newer guest package.", "设备的访客工具暂时无法添加到“音乐”：需要更新的访客包。")
+        put("Start the device before adding music.", "请先启动设备。")
+        put("iOS didn't add the track.", "iOS 未能加入该曲目。")
+        put("Photos, music, documents: choose where each one goes", "照片、音乐、文档：选择各自放到哪里")
         put("Send files to the device", "发送文件到设备")
         put("Anything from this phone: photos, music, .ipa, archives", "手机上的任意文件：照片、音乐、.ipa、压缩包")
         put("Start the device to put files into its file system", "先启动设备，才能把文件放进它的文件系统")
@@ -990,6 +1005,9 @@ internal object I18nZh {
 
     /** The English match, then the Chinese replacement, with $1.. for its groups. */
     private val rules: List<Pair<Regex, String>> = listOf(
+        Regex("^iOS didn't take the track: (.+)$") to "iOS 未接受该曲目：$1",
+        Regex("^(\\d+) tracks are in Music$") to "$1 首曲目已存入“音乐”",
+        Regex("^(\\d+) photos are in Photos$") to "$1 张照片已存入“照片”",
         Regex("^The emulator stopped unexpectedly: (.+)\\nThe device's data is kept; press Start to run it again\\.\$") to "模拟器意外停止：\$1\n设备数据已保留，点「开始」可再次运行。",
         Regex("^(.+) is larger than this screen at its real size, so it's fitted instead\\.\$") to "\$1 按实际尺寸会超过此屏幕，因此已改为缩放适配。",
         Regex("^([0-9.]+) pixels per inch, measured\$") to "\$1 像素/英寸（已测量）",

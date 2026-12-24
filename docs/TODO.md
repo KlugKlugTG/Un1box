@@ -119,6 +119,20 @@ iPad, iOS 7 (skipped for now).
   recorded run is the case this changes. Check the pixel report (`IT_GLES_FRAME_METRICS=1`) and the picture
   for a torn frame, and that `eglCreateSyncKHR`/`eglDupNativeFenceFDANDROID` exist on both phones: the
   engine prints `[gles-ahb] no native fence` once if they do not and falls back.
+- [x] Sending a file asks where it goes, per place, and Music is a real import. "Send files to the
+  device" now opens a chooser with three independent places: the guest's own folder
+  (`/var/mobile/Media/Un1box`), Photos (`/var/mobile/Media/DCIM/100APPLE`, which is the folder iOS
+  shows, so no agent and no jailbreak is involved), and the Music library. A batch of photos cannot
+  go to Music and a batch of tracks cannot go to Photos, and the row says so instead of failing after
+  the upload; Music only lights up for m4a/mp3/wav songs, because the guest helper refuses anything
+  else. The library is not a folder: the track is staged in `/var/mobile/Media/LightTouch/<id>/` with
+  a `metadata.plist` (title, and a duration read from the file's own headers -- MP3 frames, the m4a
+  movie header, the WAV data chunk) and the guest package's `itmedia` imports it through iOS's
+  MusicLibrary, so the device writes its library and artwork databases itself and the host never
+  writes iTunesDB. The runtime builds that helper's command line from the staging id alone
+  (`LT_GUEST_IMPORT_MEDIA`), so no path of the host's reaches a shell in the guest. Unmeasured on a
+  device: the iPad family's package carries no `itmedia` (it has only the agent and it_prefs), so
+  Music stays unavailable there and the chooser shows it disabled.
 - [x] No brush or test tag built per draw in the shell. The device page, the bars and the fullscreen
   keys redrew their gradients from `drawBehind`, so every ripple, scroll and transition rebuilt the
   same colour stops (and the device body rebuilt its side-button list, three `Regex` objects and the

@@ -782,6 +782,21 @@ internal object I18nRu {
         put("Reload", "Обновить")
         put("Install anyway", "Всё равно установить")
         put("Add Source", "Добавить источник")
+        put("Where do they go?", "Куда положить?")
+        put("The device's files", "Файлы устройства")
+        put("Kept in /var/mobile/Media/Un1box, visible in iFile", "Лежат в /var/mobile/Media/Un1box, видно в iFile")
+        put("Photos", "Фото")
+        put("Music", "Музыка")
+        put("Shown in the device's Photos app", "Появятся в приложении «Фото» на устройстве")
+        put("Added to the device's Music library", "Добавятся в медиатеку «Музыка» на устройстве")
+        put("Only images and videos go to Photos", "В «Фото» идут только картинки и видео")
+        put("Only m4a, mp3 and wav songs go to Music", "В «Музыку» идут только песни m4a, mp3 и wav")
+        put("1 photo is in Photos", "1 фото в «Фото»")
+        put("1 track is in Music", "1 трек в «Музыке»")
+        put("The device's guest tools can't add to Music yet: they need a newer guest package.", "Гостевые инструменты устройства пока не умеют добавлять в «Музыку»: нужен более новый пакет.")
+        put("Start the device before adding music.", "Сначала запусти устройство.")
+        put("iOS didn't add the track.", "iOS не добавил трек.")
+        put("Photos, music, documents: choose where each one goes", "Фото, музыка, документы: выбери, куда что положить")
         put("Send files to the device", "Отправить файлы на устройство")
         put("Anything from this phone: photos, music, .ipa, archives", "Что угодно с этого телефона: фото, музыка, .ipa, архивы")
         put("Start the device to put files into its file system", "Запусти устройство, чтобы класть файлы в его файловую систему")
@@ -990,6 +1005,9 @@ internal object I18nRu {
 
     /** The English match, then the Russian replacement, with $1.. for its groups. */
     private val rules: List<Pair<Regex, String>> = listOf(
+        Regex("^iOS didn't take the track: (.+)$") to "iOS не принял трек: $1",
+        Regex("^(\\d+) tracks are in Music$") to "$1 треков в «Музыке»",
+        Regex("^(\\d+) photos are in Photos$") to "$1 фото в «Фото»",
         Regex("^The emulator stopped unexpectedly: (.+)\\nThe device's data is kept; press Start to run it again\\.\$") to "Эмулятор неожиданно остановился: \$1\nДанные устройства сохранены; нажмите «Запустить», чтобы продолжить.",
         Regex("^(.+) is larger than this screen at its real size, so it's fitted instead\\.\$") to "\$1 в реальном размере больше этого экрана, поэтому изображение вписано в экран.",
         Regex("^([0-9.]+) pixels per inch, measured\$") to "\$1 пикс./дюйм (измерено)",
