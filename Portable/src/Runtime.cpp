@@ -1481,11 +1481,52 @@ lt_status lt_runtime_guest_request(lt_runtime *r, const lt_guest_request *c, uin
             op = "lockstatus";
             lt::require(argument.empty(), "lockstatus takes no argument");
             break;
+        case LT_GUEST_IMPORT_MEDIA: {
+            // The host has uploaded the track and its metadata.plist into
+            // /var/mobile/Media/LightTouch/<id>/ and knows nothing else: the command line is built
+            // here, from a staging id that cannot hold a space, a slash or a dot at its start. The
+            // helper is the guest package's itmedia, which imports through iOS's own MusicLibrary
+            // (the device writes its library database; the host never does), and it drops to the
+            // mobile user itself.
+            lt::require(argument.size() <= 128 && !argument.empty() && argument[0] != '.' &&
+                            argument.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") ==
+                                std::string::npos,
+                        "media import needs a plain staging id", LT_INVALID);
+            const std::string staged = "/var/mobile/Media/LightTouch/" + argument;
+            // The agent's spawn takes argv as NUL-terminated strings and needs no /bin/sh. exec ran
+            // the helper through "/bin/sh -c", and a stock guest has no shell: the agent answered
+            // -ENOENT before the helper ever started, which the app could only report as a track
+            // iOS did not take.
+            op = "spawn";
+            body = "/usr/local/lighttouch/current/bin/itmedia";
+            body.push_back('\0');
+            body += staged + "/metadata.plist";
+            body.push_back('\0');
+            body += argument;
+            body.push_back('\0');
+            argument.clear();
+            break;
+        }
         case LT_GUEST_LAUNCH_GYRO_PROBE:
             lt::require(r->guest_capabilities & QEMU_IOS_CAP_GYRO,
                         "guest gyro unavailable; authorized gyro workload remains blocked", LT_UNSUPPORTED);
             op = "launch";
             break;
+        case LT_GUEST_IMPORT_PHOTO: {
+            // Same shape as the track import: a plain staging id in, the helper's argv out, and the
+            // agent's spawn rather than exec, because a stock guest has no /bin/sh to run one.
+            lt::require(argument.size() <= 128 && !argument.empty() && argument[0] != '.' &&
+                            argument.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") ==
+                                std::string::npos,
+                        "photo import needs a plain staging id", LT_INVALID);
+            op = "spawn";
+            body = "/usr/local/lighttouch/current/bin/itphoto";
+            body.push_back('\0');
+            body += argument;
+            body.push_back('\0');
+            argument.clear();
+            break;
+        }
         default:
             throw lt::Failure(LT_UNSUPPORTED, "unsupported typed guest operation");
         }
@@ -1497,6 +1538,13 @@ lt_status lt_runtime_guest_request(lt_runtime *r, const lt_guest_request *c, uin
                 "invalid installed bundle ID");
         std::lock_guard<std::mutex> lock(r->mutex);
         lt::require(!r->stopping, "guest runtime is stopping", LT_AGAIN);
+        // A request outlives the caller that polls it: close the app mid-import and its thread is
+        // gone, no one polls the deadline, and every later request answered LT_BUSY until the guest
+        // restarted. An expired one is dropped here instead, exactly as the poll would have.
+        if (r->guest_result.state == 1 && lt::now_ns() >= r->guest_deadline) {
+            r->engine->agent_cancel(r->guest_wire_id.c_str());
+            r->guest_result.state = 5;
+        }
         lt::require(r->guest_result.state != 1, "guest operation already pending", LT_BUSY);
         uint64_t id = ++r->guest_sequence;
         std::string wire_id = "lighttouch-" + std::to_string(id);

@@ -65,6 +65,12 @@ interface GuestHost {
     fun button(id: Int, down: Boolean)
     /** Type host-keyboard text into the guest's currently focused iOS field. */
     fun typeText(text: String)
+    /** Add the track staged as [stagingId] to the guest's Music library, through the guest agent:
+     *  taken when iOS took it, else why not. Called off the main thread. */
+    fun addToMusic(stagingId: String, cancelled: () -> Boolean): Import
+
+    /** Save the picture staged as [stagingId] to the guest's Saved Photos, the same way. */
+    fun addToPhoto(stagingId: String, cancelled: () -> Boolean): Import
     /** Fake drives for the fullscreen menu: "" when the engine queued the write, else what to show. */
     fun setBattery(level: Int, charging: Int): String
     fun fakeCall(number: String): String

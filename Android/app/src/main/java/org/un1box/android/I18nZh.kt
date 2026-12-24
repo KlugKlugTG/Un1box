@@ -782,6 +782,30 @@ internal object I18nZh {
         put("Reload", "刷新")
         put("Install anyway", "仍然安装")
         put("Add Source", "添加源")
+        put("Where do they go?", "放到哪里？")
+        put("The device's files", "设备中的文件")
+        put("Kept in /var/mobile/Media/Un1box, visible in iFile", "保存在 /var/mobile/Media/Un1box，可用 iFile 查看")
+        put("Photos", "照片")
+        put("Music", "音乐")
+        put("Shown in the device's Photos app", "会显示在设备的“照片”中")
+        put("Added to the device's Music library", "会加入设备的“音乐”资料库")
+        put("Only images and videos go to Photos", "“照片”只接收图片和视频")
+        put("iOS 1.x has no guest tools for Music; 3.1.3 has them", "iOS 1.x 没有用于“音乐”的来宾工具；3.1.3 才有")
+        put("This device's guest tools can't add to Music",
+            "此设备的来宾工具无法添加到“音乐”")
+        put("Only m4a, mp3 and wav songs go to Music", "只有 m4a、mp3 和 wav 歌曲能进入“音乐”")
+        put("1 photo is in Photos", "1 张照片已存入“照片”")
+        put("1 track is in Music", "1 首曲目已存入“音乐”")
+        put("The device's guest tools can't add to Music yet: they need a newer guest package.", "设备的访客工具暂时无法添加到“音乐”：需要更新的访客包。")
+        put("Start the device before adding music.", "请先启动设备。")
+        put("iOS didn't add the track.", "iOS 未能加入该曲目。")
+        put("Photos needs the guest's own importer, and this device doesn't have it.",
+            "照片需要来宾系统自带的导入器，而此设备上没有。")
+        put("Music needs the guest's own importer, and this device doesn't have it.",
+            "音乐需要来宾系统自带的导入器，而此设备上没有。")
+        put("iOS reads this folder when it starts: stop the device and start it again to see the picture.",
+            "iOS 启动时会读取此文件夹：请先停止设备再重新启动，即可在“照片”中看到图片。")
+        put("Photos, music, documents: choose where each one goes", "照片、音乐、文档：选择各自放到哪里")
         put("Send files to the device", "发送文件到设备")
         put("Anything from this phone: photos, music, .ipa, archives", "手机上的任意文件：照片、音乐、.ipa、压缩包")
         put("Start the device to put files into its file system", "先启动设备，才能把文件放进它的文件系统")
@@ -990,6 +1014,20 @@ internal object I18nZh {
 
     /** The English match, then the Chinese replacement, with $1.. for its groups. */
     private val rules: List<Pair<Regex, String>> = listOf(
+        Regex("^iOS didn't add the picture(.*)$") to "iOS 未能加入图片$1",
+        Regex("^Adding (.+) to Music…$") to "正在将 $1 加入“音乐”…",
+        Regex("^Saving (.+) to Photos…$") to "正在将 $1 保存到“照片”…",
+        Regex("^Stopped\\. If iOS had already begun, it may still show it in a moment\\.$") to "已停止。若 iOS 已经开始，稍后可能仍会显示。",
+        Regex("^The device didn't answer in time: Music may still show it in a moment\\.$") to "设备未及时回应：该曲目稍后可能仍会出现在“音乐”中。",
+        Regex("^The device didn't answer in time: Photos may still show it in a moment\\.$") to "设备未及时回应：该图片稍后可能仍会出现在“照片”中。",
+        Regex("^iOS didn't add the track: the device is still busy with an earlier import\\. Stop the device and start it again\\.$") to "iOS 未能加入该曲目：设备仍在处理先前的导入。请停止设备并重新启动。",
+        Regex("^iOS didn't add the picture: the device is still busy with an earlier import\\. Stop the device and start it again\\.$") to "iOS 未能加入图片：设备仍在处理先前的导入。请停止设备并重新启动。",
+        Regex("^iOS didn't take the track: (.+)$") to "iOS 未接受该曲目：$1",
+        Regex("^iOS didn't add the track \\(guest tools failed: (-\\d+)\\)\\.$") to "iOS 未能加入该曲目（来宾工具返回 $1）。",
+        Regex("^The picture never reached (.+): the folder holds (\\d+) files\\.$") to "图片未能到达 $1：该文件夹中有 $2 个文件。",
+        Regex("^iOS didn't add the track \\(helper exit (\\d+)\\)\\.$") to "iOS 未能加入该曲目（退出码 $1）。",
+        Regex("^(\\d+) tracks are in Music$") to "$1 首曲目已存入“音乐”",
+        Regex("^(\\d+) photos are in Photos$") to "$1 张照片已存入“照片”",
         Regex("^The emulator stopped unexpectedly: (.+)\\nThe device's data is kept; press Start to run it again\\.\$") to "模拟器意外停止：\$1\n设备数据已保留，点「开始」可再次运行。",
         Regex("^(.+) is larger than this screen at its real size, so it's fitted instead\\.\$") to "\$1 按实际尺寸会超过此屏幕，因此已改为缩放适配。",
         Regex("^([0-9.]+) pixels per inch, measured\$") to "\$1 像素/英寸（已测量）",

@@ -232,14 +232,24 @@ def the_helper_can_put_a_file_into_the_guest():
             "push accepts a path that steps above its directory")
     require("afc_file_write" in push and "afc_file_open" in push,
             "push does not write over AFC")
-    require("com.apple.afc2" in push,
-            "push does not try afc2 first")
+    # One chooser for both file services (4d4567d): the media partition's own afc reaches everything
+    # under /var/mobile/Media, afc2 the rest. Asked for the other way round, a device without afc2
+    # answered with a device error and the upload that then succeeded was reported as a failure.
+    require("open_afc(s, &remote, service)" in push,
+            "push does not take its connection from the one chooser")
+    chooser = helper.split("static afc_client_t open_afc", 1)[1].split("\n}\n", 1)[0]
+    require(re.search(r'first\s*=\s*[^;]*media\s*\?\s*AFC_SERVICE_NAME\s*:\s*"com\.apple\.afc2"', chooser),
+            "the media service is not asked first, so a device without afc2 reports a failure")
+    require('media ? "com.apple.afc2" : AFC_SERVICE_NAME' in chooser,
+            "the chooser has no fallback for a path outside the media partition")
+    require("media_relative" in chooser and "*remote = relative" in chooser,
+            "the chooser does not hand the media service the path it is rooted at")
     require("fun push(" in read(GUESTAPPS_KT) and '"push"' in read(GUESTAPPS_KT),
             "GuestApps has no push")
     installer = read(STORE_KT)
     require("apps.push(" in installer and "GuestApps(context)" in installer,
             "the installer does not use the helper")
-    return "push over AFC (afc2 first), path-checked, wired to the screen"
+    return "push over AFC (the media service first, afc2 for the rest), path-checked, wired to the screen"
 
 
 def the_tab_may_speak_cleartext():

@@ -27,7 +27,7 @@ name: Jailbreak APK
 #                 version name reads "9.0-jailbreak" ("app_version" input), so a build can be told from the
 #                 normal one by name alone.
 #
-# Everything else is the normal workflow's: release variant, ARM64 ANGLE provider, the serial-59 guest
+# Everything else is the normal workflow's: release variant, ARM64 ANGLE provider, the serial-60 guest
 # tools, the Rust firmwarekit built here, and the same build steps -- the jailbreak APK is signed with the
 # jailbreak keystore, which the workflow generates once and caches beside the normal one.
 on:
@@ -65,12 +65,12 @@ on:
           - off
         default: strict
       create_release:
-        description: Attach the APK to a pre-release of this repository (tag jb-<engine>-r<run>)
+        description: Attach the APK to a pre-release of this repository, tag jb-<engine>-r<run> (off by default)
         type: choice
         options:
-          - "true"
           - "false"
-        default: "true"
+          - "true"
+        default: "false"
       app_version:
         description: Version name the APK calls itself (Settings shows "Un1box <this>-jailbreak")
         required: true

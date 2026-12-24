@@ -119,6 +119,55 @@ iPad, iOS 7 (skipped for now).
   recorded run is the case this changes. Check the pixel report (`IT_GLES_FRAME_METRICS=1`) and the picture
   for a torn frame, and that `eglCreateSyncKHR`/`eglDupNativeFenceFDANDROID` exist on both phones: the
   engine prints `[gles-ahb] no native fence` once if they do not and falls back.
+- [x] Sending a file asks where it goes, per place, and Music is a real import. "Send files to the
+  device" now opens a chooser with three independent places: the guest's own folder
+  (`/var/mobile/Media/Un1box`), Photos (`/var/mobile/Media/DCIM/100APPLE`, which is the folder iOS
+  shows, so no agent and no jailbreak is involved), and the Music library. A batch of photos cannot
+  go to Music and a batch of tracks cannot go to Photos, and the row says so instead of failing after
+  the upload; Music only lights up for m4a/mp3/wav songs, because the guest helper refuses anything
+  else. The library is not a folder: the track is staged in `/var/mobile/Media/LightTouch/<id>/` with
+  a `metadata.plist` (title, and a duration read from the file's own headers -- MP3 frames, the m4a
+  movie header, the WAV data chunk) and the guest package's `itmedia` imports it through iOS's
+  MusicLibrary, so the device writes its library and artwork databases itself and the host never
+  writes iTunesDB. The runtime builds that helper's command line from the staging id alone
+  (`LT_GUEST_IMPORT_MEDIA`), so no path of the host's reaches a shell in the guest. Unmeasured on a
+  device: the iPad family's package carries no `itmedia` (it has only the agent and it_prefs), so
+  Music stays unavailable there and the chooser shows it disabled.
+- [x] The file service's path has two roots, and getting it wrong looked like success. iOS's own afc
+  (`com.apple.afc`) is rooted at `/var/mobile/Media` itself, so `/var/mobile/Media/DCIM/100APPLE/x.jpg`
+  over it means `Media/var/mobile/Media/DCIM/100APPLE/x.jpg`: the upload reports bytes written, the
+  folder fills with a copy of the path, and iOS reads none of it -- a photo was "sent" and never
+  appeared, and `itmedia` found no `metadata.plist` to import. The helper now asks the media service
+  for a path under Media (and rewrites it to the short form), asks afc2 for anything outside Media (it
+  takes the full path), and reports one error only if neither answers. Photos also shows only what
+  looks like camera output, so a picture is uploaded as `IMG_<next>.JPG`, with the number taken from
+  the folder's own listing (`files` action over AFC) rather than guessed.
+- [x] The guest agent's `exec` needs a shell, and a stock guest has none. `exec` spawns `/bin/sh -c`,
+  so `LT_GUEST_IMPORT_MEDIA` failed with the agent's -ENOENT before `itmedia` ever ran -- the app saw
+  a finished request with no output and could only say "iOS didn't add the track". The import now
+  goes through the agent's `spawn`, which takes argv as NUL-terminated strings and needs no shell.
+  A negative guest status is the agent's errno (it is reported as itself), while the helper's own
+  exit code comes back as 0..255.
+- [x] Music is only possible where the guest package carries the importer, and the chooser says so.
+  The package ships `itmedia` in one family (`mkgpk.c`'s IPOD_BIN: the iPod touch 2G on 3.1.3-3.1.x);
+  every armv7 family -- iOS 4.x through 7.x, the iPod touch 3G/4G, the iPhone 3GS/4/5 and the iPads --
+  carries `it_agent` and `it_prefs` only, so there is nothing to run and the track cannot be added.
+  The Music place is now disabled up front with that reason instead of failing after the upload; the
+  runtime's -ENOENT handling stays as the answer for a device prepared with an older package.
+  Photos has no guest importer in any armv7 family either: the copy into DCIM/100APPLE is all there
+  is, iOS indexes that folder when it boots, and a guest resumed from a saved state therefore never
+  shows the picture (Stop, then Start -- not Save & Stop).
+- [x] The armv7 media helpers exist now (serial 60; 61 adds the agent's exit fix). `itmedia` and `itphoto` were built only by the
+  armv6 recipe and listed only in IPOD_BIN, so every armv7 family -- iOS 4.x through 7.x, the iPod
+  touch 3G/4G, the iPhone 3GS/4/5 and the iPads -- had no importer at all and a stock guest has no
+  shell to try one. `contrib/it-media/build-armv7.sh` runs the same two sources through the iPad's
+  pipeline (`GUEST_ARCH=armv7` against the 3.2 SDK, signed with each helper's entitlements),
+  IPAD_BIN lists the output, and the serial bump makes guests that hold 59 install it. Photos now
+  goes through `itphoto` the same way Music goes through `itmedia`: the picture is staged as
+  `LightTouch/<id>/image.jpg`, the agent spawns the helper (`LT_GUEST_IMPORT_PHOTO`, 14), and iOS
+  saves it to Saved Photos itself -- no IMG_ numbering and no restart. A baseline JPEG of at most
+  2048 pixels a side is what the helper reads; anything else still goes to DCIM/100APPLE, and a
+  package without the helper falls back to that folder too.
 - [x] No brush or test tag built per draw in the shell. The device page, the bars and the fullscreen
   keys redrew their gradients from `drawBehind`, so every ripple, scroll and transition rebuilt the
   same colour stops (and the device body rebuilt its side-button list, three `Regex` objects and the

@@ -152,7 +152,33 @@ jobs:
           if ! command -v ldid >/dev/null; then brew install ldid; fi
           if ! command -v jq >/dev/null; then brew install jq; fi
 
-      - name: Build guest packages serial 59 and export guest tools
+      - name: Check the armv7 media helpers first
+        # The two helpers the armv7 families were missing build in a minute, and everything else in
+        # this job builds for an hour: a failure here is reported before the long part starts, and
+        # its log goes into an annotation (the raw step log is not reachable from outside Actions).
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/media-armv7"
+          LOG="$RUNNER_TEMP/media-armv7.log"
+          rm -rf "$OUT"
+          if ARMV6_SDK="$RUNNER_TEMP/guest-sdks/iPhoneOS3.1.3.sdk" \
+             IPAD_SDK="$RUNNER_TEMP/guest-sdks/iPhoneOS3.2.sdk" \
+             bash qemu-ios/contrib/it-media/build-armv7.sh "$OUT" >"$LOG" 2>&1; then
+            file "$OUT/itmedia" "$OUT/itphoto"
+            exit 0
+          fi
+          cat "$LOG"
+          tail="$(python3 - "$LOG" <<'PY'
+          import pathlib, sys
+          text = pathlib.Path(sys.argv[1]).read_text(errors="replace")[-5000:]
+          print(text.replace("%", "%25").replace("\r", "").replace("\n", "%0A"))
+          PY
+          )"
+          echo "::error title=it-media/build-armv7.sh failed::$tail"
+          exit 1
+
+      - name: Build guest packages serial 61 and export guest tools
         timeout-minutes: 90
         run: |
           set -euo pipefail
@@ -176,12 +202,20 @@ jobs:
               echo "::group::${component_log##*/}"
               tail -200 "$component_log"
               echo '::endgroup::'
+              # The raw log is outside this runner; an annotation is what the outside can read.
+              tail="$(python3 - "$component_log" <<'PY'
+              import pathlib, sys
+              text = pathlib.Path(sys.argv[1]).read_text(errors="replace")[-3000:]
+              print(text.replace("%", "%25").replace("\r", "").replace("\n", "%0A"))
+              PY
+              )"
+              echo "::error title=${component_log##*/}::$tail"
             done
             echo '::error::guest package build emitted warnings; refusing to upload partial packages'
             exit 1
           fi
-          test "$(sed -n 's/^serial //p' qemu-ios/contrib/guest-package/VERSION)" = 59
-          grep -E 'armv6 serial 59|armv7 serial 59|serial 59' "$EXPORT/build.log"
+          test "$(sed -n 's/^serial //p' qemu-ios/contrib/guest-package/VERSION)" = 61
+          grep -E 'armv6 serial 61|armv7 serial 61|serial 61' "$EXPORT/build.log"
           git -C qemu-ios rev-parse HEAD > "$OUT/ENGINE_REVISION"
           cp -a "$EXPORT/ipad-guest-tools/." "$OUT/guest-tools/"
           cp -p "$OUT/guest-tools/armv6.itpack" "$OUT/armv6.itpack"
@@ -201,7 +235,7 @@ jobs:
         timeout-minutes: 15
         uses: actions/upload-artifact@v4
         with:
-          name: Un1box-guest-packages-59
+          name: Un1box-guest-packages-61
           path: |
             ${{ runner.temp }}/guest-package/armv6.itpack
             ${{ runner.temp }}/guest-package/armv7.itpack
