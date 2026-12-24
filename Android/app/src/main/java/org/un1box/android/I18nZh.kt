@@ -16,7 +16,7 @@ package org.un1box.android
  * stops matching. tests/i18n/run.py checks that.
  */
 internal object I18nZh {
-    private val exact: Map<String, String> = HashMap<String, String>(1414).apply {
+    private val exact: Map<String, String> = HashMap<String, String>(1432).apply {
         put("No", "否")
         put("OK", "好")
         put(" ms", " 毫秒")
@@ -1013,6 +1013,25 @@ internal object I18nZh {
     }
 
     /** The English match, then the Chinese replacement, with $1.. for its groups. */
+        put("Files", "文件")
+        put("Apps", "应用")
+        put("Control", "控制")
+        put("Control guest", "控制设备")
+        put("Not included in this build", "此版本不包含")
+        put("The guest is not running", "设备未运行")
+        put("Waiting for the guest", "正在等待设备")
+        put("Installed apps", "已安装的应用")
+        put("Start the guest first.", "请先启动设备。")
+        put("Start the guest to use this tab.", "启动设备后可使用此标签页。")
+        put("This build has no guest services.", "此版本没有设备服务。")
+        put("Reading the folder", "正在读取文件夹")
+        put("This folder is empty.", "此文件夹为空。")
+        put("Up one folder", "上一级")
+        put("Reading the installed apps", "正在读取已安装应用")
+        put("No apps of your own are installed.", "没有安装自己的应用。")
+        put("Its data goes with it. Apple's own apps cannot be removed.", "数据也会一并删除。苹果自带应用无法移除。")
+        put("Bundle", "标识符")
+
     private val rules: List<Pair<Regex, String>> = listOf(
         Regex("^iOS didn't add the picture(.*)$") to "iOS 未能加入图片$1",
         Regex("^Adding (.+) to Music…$") to "正在将 $1 加入“音乐”…",

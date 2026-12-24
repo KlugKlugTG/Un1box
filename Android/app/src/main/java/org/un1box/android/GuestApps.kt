@@ -25,6 +25,20 @@ data class InstalledApp(val bundleId: String, val name: String?, val build: Stri
     val title get() = name ?: bundleId
 }
 
+/** One row of a guest folder: a name, whether it is a folder, and a file's size in bytes. */
+data class GuestEntry(val name: String, val dir: Boolean, val size: Long) {
+    /** What a file browser shows on the right of a file's name. */
+    val sizeText: String
+        get() = when {
+            dir -> ""
+            size < 0 -> ""
+            size < 1024 -> "$size B"
+            size < 1024 * 1024 -> "${size / 1024} KB"
+            size < 1024L * 1024 * 1024 -> String.format("%.1f MB", size / (1024.0 * 1024.0))
+            else -> String.format("%.2f GB", size / (1024.0 * 1024.0 * 1024.0))
+        }
+}
+
 /**
  * Runs the bundled app-service helper (liblt_appservice.so, libimobiledevice over the
  * :engine worker's private usbmux socket) as a finite child process. One request per process:
@@ -76,6 +90,30 @@ internal class GuestApps(private val context: Context) {
         val result = run(socket, listOf("files", "--remote", remotePath), timeoutSeconds, cancelled, event)
         val names = result.optJSONArray("names") ?: return emptyList()
         return (0 until names.length()).mapNotNull { names.optString(it).takeIf { name -> name.isNotEmpty() } }
+    }
+
+    /**
+     * What is in one folder of the guest, folders and files apart: the browser has to know which a
+     * name is before it can open anything, and the helper answers that in the same listing it
+     * already reads ([files]) instead of one call per row.
+     */
+    fun entries(socket: String, remotePath: String, timeoutSeconds: Long = 60,
+                cancelled: () -> Boolean = { false }, event: (JSONObject) -> Unit = {}): List<GuestEntry> {
+        val result = run(socket, listOf("files", "--remote", remotePath), timeoutSeconds, cancelled, event)
+        val rows = result.optJSONArray("entries")
+        if (rows != null) {
+            return (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+                .mapNotNull { row ->
+                    val name = row.optString("name")
+                    name.takeIf { it.isNotEmpty() }?.let { GuestEntry(it, row.optBoolean("dir"), row.optLong("size")) }
+                }
+                .sortedWith(compareByDescending<GuestEntry> { it.dir }.thenBy { it.name.lowercase() })
+        }
+        // A helper from before this listing existed: the names are still true, a name's kind is not.
+        val names = result.optJSONArray("names") ?: return emptyList()
+        return (0 until names.length()).mapNotNull { names.optString(it).takeIf { name -> name.isNotEmpty() } }
+            .map { GuestEntry(it, false, -1) }
+            .sortedBy { it.name.lowercase() }
     }
 
     /**

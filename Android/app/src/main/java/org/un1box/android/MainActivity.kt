@@ -498,6 +498,10 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                             socket = muxSocket, onRestart = {
                                 stop(); handler.postDelayed({ if (status != "running") start() }, 2500)
                             }) { overlay = null }
+                        // Control guest: what the device has and holds, over its own services -- no
+                        // jailbreak involved. Files go both ways; apps can be opened, looked at, removed.
+                        Screen.GUEST -> GuestControlScreen(running = status == "running" && muxSocket.isNotEmpty(),
+                            socket = muxSocket, onLaunch = ::launchGuestApp) { overlay = null }
                         Screen.HITCH -> HitchInspector(hitchData, hitchError, onResume = ::closeHitch, onSave = ::saveHitch, saving = hitchSaving,
                             savedNotice = hitchNotice, onShare = hitchReport?.let { uri -> { shareReport(uri) } })
                             else -> {}

@@ -717,6 +717,47 @@ static int action_files(struct session *s, const char *remote, const char *servi
 			buf_puts(&b, ",");
 		json_string(&b, list[i]);
 	}
+	/* The same names again, each with what it is: a file browser can show a folder as one only by
+	 * asking, and one call per row would be a round trip per row. An entry whose information the
+	 * guest refuses is left out of this list; the names above are still complete. */
+	buf_puts(&b, "],\"entries\":[");
+	int described = 0;
+	size_t base = strlen(remote);
+	for (int i = 0; list[i]; i++) {
+		if (strcmp(list[i], ".") == 0 || strcmp(list[i], "..") == 0)
+			continue;
+		char full[1024];
+		if (base && remote[base - 1] == '/')
+			snprintf(full, sizeof full, "%s%s", remote, list[i]);
+		else
+			snprintf(full, sizeof full, "%s/%s", base ? remote : "", list[i]);
+		plist_t info = NULL;
+		if (afc_get_file_info(afc, full, &info) != AFC_E_SUCCESS || !info) {
+			if (info)
+				plist_free(info);
+			continue;
+		}
+		char *kind = dict_string(info, "st_ifmt");
+		uint64_t size = 0;
+		plist_t size_node = plist_dict_get_item(info, "st_size");
+		if (size_node && plist_get_node_type(size_node) == PLIST_UINT)
+			plist_get_uint_val(size_node, &size);
+		if (described++)
+			buf_puts(&b, ",");
+		buf_puts(&b, "{\"name\":");
+		json_string(&b, list[i]);
+		if (kind && strcmp(kind, "S_IFDIR") == 0) {
+			buf_puts(&b, ",\"dir\":true,\"size\":0}");
+		} else {
+			char number[32];
+			snprintf(number, sizeof number, "%llu", (unsigned long long)size);
+			buf_puts(&b, ",\"dir\":false,\"size\":");
+			buf_puts(&b, number);
+			buf_puts(&b, "}");
+		}
+		free(kind);
+		plist_free(info);
+	}
 	buf_puts(&b, "]}}");
 	emit(&b);
 	rc = 0;

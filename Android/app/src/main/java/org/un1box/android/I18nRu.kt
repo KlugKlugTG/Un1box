@@ -16,7 +16,7 @@ package org.un1box.android
  * stops matching. tests/i18n/run.py checks that.
  */
 internal object I18nRu {
-    private val exact: Map<String, String> = HashMap<String, String>(1414).apply {
+    private val exact: Map<String, String> = HashMap<String, String>(1432).apply {
         put("No", "Нет")
         put("OK", "ОК")
         put(" ms", " мс")
@@ -1013,6 +1013,25 @@ internal object I18nRu {
     }
 
     /** The English match, then the Russian replacement, with $1.. for its groups. */
+        put("Files", "Файлы")
+        put("Apps", "Программы")
+        put("Control", "Гость")
+        put("Control guest", "Контроль гостя")
+        put("Not included in this build", "Нет в этой сборке")
+        put("The guest is not running", "Гость не запущен")
+        put("Waiting for the guest", "Ожидание гостя")
+        put("Installed apps", "Установленные программы")
+        put("Start the guest first.", "Сначала запустите гостя.")
+        put("Start the guest to use this tab.", "Запустите гостя, чтобы открыть эту вкладку.")
+        put("This build has no guest services.", "В этой сборке нет служб гостя.")
+        put("Reading the folder", "Чтение папки")
+        put("This folder is empty.", "Эта папка пуста.")
+        put("Up one folder", "На уровень выше")
+        put("Reading the installed apps", "Чтение установленных программ")
+        put("No apps of your own are installed.", "Ваших программ не установлено.")
+        put("Its data goes with it. Apple's own apps cannot be removed.", "Данные удалятся вместе с ней. Приложения Apple удалить нельзя.")
+        put("Bundle", "Идентификатор")
+
     private val rules: List<Pair<Regex, String>> = listOf(
         Regex("^iOS didn't add the picture(.*)$") to "iOS не добавил снимок$1",
         Regex("^Adding (.+) to Music…$") to "$1 — добавляю в «Музыку»…",
