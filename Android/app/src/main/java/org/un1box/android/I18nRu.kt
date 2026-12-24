@@ -16,7 +16,7 @@ package org.un1box.android
  * stops matching. tests/i18n/run.py checks that.
  */
 internal object I18nRu {
-    private val exact: Map<String, String> = HashMap<String, String>(1450).apply {
+    private val exact: Map<String, String> = HashMap<String, String>(1453).apply {
         put("No", "Нет")
         put("OK", "ОК")
         put(" ms", " мс")
@@ -1046,6 +1046,10 @@ internal object I18nRu {
         put("Green", "Зелёный")
         put("Pink", "Розовый")
         put("Gold", "Золотой")
+
+        put("Kind", "Тип")
+        put("Executable", "Исполняемый файл")
+        put("Data folder", "Папка данных")
 
     }
 
