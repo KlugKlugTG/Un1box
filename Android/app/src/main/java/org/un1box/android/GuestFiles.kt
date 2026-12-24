@@ -218,7 +218,7 @@ internal class GuestFiles(private val context: Context) {
         val tags = MusicMetadata.tags(staged, name)
         val plist = File(staged.parentFile, "metadata.plist")
         try {
-            plist.writeText(MusicMetadata.plist(staged, stagedName, tags.title, tags.artist, tags.album, duration))
+            plist.writeText(MusicMetadata.plist(stagedName, tags.title, tags.artist, tags.album, duration))
             upload(socket, plist, "$folder/metadata.plist", cancelled, onPercent)
         } finally {
             plist.delete()

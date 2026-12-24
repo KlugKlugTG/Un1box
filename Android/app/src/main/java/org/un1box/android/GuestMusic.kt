@@ -48,7 +48,7 @@ internal object MusicMetadata {
     }
 
     /** The metadata dictionary `itmedia` reads: filename, kind, title, duration, and tags if known. */
-    fun plist(file: File, stagedName: String, title: String, artist: String?, album: String?, durationMs: Long): String {
+    fun plist(stagedName: String, title: String, artist: String?, album: String?, durationMs: Long): String {
         val build = StringBuilder()
         build.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         build.append("<plist version=\"1.0\"><dict>\n")
