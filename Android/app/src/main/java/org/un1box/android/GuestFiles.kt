@@ -194,6 +194,7 @@ internal class GuestFiles(private val context: Context) {
         var musicError: String? = null
         var musicNote: String? = null
         var photoError: String? = null
+        var photoNote: String? = null
         uris.forEachIndexed { index, uri ->
             if (cancelled()) return Sent(files, photos, music, musicError)
             val name = names[index]
@@ -254,8 +255,7 @@ internal class GuestFiles(private val context: Context) {
         }
         // Photos is not a folder the app writes to and forgets: iOS builds its own library, so say
         // whether the picture is really in the folder, and when it will be on the screen.
-        var photoNote: String? = null
-        if (dcimPhotos > 0) photoNote = runCatching {
+        if (dcimPhotos > 0 && photoNote == null) photoNote = runCatching {
             val names = apps.files(socket, REMOTE_PHOTOS)
             val landed = lastPhoto
             if (landed != null && landed !in names)
