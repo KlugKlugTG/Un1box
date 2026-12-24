@@ -19,8 +19,8 @@ A line a minute reports the queries in flight, how many the watchdog answered an
 descriptors the process holds: a table that fills up and a resolver that stopped answering
 then read differently in a log.
 ---
- net/slirp-dns.c | 132 ++++++++++++++++++++++++++++++++++++++++++++++++--------
- 1 file changed, 118 insertions(+), 14 deletions(-)
+ net/slirp-dns.c | 191 ++++++++++++++++++++++++++++++++++++++----------
+ 1 file changed, 185 insertions(+), 6 deletions(-)
 
 --- a/net/slirp-dns.c
 +++ b/net/slirp-dns.c
@@ -59,7 +59,7 @@ then read differently in a log.
  } DNSJob;
  
  static bool mdns_only(const char *name)
-@@ -377,21 +390,159 @@
+@@ -377,21 +390,164 @@
      return true;
  }
  
@@ -150,17 +150,22 @@ then read differently in a log.
 +    return added;
 +}
 +
-+/** The lookup answered in time: nobody has to answer for it. */
-+static void dns_watch_remove(DNSJob *j)
++/** The lookup answered in time: nobody has to answer for it. True when the table still held it --
++ * that is, when the watchdog had not already taken the job and its reference for itself. */
++static bool dns_watch_remove(DNSJob *j)
 +{
++    bool held = false;
++
 +    qemu_mutex_lock(&dns_watch_lock);
 +    for (int i = 0; i < DNS_MAX_PENDING; i++) {
 +        if (dns_watch[i].job == j) {
 +            dns_watch[i].job = NULL;
++            held = true;
 +            break;
 +        }
 +    }
 +    qemu_mutex_unlock(&dns_watch_lock);
++    return held;
 +}
 +
 +/** The open descriptors this process holds, so a report can tell a full table from a slow resolver. */
@@ -224,19 +229,23 @@ then read differently in a log.
  }
  
  static void *dns_answer(void *opaque)
-@@ -431,7 +582,11 @@
+@@ -431,7 +587,15 @@
          }
      }
  
-+    /* Came back by itself: the watchdog has nothing to answer for. Its reference is still ours to
-+     * drop, and the reply is sent here unless the deadline passed while getaddrinfo was inside. */
-+    dns_watch_remove(j);
++    /* Came back by itself: the watchdog has nothing to answer for, and the reply is sent here
++     * unless the deadline passed while getaddrinfo was inside. The watch table's reference is this
++     * thread's to drop only if the entry was still there: taken out by the watchdog, that one keeps
++     * it and frees the job after its own reply. */
      dns_send_reply(j);
-+    dns_put(j);
++    dns_put(j);                       /* the worker's reference */
++    if (dns_watch_remove(j)) {
++        dns_put(j);                   /* and the watchdog's, which will not come back for it */
++    }
      return NULL;
  }
  
-@@ -447,6 +602,8 @@
+@@ -447,6 +611,8 @@
              continue;
          }
          j->len = r;
@@ -245,7 +254,7 @@ then read differently in a log.
          if (qatomic_fetch_inc(&dns_pending) >= DNS_MAX_PENDING) {
              /* Every slot is taken. Saying so at once beats staying silent: a dropped query is the
               * guest waiting out its own timeout (five seconds and up) for an answer this proxy has
-@@ -454,9 +611,16 @@
+@@ -454,9 +620,16 @@
              char name[256];
              j->rcode = 2;                                   /* SERVFAIL */
              dns_parse_question(j, name, sizeof name);
@@ -263,7 +272,7 @@ then read differently in a log.
          QemuThread t;
          qemu_thread_create(&t, "slirp-dns", dns_answer, j, QEMU_THREAD_DETACHED);
      }
-@@ -485,6 +649,12 @@
+@@ -485,6 +658,12 @@
              return false;
          }
          dns_fd = fd;
