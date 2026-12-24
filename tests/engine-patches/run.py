@@ -38,12 +38,12 @@ def main():
                 raise SystemExit('could not archive pinned engine commit')
             subprocess.run(['git', '-C', temp, 'apply', *map(str, PATCHES)], check=True)
             version = (Path(temp) / 'contrib/guest-package/VERSION').read_text()
-            assert re.search(r'^serial 62$', version, re.MULTILINE), version
+            assert re.search(r'^serial 61$', version, re.MULTILINE), version
             subprocess.run(['git', '-C', temp, 'apply', *map(str, FIXUPS)], check=True)
             ui = (Path(temp) / 'contrib/ios-app/qemu-ios-ui.c').read_text()
             assert ui.count('{') == ui.count('}'), 'the engine UI file is unbalanced after the fixups'
             print(f'{len(PATCHES)} patches and {len(FIXUPS)} fixups apply to pinned engine; '
-                  f'guest serial is 62; the engine UI file is balanced')
+                  f'guest serial is 61; the engine UI file is balanced')
 
 
 if __name__ == '__main__':

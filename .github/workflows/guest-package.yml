@@ -178,7 +178,7 @@ jobs:
           echo "::error title=it-media/build-armv7.sh failed::$tail"
           exit 1
 
-      - name: Build guest packages serial 62 and export guest tools
+      - name: Build guest packages serial 61 and export guest tools
         timeout-minutes: 90
         run: |
           set -euo pipefail
@@ -214,8 +214,8 @@ jobs:
             echo '::error::guest package build emitted warnings; refusing to upload partial packages'
             exit 1
           fi
-          test "$(sed -n 's/^serial //p' qemu-ios/contrib/guest-package/VERSION)" = 62
-          grep -E 'armv6 serial 62|armv7 serial 62|serial 62' "$EXPORT/build.log"
+          test "$(sed -n 's/^serial //p' qemu-ios/contrib/guest-package/VERSION)" = 61
+          grep -E 'armv6 serial 61|armv7 serial 61|serial 61' "$EXPORT/build.log"
           git -C qemu-ios rev-parse HEAD > "$OUT/ENGINE_REVISION"
           cp -a "$EXPORT/ipad-guest-tools/." "$OUT/guest-tools/"
           cp -p "$OUT/guest-tools/armv6.itpack" "$OUT/armv6.itpack"
@@ -235,7 +235,7 @@ jobs:
         timeout-minutes: 15
         uses: actions/upload-artifact@v4
         with:
-          name: Un1box-guest-packages-62
+          name: Un1box-guest-packages-61
           path: |
             ${{ runner.temp }}/guest-package/armv6.itpack
             ${{ runner.temp }}/guest-package/armv7.itpack
