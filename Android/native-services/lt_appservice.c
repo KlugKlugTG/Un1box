@@ -389,6 +389,83 @@ static lockdownd_service_descriptor_t start_service(struct session *s, const cha
 	return NULL;
 }
 
+/* start_service without its message: a caller that has a fallback reports both attempts once, at
+ * the end, instead of leaving a device error in the log of an upload that then worked. */
+static lockdownd_service_descriptor_t start_service_try(struct session *s, const char *name, int *error_out)
+{
+	lockdownd_service_descriptor_t service = NULL;
+	lockdownd_error_t err = LOCKDOWN_E_UNKNOWN_ERROR;
+	for (int attempt = 0; attempt < 3; attempt++) {
+		if (attempt) {
+			if (s->lockdown) {
+				lockdownd_client_free(s->lockdown);
+				s->lockdown = NULL;
+			}
+			sleep_ms(500 * attempt);
+			err = lockdownd_client_new_with_handshake(s->device, &s->lockdown, CLIENT_LABEL);
+			if (err != LOCKDOWN_E_SUCCESS) {
+				s->lockdown = NULL;
+				continue;
+			}
+		}
+		err = lockdownd_start_service(s->lockdown, name, &service);
+		if (err == LOCKDOWN_E_SUCCESS && service) {
+			if (error_out)
+				*error_out = 0;
+			return service;
+		}
+		if (service) {
+			lockdownd_service_descriptor_free(service);
+			service = NULL;
+		}
+	}
+	if (error_out)
+		*error_out = (int)err;
+	return NULL;
+}
+
+/*
+ * One AFC connection for a path, asking the service that can reach it first.
+ *
+ * The media partition's own afc reaches everything under /var/mobile/Media -- the Un1box folder,
+ * DCIM, the music staging folder -- and that is where every file the app sends goes. afc2, the
+ * jailbreak's whole-file-system service, is what a path outside Media needs, and not every device
+ * has it installed. Asked for in the other order, a device without afc2 answered with a device
+ * error, and the upload that then succeeded over the media service was reported as a failure.
+ */
+static afc_client_t open_afc(struct session *s, const char *remote, const char *service)
+{
+	const char *media_prefix = "/var/mobile/Media/";
+	const int media = !strncmp(remote, media_prefix, strlen(media_prefix));
+	const char *first = service && *service ? service : (media ? AFC_SERVICE_NAME : "com.apple.afc2");
+	const char *second = service && *service ? NULL : (media ? "com.apple.afc2" : AFC_SERVICE_NAME);
+	int first_error = 0, second_error = 0;
+	for (int attempt = 0; attempt < 2; attempt++) {
+		const char *name = attempt ? second : first;
+		if (!name || !*name)
+			continue;
+		int error = 0;
+		lockdownd_service_descriptor_t descriptor = start_service_try(s, name, &error);
+		if (attempt)
+			second_error = error;
+		else
+			first_error = error;
+		if (!descriptor)
+			continue;
+		afc_client_t afc = NULL;
+		afc_error_t err = afc_client_new(s->device, descriptor, &afc);
+		lockdownd_service_descriptor_free(descriptor);
+		if (err == AFC_E_SUCCESS && afc)
+			return afc;
+	}
+	if (second && *second)
+		emit_error("No file service answered (%s: %d, %s: %d). Try again after iOS finishes starting.",
+		           first, first_error, second, second_error);
+	else
+		emit_error("%s failed (device error %d). Try again after iOS finishes starting.", first, first_error);
+	return NULL;
+}
+
 /* One quiet attempt, for optional extra connections: a failure is no error for the user. */
 static lockdownd_service_descriptor_t start_service_quiet(struct session *s, const char *name)
 {
@@ -1275,30 +1352,10 @@ static int action_push(struct session *s, const char *local, const char *remote,
 		at = slash + 1;
 	}
 
-	lockdownd_service_descriptor_t descriptor = start_service(s, service && *service ? service : "com.apple.afc2");
-	afc_client_t afc = NULL;
-	if (descriptor) {
-		afc_error_t err = afc_client_new(s->device, descriptor, &afc);
-		lockdownd_service_descriptor_free(descriptor);
-		if (err != AFC_E_SUCCESS)
-			afc = NULL;
-	}
+	afc_client_t afc = open_afc(s, remote, service);
 	if (!afc) {
-		/* No afc2 (a device prepared without the jailbreak): the media partition's service still
-		 * reaches the AutoInstall folder, which is where packages go. */
-		descriptor = start_service(s, AFC_SERVICE_NAME);
-		if (!descriptor) {
-			emit_error("The guest offers no file service yet. Try again after iOS finishes starting.");
-			close(fd);
-			return 1;
-		}
-		afc_error_t err = afc_client_new(s->device, descriptor, &afc);
-		lockdownd_service_descriptor_free(descriptor);
-		if (err != AFC_E_SUCCESS) {
-			emit_error("Connecting to the guest's file service failed (device error %d).", (int)err);
-			close(fd);
-			return 1;
-		}
+		close(fd);
+		return 1;
 	}
 
 	int rc = 1;
@@ -1432,27 +1489,9 @@ static int action_pull(struct session *s, const char *remote, const char *local,
 		at = slash + 1;
 	}
 
-	lockdownd_service_descriptor_t descriptor = start_service(s, service && *service ? service : "com.apple.afc2");
-	afc_client_t afc = NULL;
-	if (descriptor) {
-		afc_error_t err = afc_client_new(s->device, descriptor, &afc);
-		lockdownd_service_descriptor_free(descriptor);
-		if (err != AFC_E_SUCCESS)
-			afc = NULL;
-	}
-	if (!afc) {
-		descriptor = start_service(s, AFC_SERVICE_NAME);
-		if (!descriptor) {
-			emit_error("The guest offers no file service yet. Try again after iOS finishes starting.");
-			return 1;
-		}
-		afc_error_t err = afc_client_new(s->device, descriptor, &afc);
-		lockdownd_service_descriptor_free(descriptor);
-		if (err != AFC_E_SUCCESS) {
-			emit_error("Connecting to the guest's file service failed (device error %d).", (int)err);
-			return 1;
-		}
-	}
+	afc_client_t afc = open_afc(s, remote, service);
+	if (!afc)
+		return 1;
 
 	int rc = 1;
 	uint64_t handle = 0;

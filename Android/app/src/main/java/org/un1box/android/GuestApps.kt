@@ -105,7 +105,10 @@ internal class GuestApps(private val context: Context) {
                 }
             }
             val code = process.waitFor()
-            error?.let { throw Failure(it) }
+            // A helper may report an attempt it recovered from before the result it produced -- the
+            // file service it asked for first, then the one that answered, or afc2 against a device
+            // that only has the media partition's. The result is what counts.
+            if (result == null) error?.let { throw Failure(it) }
             if (code != 0 || result == null) throw Failure(if (code == 137 || code == 9) "The guest did not answer in time; the result is unconfirmed."
                 else "Guest app service exited ($code) without a result. ${lastLine}".trim())
             return result!!
