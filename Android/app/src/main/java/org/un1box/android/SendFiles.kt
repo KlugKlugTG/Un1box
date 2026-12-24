@@ -58,6 +58,7 @@ internal fun SendFilesAction(host: GuestHost) {
     var cancelling by remember { mutableStateOf(false) }
     var cancelRequested by remember { mutableStateOf(false) }
     var current by remember { mutableStateOf("") }
+    var stage by remember { mutableStateOf("") }
     var percent by remember { mutableIntStateOf(0) }
     var index by remember { mutableIntStateOf(0) }
     var total by remember { mutableIntStateOf(0) }
@@ -75,13 +76,15 @@ internal fun SendFilesAction(host: GuestHost) {
         index = 0
         total = uris.size
         current = ""
+        stage = ""
         Thread({
             try {
-                sent = files.send(socket, uris, chosen, { id -> host.addToMusic(id) },
-                    { id -> host.addToPhoto(id) }, { cancelRequested },
+                sent = files.send(socket, uris, chosen, { id, stop -> host.addToMusic(id, stop) },
+                    { id, stop -> host.addToPhoto(id, stop) }, { cancelRequested },
                     onFile = { name, _, i, n -> current = name; index = i; total = n; percent = 0 },
                     onPercent = { percent = it },
-                    onSent = { })
+                    onSent = { },
+                    onStage = { stage = it })
             } catch (e: Exception) {
                 failure = e.message ?: "The device didn't take the files."
             } finally {
@@ -159,6 +162,13 @@ internal fun SendFilesAction(host: GuestHost) {
                         Spacer(Modifier.height(12.dp))
                         Text("$current · $index of $total · $percent%", style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("send_files_status"))
+                        // What the device itself is doing now (the library import), under the bar:
+                        // an import is the device's work and takes as long as it takes.
+                        if (stage.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(stage, style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary, modifier = DialogTags.testTag("send_files_stage"))
+                        }
                     }
                     if (done && failure == null && result != null) {
                         val lines = buildList {
@@ -181,6 +191,14 @@ internal fun SendFilesAction(host: GuestHost) {
                             Spacer(Modifier.height(8.dp))
                             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.testTag("send_files_photo_error"))
+                        }
+                        // Metal note, not a refusal: stopped by the user, or the device has not
+                        // answered yet -- Music often shows the track a moment after the dialog.
+                        result.musicNote?.let {
+                            Spacer(Modifier.height(8.dp))
+                            Text(it, style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = DialogTags.testTag("send_files_music_note"))
                         }
                         result.musicError?.let {
                             Spacer(Modifier.height(8.dp))

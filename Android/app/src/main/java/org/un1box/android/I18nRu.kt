@@ -1015,6 +1015,13 @@ internal object I18nRu {
     /** The English match, then the Russian replacement, with $1.. for its groups. */
     private val rules: List<Pair<Regex, String>> = listOf(
         Regex("^iOS didn't add the picture(.*)$") to "iOS не добавил снимок$1",
+        Regex("^Adding (.+) to Music…$") to "$1 — добавляю в «Музыку»…",
+        Regex("^Saving (.+) to Photos…$") to "$1 — сохраняю в «Фото»…",
+        Regex("^Stopped\\. If iOS had already begun, it may still show it in a moment\\.$") to "Остановлено. Если iOS уже начал, результат может появиться через мгновение.",
+        Regex("^The device didn't answer in time: Music may still show it in a moment\\.$") to "Устройство не ответило вовремя: трек может появиться в «Музыке» через мгновение.",
+        Regex("^The device didn't answer in time: Photos may still show it in a moment\\.$") to "Устройство не ответило вовремя: снимок может появиться в «Фото» через мгновение.",
+        Regex("^iOS didn't add the track: the device is still busy with an earlier import\\. Stop the device and start it again\\.$") to "iOS не добавил трек: устройство всё ещё занято прошлым импортом. Остановите устройство и запустите снова.",
+        Regex("^iOS didn't add the picture: the device is still busy with an earlier import\\. Stop the device and start it again\\.$") to "iOS не добавил снимок: устройство всё ещё занято прошлым импортом. Остановите устройство и запустите снова.",
         Regex("^iOS didn't take the track: (.+)$") to "iOS не принял трек: $1",
         Regex("^iOS didn't add the track \\(guest tools failed: (-\\d+)\\)\\.$") to "iOS не добавил трек (гостевые утилиты вернули $1).",
         Regex("^The picture never reached (.+): the folder holds (\\d+) files\\.$") to "Снимок не доехал в $1: в папке $2 файлов.",

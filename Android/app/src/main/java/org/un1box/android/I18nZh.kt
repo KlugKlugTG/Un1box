@@ -1015,6 +1015,13 @@ internal object I18nZh {
     /** The English match, then the Chinese replacement, with $1.. for its groups. */
     private val rules: List<Pair<Regex, String>> = listOf(
         Regex("^iOS didn't add the picture(.*)$") to "iOS 未能加入图片$1",
+        Regex("^Adding (.+) to Music…$") to "正在将 $1 加入“音乐”…",
+        Regex("^Saving (.+) to Photos…$") to "正在将 $1 保存到“照片”…",
+        Regex("^Stopped\\. If iOS had already begun, it may still show it in a moment\\.$") to "已停止。若 iOS 已经开始，稍后可能仍会显示。",
+        Regex("^The device didn't answer in time: Music may still show it in a moment\\.$") to "设备未及时回应：该曲目稍后可能仍会出现在“音乐”中。",
+        Regex("^The device didn't answer in time: Photos may still show it in a moment\\.$") to "设备未及时回应：该图片稍后可能仍会出现在“照片”中。",
+        Regex("^iOS didn't add the track: the device is still busy with an earlier import\\. Stop the device and start it again\\.$") to "iOS 未能加入该曲目：设备仍在处理先前的导入。请停止设备并重新启动。",
+        Regex("^iOS didn't add the picture: the device is still busy with an earlier import\\. Stop the device and start it again\\.$") to "iOS 未能加入图片：设备仍在处理先前的导入。请停止设备并重新启动。",
         Regex("^iOS didn't take the track: (.+)$") to "iOS 未接受该曲目：$1",
         Regex("^iOS didn't add the track \\(guest tools failed: (-\\d+)\\)\\.$") to "iOS 未能加入该曲目（来宾工具返回 $1）。",
         Regex("^The picture never reached (.+): the folder holds (\\d+) files\\.$") to "图片未能到达 $1：该文件夹中有 $2 个文件。",

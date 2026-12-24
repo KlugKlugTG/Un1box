@@ -1538,6 +1538,13 @@ lt_status lt_runtime_guest_request(lt_runtime *r, const lt_guest_request *c, uin
                 "invalid installed bundle ID");
         std::lock_guard<std::mutex> lock(r->mutex);
         lt::require(!r->stopping, "guest runtime is stopping", LT_AGAIN);
+        // A request outlives the caller that polls it: close the app mid-import and its thread is
+        // gone, no one polls the deadline, and every later request answered LT_BUSY until the guest
+        // restarted. An expired one is dropped here instead, exactly as the poll would have.
+        if (r->guest_result.state == 1 && lt::now_ns() >= r->guest_deadline) {
+            r->engine->agent_cancel(r->guest_wire_id.c_str());
+            r->guest_result.state = 5;
+        }
         lt::require(r->guest_result.state != 1, "guest operation already pending", LT_BUSY);
         uint64_t id = ++r->guest_sequence;
         std::string wire_id = "lighttouch-" + std::to_string(id);
