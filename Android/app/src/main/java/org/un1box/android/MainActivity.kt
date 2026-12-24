@@ -506,6 +506,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                             cellular = selected?.board in setOf("m68ap", "n82ap", "n88ap", "n90ap"),
                             onLaunch = ::launchGuestApp, onFakeCall = ::fakeCall,
                             onEndFakeCall = ::endFakeCall) { overlay = null }
+                        // Customize: the case this app draws the device in. Drawing only -- the guest
+                        // never learns about it.
+                        Screen.CUSTOMIZATION -> CustomizationScreen(settings, selected?.board) { overlay = null }
                         Screen.HITCH -> HitchInspector(hitchData, hitchError, onResume = ::closeHitch, onSave = ::saveHitch, saving = hitchSaving,
                             savedNotice = hitchNotice, onShare = hitchReport?.let { uri -> { shareReport(uri) } })
                             else -> {}

@@ -47,7 +47,7 @@ import kotlinx.coroutines.delay
 internal fun FullscreenScreen(host: GuestHost, guestSurface: @Composable (Modifier) -> Unit) = DarkTheme {
     BackHandler { host.navigate(Screen.HOME) }
     var confirmStop by remember { mutableStateOf(false) }
-    val skin = DeviceSkin.forBoard(host.selected?.board)
+    val skin = DeviceSkin.forBoard(host.selected?.board).withCase(host.settings.caseColour)
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).semantics { testTagsAsResourceId = true }) {
         // The guest is centred on the panel itself, with equal black borders above and below, so it
         // sits in the middle of the phone however it is held. The buttons dock in the lower border

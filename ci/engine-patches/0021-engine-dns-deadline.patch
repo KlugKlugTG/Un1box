@@ -1,0 +1,278 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Un1box <ci@un1box>
+Date: Wed, 24 Dec 2026 15:30:00 +0000
+Subject: [PATCH] engine: a name lookup that never came back keeps its slot no longer
+
+Every DNS query the guest made took one of 64 slots and one thread, and gave the slot
+back only when getaddrinfo returned. netd usually answers in tens of milliseconds -- and
+can stop answering for minutes behind a VPN that went away or a Wi-Fi to carrier
+handover. Those lookups held every slot, and every later query was answered SERVFAIL at
+once: the guest kept its open connections (the page already loading stayed up) and could
+not resolve a name again, which reads as the internet dying, and only a restart cleared.
+
+A lookup now holds its slot for 3.5 seconds and no longer. The watchdog answers the guest
+with SERVFAIL -- retried at once, where the guest's own timeout was five seconds -- and the
+thread still inside getaddrinfo finishes on its own, its answer dropped. The reply goes out
+once, whichever owner gets there first, and the job is freed by the last of them.
+
+A line a minute reports the queries in flight, how many the watchdog answered and how many
+descriptors the process holds: a table that fills up and a resolver that stopped answering
+then read differently in a log.
+---
+ net/slirp-dns.c | 132 ++++++++++++++++++++++++++++++++++++++++++++++++--------
+ 1 file changed, 118 insertions(+), 14 deletions(-)
+
+--- a/net/slirp-dns.c
++++ b/net/slirp-dns.c
+@@ -25,7 +25,11 @@
+ #include "qemu/thread.h"
+ #include "net/slirp.h"
+ #include "qemu/sockets.h"
++#include "qemu/error-report.h"
+ #include <netdb.h>
++#ifdef __linux__
++#include <dirent.h>
++#endif
+ #ifdef CONFIG_DARWIN
+ #include <dns_sd.h>
+ #include <poll.h>
+@@ -34,6 +38,10 @@
+ #define DNS_MAX 512                 /* a UDP answer without EDNS */
+ #define DNS_TIMEOUT_MS 5000
+ #define DNS_MAX_PENDING 64
++/* How long a lookup may hold its slot before the watchdog answers for it. The guest's own resolver
++ * gives up at five seconds; answering a moment earlier means it reads a SERVFAIL and retries at
++ * once instead of waiting out a timeout of its own. */
++#define DNS_DEADLINE_MS 3500
+ 
+ static int dns_fd = -1;
+ static int dns_pending;
+@@ -46,6 +54,11 @@
+     int rcode;
+     bool done, truncated;
+     bool question;      /* the query had one this proxy could parse, and the reply repeats it */
++    /* Two parties own a lookup that runs on its own thread: the worker, and the watchdog that
++     * answers for it if it never comes back. The reply goes out once -- whichever gets there
++     * first -- and the job is freed by the second of them to let go. */
++    int refs;
++    int answered;
+ } DNSJob;
+ 
+ static bool mdns_only(const char *name)
+@@ -377,21 +390,159 @@
+     return true;
+ }
+ 
+-/* The reply as the guest gets it, and the job with it: one exit for every path, so the count of
+- * queries in flight is given back exactly once. */
+-static void dns_send_reply(DNSJob *j)
++/* The reply as it goes out: the header the guest reads, then the question and the records. */
++static void dns_write(DNSJob *j, int rcode)
+ {
+     uint8_t *b = j->buf;
+ 
+     b[2] = 0x80 | (b[2] & 0x79) | (j->truncated ? 0x02 : 0);   /* QR, RD */
+-    b[3] = 0x80 | j->rcode;                                     /* RA */
++    b[3] = 0x80 | rcode;                                        /* RA */
+     stw_be_p(b + 4, j->question ? 1 : 0);
+     stw_be_p(b + 6, j->answers);
+     stw_be_p(b + 8, 0);
+     stw_be_p(b + 10, 0);
+     sendto(dns_fd, b, j->len, 0, (struct sockaddr *)&j->from, sizeof(j->from));
+-    g_free(j);
++}
++
++/* The lookup's own answer, if the watchdog has not answered for it already. Exactly once per
++ * query, and the count of queries in flight is given back with it. */
++static bool dns_send_reply(DNSJob *j)
++{
++    if (qatomic_xchg(&j->answered, 1)) {
++        return false;
++    }
++    dns_write(j, j->rcode);
+     qatomic_dec(&dns_pending);
++    return true;
++}
++
++/* The watchdog's answer: the same reply, with the SERVFAIL the deadline earns it. */
++static bool dns_send_timeout(DNSJob *j)
++{
++    if (qatomic_xchg(&j->answered, 1)) {
++        return false;
++    }
++    dns_write(j, 2);                                            /* SERVFAIL */
++    qatomic_dec(&dns_pending);
++    return true;
++}
++
++/* The job is done with when its last owner lets go. */
++static void dns_put(DNSJob *j)
++{
++    if (qatomic_fetch_dec(&j->refs) == 1) {
++        g_free(j);
++    }
++}
++
++/*
++ * The watchdog: a lookup that never came back is answered without it.
++ *
++ * netd answers in tens of milliseconds and can stop answering for minutes -- behind a VPN that
++ * went away, a Wi-Fi to carrier handover, a captive portal. Each of those lookups held one of the
++ * DNS_MAX_PENDING slots, and once they were all held every later query was answered with SERVFAIL
++ * at once: the guest had a connection (its open ones kept working) and no names, which reads as
++ * "the internet died" and only a restart cleared. A lookup now keeps a slot for DNS_DEADLINE_MS
++ * and no longer; the thread that is still inside getaddrinfo finishes on its own and its answer is
++ * thrown away.
++ */
++typedef struct DNSWatch {
++    DNSJob *job;
++    int64_t deadline;               /* monotonic microseconds */
++} DNSWatch;
++
++static DNSWatch dns_watch[DNS_MAX_PENDING];
++static QemuMutex dns_watch_lock;
++static bool dns_watch_ready;
++
++static bool dns_watch_add(DNSJob *j)
++{
++    bool added = false;
++
++    qemu_mutex_lock(&dns_watch_lock);
++    for (int i = 0; i < DNS_MAX_PENDING; i++) {
++        if (!dns_watch[i].job) {
++            dns_watch[i].job = j;
++            dns_watch[i].deadline = g_get_monotonic_time() + DNS_DEADLINE_MS * 1000;
++            added = true;
++            break;
++        }
++    }
++    qemu_mutex_unlock(&dns_watch_lock);
++    return added;
++}
++
++/** The lookup answered in time: nobody has to answer for it. */
++static void dns_watch_remove(DNSJob *j)
++{
++    qemu_mutex_lock(&dns_watch_lock);
++    for (int i = 0; i < DNS_MAX_PENDING; i++) {
++        if (dns_watch[i].job == j) {
++            dns_watch[i].job = NULL;
++            break;
++        }
++    }
++    qemu_mutex_unlock(&dns_watch_lock);
++}
++
++/** The open descriptors this process holds, so a report can tell a full table from a slow resolver. */
++static int dns_open_fds(void)
++{
++#ifdef __linux__
++    DIR *dir = opendir("/proc/self/fd");
++    int count = 0;
++
++    if (!dir) {
++        return -1;
++    }
++    while (readdir(dir)) {
++        count++;
++    }
++    closedir(dir);
++    return count > 2 ? count - 2 : count;   /* "." and ".." */
++#else
++    return -1;
++#endif
++}
++
++static void *dns_watchdog(void *opaque)
++{
++    int64_t next_report = g_get_monotonic_time() + 60 * G_TIME_SPAN_SECOND;
++    unsigned timed_out = 0;
++
++    for (;;) {
++        g_usleep(50 * 1000);
++        int64_t now = g_get_monotonic_time();
++
++        for (int i = 0; i < DNS_MAX_PENDING; i++) {
++            DNSJob *due = NULL;
++
++            qemu_mutex_lock(&dns_watch_lock);
++            if (dns_watch[i].job && dns_watch[i].deadline <= now) {
++                due = dns_watch[i].job;
++                dns_watch[i].job = NULL;
++            }
++            qemu_mutex_unlock(&dns_watch_lock);
++            if (!due) {
++                continue;
++            }
++            /* SERVFAIL for the guest, and the still-running lookup's answer is dropped when it
++             * arrives: it lost the race, and the slot is already somebody else's. */
++            if (dns_send_timeout(due)) {
++                timed_out++;
++            }
++            dns_put(due);                       /* the watchdog's reference */
++        }
++
++        if (now >= next_report) {
++            int fds = dns_open_fds();
++            error_report("dns: %d in flight, %u answered by the watchdog, %d open descriptors",
++                         qatomic_read(&dns_pending), timed_out, fds);
++            timed_out = 0;
++            next_report = now + 60 * G_TIME_SPAN_SECOND;
++        }
++    }
++    return NULL;
+ }
+ 
+ static void *dns_answer(void *opaque)
+@@ -431,7 +582,11 @@
+         }
+     }
+ 
++    /* Came back by itself: the watchdog has nothing to answer for. Its reference is still ours to
++     * drop, and the reply is sent here unless the deadline passed while getaddrinfo was inside. */
++    dns_watch_remove(j);
+     dns_send_reply(j);
++    dns_put(j);
+     return NULL;
+ }
+ 
+@@ -447,6 +602,8 @@
+             continue;
+         }
+         j->len = r;
++        j->refs = 1;
++        j->answered = 0;
+         if (qatomic_fetch_inc(&dns_pending) >= DNS_MAX_PENDING) {
+             /* Every slot is taken. Saying so at once beats staying silent: a dropped query is the
+              * guest waiting out its own timeout (five seconds and up) for an answer this proxy has
+@@ -454,9 +611,16 @@
+             char name[256];
+             j->rcode = 2;                                   /* SERVFAIL */
+             dns_parse_question(j, name, sizeof name);
+-            dns_send_reply(j);                              /* frees it, gives the count back */
++            dns_send_reply(j);                              /* gives the count back */
++            dns_put(j);                                     /* the only owner there was */
+             continue;
+         }
++        /* The worker and the watchdog, or the worker alone when the watch table is full: either
++         * way the job outlives this loop, so nobody here frees it. */
++        j->refs = 2;
++        if (!dns_watch_add(j)) {
++            dns_put(j);
++        }
+         QemuThread t;
+         qemu_thread_create(&t, "slirp-dns", dns_answer, j, QEMU_THREAD_DETACHED);
+     }
+@@ -485,6 +649,12 @@
+             return false;
+         }
+         dns_fd = fd;
++        if (!dns_watch_ready) {
++            qemu_mutex_init(&dns_watch_lock);
++            dns_watch_ready = true;
++            QemuThread watchdog;
++            qemu_thread_create(&watchdog, "slirp-dns-watch", dns_watchdog, NULL, QEMU_THREAD_DETACHED);
++        }
+         QemuThread t;
+         qemu_thread_create(&t, "slirp-dns", dns_serve, NULL, QEMU_THREAD_DETACHED);
+     }

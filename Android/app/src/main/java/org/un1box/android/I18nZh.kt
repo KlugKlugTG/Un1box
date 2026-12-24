@@ -16,7 +16,7 @@ package org.un1box.android
  * stops matching. tests/i18n/run.py checks that.
  */
 internal object I18nZh {
-    private val exact: Map<String, String> = HashMap<String, String>(1437).apply {
+    private val exact: Map<String, String> = HashMap<String, String>(1450).apply {
         put("No", "否")
         put("OK", "好")
         put(" ms", " 毫秒")
@@ -1033,6 +1033,20 @@ internal object I18nZh {
         put("The call ended.", "通话已结束。")
         put("No modem in this device", "此设备没有调制解调器")
         put("This device has no modem: calls need an iPhone board.", "此设备没有调制解调器：通话需要 iPhone。")
+        put("Customize", "个性化")
+        put("Case colour", "机身颜色")
+        put("How this app draws the device", "应用如何绘制设备")
+        put("Only the drawing changes: the guest is the same firmware in any of them.", "只改变绘制效果：固件始终相同。")
+        put("Original", "原色")
+        put("Black", "黑色")
+        put("White", "白色")
+        put("Silver", "银色")
+        put("Red", "红色")
+        put("Blue", "蓝色")
+        put("Green", "绿色")
+        put("Pink", "粉色")
+        put("Gold", "金色")
+
     }
 
     /** The English match, then the Chinese replacement, with $1.. for its groups. */

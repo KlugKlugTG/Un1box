@@ -16,6 +16,10 @@ network while an iPod touch 4G on 6.x and an iPhone 4 on 7.1.2 were fine on the 
   the wiring  the patch itself: the watchdog armed by every association, the guest's frames counted
               where they leave the dongle, the state reset and saved.
 
+  the resolver  the other watchdog: a name lookup holds its slot for a deadline and no longer, the
+              guest is answered by whoever gets there first, and the job is freed by the last owner
+              -- the failure that turned one slow lookup into no DNS at all until a restart.
+
   python3 tests/network/run.py [--engine PATH] [-v]
 """
 import argparse
@@ -105,6 +109,29 @@ def run_slice(scratch, engine):
                     if line.strip().startswith("ok"))
 
 
+def resolver_checks():
+    """The DNS patch, read as the text it is: the deadline, the one reply, and the one free."""
+    source = (PATCHES / "0021-engine-dns-deadline.patch").read_text(errors="ignore")
+    added = "\n".join(line[1:] for line in source.splitlines() if line.startswith("+"))
+
+    def deadline():
+        if "DNS_DEADLINE_MS" not in added:
+            raise Failure("a lookup has no deadline: it keeps its slot until getaddrinfo returns")
+        if "dns_watchdog" not in added:
+            raise Failure("nothing answers for a lookup that never came back")
+        if "qatomic_xchg(&j->answered, 1)" not in added:
+            raise Failure("two owners could send two replies for one query")
+        if "qatomic_fetch_dec(&j->refs) == 1" not in added:
+            raise Failure("the job is freed by whoever gets there first, not by the last owner")
+        if "qatomic_dec(&dns_pending)" not in added:
+            raise Failure("the slot is not given back")
+        if "error_report(\"dns: " not in added:
+            raise Failure("nothing reports what the resolver is doing")
+        return "3.5 s, one reply, freed by the last owner"
+
+    return [("a lookup cannot hold its slot for ever", deadline)]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--engine", help="engine checkout (default: $LT_ENGINE_SOURCE or ../qemu-ios)")
@@ -131,6 +158,10 @@ def main():
 
         print("the wiring around it")
         for name, check in wiring.CHECKS:
+            report.run(name, check)
+
+        print("the resolver's deadline")
+        for name, check in resolver_checks():
             report.run(name, check)
     finally:
         if options.keep:

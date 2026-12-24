@@ -170,12 +170,13 @@ internal fun LtNavBar(current: Screen, onNavigate: (Screen) -> Unit, modifier: M
         Screen.HOME to Ios6TabItem("Device", LtIcons.Phone),
         Screen.STORE to Ios6TabItem("Store", LtIcons.Bag),
         Screen.JAILBREAK to Ios6TabItem("Jailbreak", LtIcons.Puzzle),
+        Screen.CUSTOMIZATION to Ios6TabItem("Customize", LtIcons.Palette),
         Screen.SETTINGS to Ios6TabItem("Settings", Icons.Filled.Settings))
         .filter { (screen, _) -> screen != Screen.JAILBREAK || BuildConfig.JAILBREAK }
     // Control guest has no tab of its own: it is reached from the full-screen page's menu, where a
     // device's files and apps belong -- there is nothing to prepare and nothing to install.
     val tags = mapOf(Screen.STORE to "open_store", Screen.JAILBREAK to "open_jailbreak",
-        Screen.SETTINGS to "open_settings")
+        Screen.CUSTOMIZATION to "open_customize", Screen.SETTINGS to "open_settings")
         .filterKeys { screen -> items.any { it.first == screen } }
         .mapKeys { (screen, _) -> items.indexOfFirst { it.first == screen } }
     val selected = items.indexOfFirst { it.first == current }.coerceAtLeast(0)
