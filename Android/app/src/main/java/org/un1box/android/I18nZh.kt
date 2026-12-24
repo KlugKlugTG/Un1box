@@ -798,6 +798,8 @@ internal object I18nZh {
         put("The device's guest tools can't add to Music yet: they need a newer guest package.", "设备的访客工具暂时无法添加到“音乐”：需要更新的访客包。")
         put("Start the device before adding music.", "请先启动设备。")
         put("iOS didn't add the track.", "iOS 未能加入该曲目。")
+        put("Photos needs the guest's own importer, and this device doesn't have it.",
+            "照片需要来宾系统自带的导入器，而此设备上没有。")
         put("Music needs the guest's own importer, and this device doesn't have it.",
             "音乐需要来宾系统自带的导入器，而此设备上没有。")
         put("iOS reads this folder when it starts: stop the device and start it again to see the picture.",
@@ -1011,6 +1013,7 @@ internal object I18nZh {
 
     /** The English match, then the Chinese replacement, with $1.. for its groups. */
     private val rules: List<Pair<Regex, String>> = listOf(
+        Regex("^iOS didn't add the picture(.*)$") to "iOS 未能加入图片$1",
         Regex("^iOS didn't take the track: (.+)$") to "iOS 未接受该曲目：$1",
         Regex("^iOS didn't add the track \\(guest tools failed: (-\\d+)\\)\\.$") to "iOS 未能加入该曲目（来宾工具返回 $1）。",
         Regex("^The picture never reached (.+): the folder holds (\\d+) files\\.$") to "图片未能到达 $1：该文件夹中有 $2 个文件。",

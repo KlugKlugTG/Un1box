@@ -157,6 +157,17 @@ iPad, iOS 7 (skipped for now).
   Photos has no guest importer in any armv7 family either: the copy into DCIM/100APPLE is all there
   is, iOS indexes that folder when it boots, and a guest resumed from a saved state therefore never
   shows the picture (Stop, then Start -- not Save & Stop).
+- [x] The armv7 media helpers exist now (serial 60). `itmedia` and `itphoto` were built only by the
+  armv6 recipe and listed only in IPOD_BIN, so every armv7 family -- iOS 4.x through 7.x, the iPod
+  touch 3G/4G, the iPhone 3GS/4/5 and the iPads -- had no importer at all and a stock guest has no
+  shell to try one. `contrib/it-media/build-armv7.sh` runs the same two sources through the iPad's
+  pipeline (`GUEST_ARCH=armv7` against the 3.2 SDK, signed with each helper's entitlements),
+  IPAD_BIN lists the output, and the serial bump makes guests that hold 59 install it. Photos now
+  goes through `itphoto` the same way Music goes through `itmedia`: the picture is staged as
+  `LightTouch/<id>/image.jpg`, the agent spawns the helper (`LT_GUEST_IMPORT_PHOTO`, 14), and iOS
+  saves it to Saved Photos itself -- no IMG_ numbering and no restart. A baseline JPEG of at most
+  2048 pixels a side is what the helper reads; anything else still goes to DCIM/100APPLE, and a
+  package without the helper falls back to that folder too.
 - [x] No brush or test tag built per draw in the shell. The device page, the bars and the fullscreen
   keys redrew their gradients from `drawBehind`, so every ripple, scroll and transition rebuilt the
   same colour stops (and the device body rebuilt its side-button list, three `Regex` objects and the

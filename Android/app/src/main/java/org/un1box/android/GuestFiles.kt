@@ -34,7 +34,7 @@ internal class GuestFiles(private val context: Context) {
 
     /** What one send put where, and the one refusal that can stop a place from taking it. */
     class Sent(val files: Int, val photos: Int, val music: Int, val musicError: String?,
-               val photoNote: String? = null)
+               val photoNote: String? = null, val photoError: String? = null)
 
     companion object {
         /** Where the files land on the device, beside Apple's own folders. */
@@ -47,23 +47,14 @@ internal class GuestFiles(private val context: Context) {
          * helper reads, named by staging id. iOS copies the file into iTunes_Control itself. */
         const val REMOTE_STAGING = "/var/mobile/Media/LightTouch"
 
-        /** LT_GUEST_IMPORT_MEDIA: the agent adds an uploaded file to the device's own library. */
+        /** LT_GUEST_IMPORT_MEDIA: the agent adds an uploaded track to the device's own Music library. */
         const val IMPORT_MEDIA = 13
+
+        /** LT_GUEST_IMPORT_PHOTO: the agent saves an uploaded picture to the device's Saved Photos. */
+        const val IMPORT_PHOTO = 14
 
         /** True when [place] can show this file at all: Photos takes pictures and videos, Music
          *  takes the songs the guest helper imports, the folder takes anything. */
-        /**
-         * Whether the guest package for this device ships `itmedia`, the Music importer.
-         *
-         * The package builds it for one family only (contrib/guest-package/mkpkg.c: IPOD_BIN, the
-         * iPod touch 2G on 3.1.3-3.1.x, builds 7C144/7C145/7D11/7E18). Every armv7 family -- iOS 4.x
-         * through 7.x, so the iPod touch 3G and 4G, the iPhone 3GS/4/5 and the iPads -- carries the
-         * agent and the settings helper and nothing else, so a track there has no importer to run.
-         * The chooser says so before the send instead of failing after the upload.
-         */
-        fun canImportMusic(board: String?, build: String?): Boolean =
-            board == "n72ap" && build in setOf("7C144", "7C145", "7D11", "7E18")
-
         fun takes(place: Place, name: String, kind: Kind): Boolean = when (place) {
             Place.FILES -> true
             Place.PHOTOS -> kind == Kind.IMAGE || kind == Kind.VIDEO
@@ -146,7 +137,8 @@ internal class GuestFiles(private val context: Context) {
      * refuses; a file that fails leaves the ones before it where they are.
      */
     fun send(socket: String, uris: List<Uri>, places: Set<Place> = setOf(Place.FILES),
-             addToMusic: (String) -> String = { "" },
+             addToMusic: (String) -> Import = { Import.TAKEN },
+             addToPhoto: (String) -> Import = { Import.TAKEN },
              cancelled: () -> Boolean = { false },
              onFile: (name: String, bytes: Long, index: Int, total: Int) -> Unit = { _, _, _, _ -> },
              onPercent: (Int) -> Unit = {},
@@ -185,8 +177,10 @@ internal class GuestFiles(private val context: Context) {
         var lastPhoto: String? = null
         var files = 0
         var photos = 0
+        var dcimPhotos = 0
         var music = 0
         var musicError: String? = null
+        var photoError: String? = null
         uris.forEachIndexed { index, uri ->
             if (cancelled()) return Sent(files, photos, music, musicError)
             val name = names[index]
@@ -200,13 +194,29 @@ internal class GuestFiles(private val context: Context) {
                 onPercent(0)
                 // The folder and Photos are copies in the guest's own file system; Music is the
                 // library, which the guest helper imports once the track is staged where it reads.
+                val mime = try { context.contentResolver.getType(uri) } catch (_: Exception) { null }
                 for (place in wanted) {
                     if (place == Place.MUSIC) continue
                     if (cancelled()) return Sent(files, photos, music, musicError)
+                    if (place == Place.PHOTOS && isJpeg(name, mime)) {
+                        // A photo is not a folder either: the helper asks iOS to save the picture, so
+                        // Photos shows it at once, with no restart and no IMG_ numbering. A package
+                        // without the helper falls through to the folder below.
+                        val import = importPicture(socket, staged, index, cancelled, onPercent, addToPhoto)
+                        if (import.taken) {
+                            photos++
+                            onSent("Saved Photos")
+                            continue
+                        }
+                        if (!import.missing) {
+                            photoError = import.message
+                            continue
+                        }
+                    }
                     val remoteName = if (place == Place.PHOTOS) nextPhotoName(name) else name
                     val remote = "${dir(place)}/$remoteName"
                     upload(socket, staged, remote, cancelled, onPercent)
-                    if (place == Place.PHOTOS) lastPhoto = remoteName
+                    if (place == Place.PHOTOS) { lastPhoto = remoteName; dcimPhotos++ }
                     if (place == Place.FILES) files++ else photos++
                     onSent(remote)
                 }
@@ -214,8 +224,8 @@ internal class GuestFiles(private val context: Context) {
                     if (cancelled()) return Sent(files, photos, music, musicError)
                     // The library is not a folder: the helper wants the file staged beside a
                     // metadata.plist, in a directory named by an id, and iOS imports it from there.
-                    val refusal = importTrack(socket, staged, name, index, cancelled, onPercent, onSent, addToMusic)
-                    if (refusal.isEmpty()) music++ else musicError = refusal
+                    val import = importTrack(socket, staged, name, index, cancelled, onPercent, onSent, addToMusic)
+                    if (import.taken) music++ else musicError = import.message
                 }
                 onPercent(100)
             } finally {
@@ -225,14 +235,14 @@ internal class GuestFiles(private val context: Context) {
         // Photos is not a folder the app writes to and forgets: iOS builds its own library, so say
         // whether the picture is really in the folder, and when it will be on the screen.
         var photoNote: String? = null
-        if (photos > 0) photoNote = runCatching {
+        if (dcimPhotos > 0) photoNote = runCatching {
             val names = apps.files(socket, REMOTE_PHOTOS)
             val landed = lastPhoto
             if (landed != null && landed !in names)
                 "The picture never reached $REMOTE_PHOTOS: the folder holds ${names.size} files."
             else "iOS reads this folder when it starts: stop the device and start it again to see the picture."
         }.getOrNull()
-        return Sent(files, photos, music, musicError, photoNote)
+        return Sent(files, photos, music, musicError, photoNote, photoError)
     }
 
     /** The first free number in Photos' camera roll: the highest IMG_nnnn there plus one. */
@@ -266,9 +276,9 @@ internal class GuestFiles(private val context: Context) {
      */
     private fun importTrack(socket: String, staged: File, name: String, index: Int, cancelled: () -> Boolean,
                             onPercent: (Int) -> Unit, onSent: (String) -> Unit,
-                            addToMusic: (String) -> String): String {
+                            addToMusic: (String) -> Import): Import {
         val duration = MusicMetadata.durationMs(staged, name)
-            ?: return "$name: its headers don't say how long it is, so Music can't take it."
+            ?: return Import.refused("$name: its headers don't say how long it is, so Music can't take it.")
         val id = "un1box-" + System.currentTimeMillis() + "-" + index
         val folder = "$REMOTE_STAGING/$id"
         val stagedName = MusicMetadata.component(name)
@@ -283,6 +293,26 @@ internal class GuestFiles(private val context: Context) {
             plist.delete()
         }
         return addToMusic(id)
+    }
+
+    /**
+     * Stages one picture where the helper reads it (image.jpg inside a folder named by an id) and
+     * asks iOS to save it to Saved Photos: itphoto refuses anything that is not a baseline JPEG of at
+     * most 2048 pixels a side, and says so.
+     */
+    private fun importPicture(socket: String, staged: File, index: Int, cancelled: () -> Boolean,
+                              onPercent: (Int) -> Unit, addToPhoto: (String) -> Import): Import {
+        val id = "un1box-photo-" + System.currentTimeMillis() + "-" + index
+        upload(socket, staged, "$REMOTE_STAGING/$id/image.jpg", cancelled, onPercent)
+        return addToPhoto(id)
+    }
+
+    /** JPEG is what the photo library's importer reads; anything else still goes to the folder. */
+    private fun isJpeg(name: String, mime: String?): Boolean {
+        if (mime != null && mime.isNotEmpty()) return mime.equals("image/jpeg", true)
+        val dot = name.lastIndexOf('.')
+        if (dot < 0) return false
+        return name.substring(dot + 1).lowercase() in setOf("jpg", "jpeg")
     }
 
     private fun upload(socket: String, staged: File, remote: String, cancelled: () -> Boolean, onPercent: (Int) -> Unit) {

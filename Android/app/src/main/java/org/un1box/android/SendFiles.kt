@@ -49,7 +49,6 @@ internal fun SendFilesAction(host: GuestHost) {
     val context = LocalContext.current
     val socket = host.guestSocket
     val files = remember { GuestFiles(context) }
-    val musicImporter = GuestFiles.canImportMusic(host.selected?.board, host.selected?.build)
     var choosing by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var pictures by remember { mutableStateOf(false) }
     var songs by remember { mutableStateOf(false) }
@@ -77,7 +76,8 @@ internal fun SendFilesAction(host: GuestHost) {
         current = ""
         Thread({
             try {
-                sent = files.send(socket, uris, chosen, { id -> host.addToMusic(id) }, { cancelRequested },
+                sent = files.send(socket, uris, chosen, { id -> host.addToMusic(id) },
+                    { id -> host.addToPhoto(id) }, { cancelRequested },
                     onFile = { name, _, i, n -> current = name; index = i; total = n; percent = 0 },
                     onPercent = { percent = it },
                     onSent = { })
@@ -124,12 +124,8 @@ internal fun SendFilesAction(host: GuestHost) {
                     PlaceRow("Photos", if (pictures) "Shown in the device's Photos app" else "Only images and videos go to Photos",
                         checked = GuestFiles.Place.PHOTOS in places, enabled = pictures,
                         tag = "place_photos") { toggle(GuestFiles.Place.PHOTOS) }
-                    PlaceRow("Music", when {
-                            !musicImporter -> "This device's guest tools can't add to Music"
-                            songs -> "Added to the device's Music library"
-                            else -> "Only m4a, mp3 and wav songs go to Music"
-                        },
-                        checked = GuestFiles.Place.MUSIC in places, enabled = songs && musicImporter,
+                    PlaceRow("Music", if (songs) "Added to the device's Music library" else "Only m4a, mp3 and wav songs go to Music",
+                        checked = GuestFiles.Place.MUSIC in places, enabled = songs,
                         tag = "place_music") { toggle(GuestFiles.Place.MUSIC) }
                 }
             },
@@ -175,6 +171,11 @@ internal fun SendFilesAction(host: GuestHost) {
                             Text(it, style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.testTag("send_files_photo_note"))
+                        }
+                        result.photoError?.let {
+                            Spacer(Modifier.height(8.dp))
+                            Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.testTag("send_files_photo_error"))
                         }
                         result.musicError?.let {
                             Spacer(Modifier.height(8.dp))

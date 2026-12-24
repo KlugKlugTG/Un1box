@@ -1512,6 +1512,21 @@ lt_status lt_runtime_guest_request(lt_runtime *r, const lt_guest_request *c, uin
                         "guest gyro unavailable; authorized gyro workload remains blocked", LT_UNSUPPORTED);
             op = "launch";
             break;
+        case LT_GUEST_IMPORT_PHOTO: {
+            // Same shape as the track import: a plain staging id in, the helper's argv out, and the
+            // agent's spawn rather than exec, because a stock guest has no /bin/sh to run one.
+            lt::require(argument.size() <= 128 && !argument.empty() && argument[0] != '.' &&
+                            argument.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-") ==
+                                std::string::npos,
+                        "photo import needs a plain staging id", LT_INVALID);
+            op = "spawn";
+            body = "/usr/local/lighttouch/current/bin/itphoto";
+            body.push_back('\0');
+            body += argument;
+            body.push_back('\0');
+            argument.clear();
+            break;
+        }
         default:
             throw lt::Failure(LT_UNSUPPORTED, "unsupported typed guest operation");
         }

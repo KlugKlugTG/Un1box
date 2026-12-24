@@ -502,7 +502,15 @@ typedef enum {
      * databases itself and the host never writes iTunesDB. Answers "" on success or the refusal. Audio only
      * (m4a/mp3/wav songs): Photos needs no agent, its files go to DCIM. Guest packages without
      * itmedia (the iPad family) answer LT_UNSUPPORTED. */
-    LT_GUEST_IMPORT_MEDIA = 13
+    LT_GUEST_IMPORT_MEDIA = 13,
+    /* argument: a staging id ([A-Za-z0-9._-], at most 128, not starting with '.'). The host has
+     * uploaded a picture as /var/mobile/Media/LightTouch/<id>/image.jpg; the runtime spawns the
+     * guest package's itphoto with that id, and it asks iOS's own photo library to save the picture
+     * to Saved Photos (PLCameraAlbum on 3.1/3.2, ALAssetsLibrary from 4.0), so Photos shows it at
+     * once without the host writing a database or the library needing a restart. Answers "" on
+     * success, "unsupported" for a package without the tool, else the library's refusal. JPEG only:
+     * itphoto reads baseline 8-bit JPEG up to 2048 pixels per side. */
+    LT_GUEST_IMPORT_PHOTO = 14
 } lt_guest_operation;
 typedef struct {
     uint32_t size, version;
