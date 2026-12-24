@@ -109,10 +109,10 @@ index 3d7df4e5f9..032b49aced 100644
                              {"7E18", "n72-ios3"}, {"8C148", "n72-ios4"}};
 diff --git a/contrib/it-media/build-armv7.sh b/contrib/it-media/build-armv7.sh
 new file mode 100755
-index 0000000000..44cb350d49
+index 0000000000..84a5f9393b
 --- /dev/null
 +++ b/contrib/it-media/build-armv7.sh
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,43 @@
 +#!/bin/bash
 +# The two media helpers for the armv7 guests: the same sources as the iPod's, through the iPad's
 +# pipeline (contrib/ipad1-guest/build.sh: GUEST_ARCH=armv7 against the 3.2 SDK) instead of the
@@ -126,13 +126,21 @@ index 0000000000..44cb350d49
 +set -eu
 +HERE="$(cd "$(dirname "$0")" && pwd)"
 +OUT="${1:-$HERE/../../build/it-media-armv7}"
++INHERITED_SDK="${ARMV6_SDK:-}"
 +export GUEST_ARCH=armv7
 +export ARMV6_SDK="${IPAD_SDK:-$HOME/Developer/qemu-ios-files/ipad1/sdk/x-iPhoneSDK3_2_2/Payload/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS3.2.sdk}"
 +. "$HERE/../armv6-toolchain/armv6.sh"
++# The 3.2 SDK our CI restores carries what the iPad's own helpers need, and they need no libdispatch;
++# notify.h does, so its headers come from the 3.1.3 SDK the same build already has. Nothing else is
++# taken from it -- the code still targets 3.2.
++headers=()
++if [ -n "$INHERITED_SDK" ] && [ -d "$INHERITED_SDK/usr/include" ] && [ ! -d "$ARMV6_SDK/usr/include/dispatch" ]; then
++    headers=(-idirafter "$INHERITED_SDK/usr/include")
++fi
 +mkdir -p "$OUT"
 +# -D_FORTIFY_SOURCE=0: the 3.2 SDK's libSystem has no __vsnprintf_chk, and both helpers format text.
 +cc6 "$HERE/itmedia.c" "$OUT/itmedia.o" -Wall -Wextra -D_FORTIFY_SOURCE=0 \
-+    -isystem "$(xcrun clang -print-resource-dir)/include"
++    -isystem "$(xcrun clang -print-resource-dir)/include" ${headers[@]+"${headers[@]}"}
 +# The embedded Info.plist names the process Music (com.apple.mobileipod): 4.x MusicLibrary opens the
 +# library for writing only in Music, iPod Out and itdbprepserver. Not PIE, as on the iPod, because
 +# 3.1 reads that section at its link address.
@@ -142,7 +150,7 @@ index 0000000000..44cb350d49
 +# 4.x refuses unsigned executables, and 5.x's importer signs each track's integrity through
 +# FairPlay, which answers only fairplay-client processes: the entitlement carries Music's client ID.
 +"${LDID:-ldid}" -S"$HERE/itmedia.entitlements" "$OUT/itmedia"
-+cc6 "$HERE/itphoto.c" "$OUT/itphoto.o" -Wall -Wextra -D_FORTIFY_SOURCE=0
++cc6 "$HERE/itphoto.c" "$OUT/itphoto.o" -Wall -Wextra -D_FORTIFY_SOURCE=0 ${headers[@]+"${headers[@]}"}
 +link6 -execute "$OUT/itphoto" "$OUT/itphoto.o" -e __start
 +rm -f "$OUT/itphoto.o"
 +# From 6.0 Photos access goes through TCC; atc, the sync agent, is allowed it with the same key.
