@@ -81,6 +81,15 @@ class Catalogue:
         """(exact, rules, dupes) out of the Kotlin file, parsed as the Kotlin it is."""
         text = self.path.read_text(encoding="utf-8")
         body = text.split("private val exact", 1)[1].split("private val rules", 1)
+        # An entry is only an entry inside the map's apply block. The same `put(...)` a few lines
+        # lower is a statement in the class body, which the compiler refuses -- one build went on
+        # that way, because this parser matched it just as happily.
+        tail = text.split("private val exact", 1)[1]
+        close = tail.find("\n    }\n")
+        stray = [line for line in tail[close:].splitlines() if line.lstrip().startswith("put(")]
+        if stray:
+            raise SystemExit(f"{self.name}: {len(stray)} entries sit outside the map's apply block, "
+                             f"where the compiler will not take them: {stray[0].strip()}")
         put = re.compile(r'\n        put\(("(?:[^"\\]|\\.)*"), ("(?:[^"\\]|\\.)*")\)')
         exact, dupes = {}, []
         for m in put.finditer(body[0]):

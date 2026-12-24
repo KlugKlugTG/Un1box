@@ -1010,9 +1010,6 @@ internal object I18nRu {
         put("a process it depends on died", "процесс, от которого он зависит, завершился")
         put("Aborted", "Аварийно завершён")
         put("Rotate", "Повернуть")
-    }
-
-    /** The English match, then the Russian replacement, with $1.. for its groups. */
         put("Files", "Файлы")
         put("Apps", "Программы")
         put("Control", "Гость")
@@ -1031,13 +1028,14 @@ internal object I18nRu {
         put("No apps of your own are installed.", "Ваших программ не установлено.")
         put("Its data goes with it. Apple's own apps cannot be removed.", "Данные удалятся вместе с ней. Приложения Apple удалить нельзя.")
         put("Bundle", "Идентификатор")
-
         put("Hanging up", "Завершение вызова")
         put("The phone is ringing.", "Телефон звонит.")
         put("The call ended.", "Вызов завершён.")
         put("No modem in this device", "В этом устройстве нет модема")
         put("This device has no modem: calls need an iPhone board.", "В этом устройстве нет модема: для звонков нужен iPhone.")
+    }
 
+    /** The English match, then the Russian replacement, with $1.. for its groups. */
     private val rules: List<Pair<Regex, String>> = listOf(
         Regex("^iOS didn't add the picture(.*)$") to "iOS не добавил снимок$1",
         Regex("^Adding (.+) to Music…$") to "$1 — добавляю в «Музыку»…",

@@ -293,10 +293,10 @@ internal fun GuestControlScreen(
                     !live -> EmptyLine(if (apps.available) "Start the guest to use this tab."
                         else "This build has no guest services.")
                     section == GuestSection.FILES -> FileList(entries, reading, path,
-                        onEnter = { path = joinGuestPath(path, it) }, onDownload = ::download)
-                    section == GuestSection.APPS -> AppList(installed, listing, onOpen = ::open,
+                        onEnter = { path = joinGuestPath(path, it) }, onDownload = { entry -> download(entry) })
+                    section == GuestSection.APPS -> AppList(installed, listing, onOpen = { app -> open(app) },
                         onInfo = { about = it }, onDelete = { deleteAsk = it })
-                    else -> CallPage(live = live, cellular = cellular, onRing = ::ring, onHangUp = ::hangUp)
+                    else -> CallPage(live = live, cellular = cellular, onRing = { number -> ring(number) }, onHangUp = { hangUp() })
                 }
             }
         }

@@ -1010,9 +1010,6 @@ internal object I18nZh {
         put("a process it depends on died", "依赖的进程已终止")
         put("Aborted", "已中止")
         put("Rotate", "旋转")
-    }
-
-    /** The English match, then the Chinese replacement, with $1.. for its groups. */
         put("Files", "文件")
         put("Apps", "应用")
         put("Control", "控制")
@@ -1031,13 +1028,14 @@ internal object I18nZh {
         put("No apps of your own are installed.", "没有安装自己的应用。")
         put("Its data goes with it. Apple's own apps cannot be removed.", "数据也会一并删除。苹果自带应用无法移除。")
         put("Bundle", "标识符")
-
         put("Hanging up", "正在挂断")
         put("The phone is ringing.", "设备正在响铃。")
         put("The call ended.", "通话已结束。")
         put("No modem in this device", "此设备没有调制解调器")
         put("This device has no modem: calls need an iPhone board.", "此设备没有调制解调器：通话需要 iPhone。")
+    }
 
+    /** The English match, then the Chinese replacement, with $1.. for its groups. */
     private val rules: List<Pair<Regex, String>> = listOf(
         Regex("^iOS didn't add the picture(.*)$") to "iOS 未能加入图片$1",
         Regex("^Adding (.+) to Music…$") to "正在将 $1 加入“音乐”…",
