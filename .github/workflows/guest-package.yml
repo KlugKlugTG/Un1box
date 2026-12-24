@@ -152,7 +152,7 @@ jobs:
           if ! command -v ldid >/dev/null; then brew install ldid; fi
           if ! command -v jq >/dev/null; then brew install jq; fi
 
-      - name: Build guest packages serial 59 and export guest tools
+      - name: Build guest packages serial 60 and export guest tools
         timeout-minutes: 90
         run: |
           set -euo pipefail
@@ -181,7 +181,7 @@ jobs:
             exit 1
           fi
           test "$(sed -n 's/^serial //p' qemu-ios/contrib/guest-package/VERSION)" = 59
-          grep -E 'armv6 serial 59|armv7 serial 59|serial 59' "$EXPORT/build.log"
+          grep -E 'armv6 serial 60|armv7 serial 60|serial 60' "$EXPORT/build.log"
           git -C qemu-ios rev-parse HEAD > "$OUT/ENGINE_REVISION"
           cp -a "$EXPORT/ipad-guest-tools/." "$OUT/guest-tools/"
           cp -p "$OUT/guest-tools/armv6.itpack" "$OUT/armv6.itpack"
@@ -201,7 +201,7 @@ jobs:
         timeout-minutes: 15
         uses: actions/upload-artifact@v4
         with:
-          name: Un1box-guest-packages-59
+          name: Un1box-guest-packages-60
           path: |
             ${{ runner.temp }}/guest-package/armv6.itpack
             ${{ runner.temp }}/guest-package/armv7.itpack

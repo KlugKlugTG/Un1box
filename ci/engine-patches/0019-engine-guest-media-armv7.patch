@@ -1,0 +1,125 @@
+diff --git a/contrib/guest-package/VERSION b/contrib/guest-package/VERSION
+index 0ad60b790b..8f3b789b4c 100644
+--- a/contrib/guest-package/VERSION
++++ b/contrib/guest-package/VERSION
+@@ -1,2 +1,2 @@
+-serial 59
+-version 1.1.43
++serial 60
++version 1.1.44
+diff --git a/contrib/guest-package/build.sh b/contrib/guest-package/build.sh
+index f257e99bd1..22488b62bf 100755
+--- a/contrib/guest-package/build.sh
++++ b/contrib/guest-package/build.sh
+@@ -52,6 +52,12 @@ fi
+ if ! LEGACY_LINK=1 bash "$OUT/src/contrib/it-prefs/build-ipod.sh" >"$OUT/logs/it-prefs-ipod.log" 2>&1; then
+     echo "guest-package: warning: it-prefs/build-ipod.sh failed (log: $OUT/logs/it-prefs-ipod.log)" >&2
+ fi
++# The armv7 media helpers (k48-*): the iPod's sources through the iPad's pipeline, so a device
++# without a shell -- every stock guest -- can still have a track added to Music and a picture saved
++# to Photos by iOS itself. Its own log, and a warning only: mkpkg refuses a payload that did not build.
++if ! bash "$OUT/src/contrib/it-media/build-armv7.sh" "$OUT/src/build/it-media-armv7" >"$OUT/logs/it-media-armv7.log" 2>&1; then
++    echo "guest-package: warning: it-media/build-armv7.sh failed (log: $OUT/logs/it-media-armv7.log)" >&2
++fi
+ # mkpkg (mkpkg.c), a host tool built here for this build
+ mkdir -p "$OUT/tools"
+ xcrun clang -O2 -Wall -Werror -o "$OUT/tools/mkpkg" "$HERE/mkpkg.c" -lz -framework CoreFoundation
+diff --git a/contrib/guest-package/mkpkg.c b/contrib/guest-package/mkpkg.c
+index 3d7df4e5f9..977549229c 100644
+--- a/contrib/guest-package/mkpkg.c
++++ b/contrib/guest-package/mkpkg.c
+@@ -61,15 +61,18 @@ typedef struct {
+ #define IPOD_LEGACY_BIN ((const Bin[]){{"it_agent", "contrib/it-agent/it_agent"}, \
+     {"sblaunch", "contrib/it-gles/sblaunch"}, {"sbdlicon", "contrib/it-instprogress/sbdlicon"}, \
+     {"it_prefs", "build/ipod-guest/it_prefs"}, {0}})
+-/* 1.x: the agent alone (its other helpers call 2.x+ SpringBoard and UIKit APIs) */
+-#define IPOD_IOS1_BIN ((const Bin[]){{"it_agent", "contrib/it-agent/it_agent"}, {0}})
+ /* it_prefs (contrib/it-prefs/build-ipod.sh: no Wi-Fi location) runs from the package on every iPod 2G family,
+  * so devices prepared with it baked get its later settings too. */
+ #define PREFS_JOB "contrib/it-prefs/com.qemu.it-prefs.plist"
+ #define IPOD_JOBS L("contrib/it-agent/com.qemu.it-agent.plist", PREFS_JOB)
+ /* it_agent (armv7, contrib/ipad1-guest/build.sh) replaces it_pbd from serial 2: the same pasteboard, plus the
+  * foreground app, lock state, launch and sync that no stock service answers. Two pasteboard daemons would race. */
+-#define IPAD_BIN ((const Bin[]){{"it_agent", "build/ipad1-guest/it_agent"}, {"it_prefs", "build/ipad1-guest/it_prefs"}, {0}})
++/* The media helpers ride every armv7 family too (contrib/it-media/build-armv7.sh): without them a
++ * device has no importer at all, and "add to Music" and "add to Photos" have nothing to run -- a
++ * stock guest has no shell, so there is not even a command line to try. Both write through iOS's own
++ * frameworks, never a library database of the host's. */
++#define IPAD_BIN ((const Bin[]){{"it_agent", "build/ipad1-guest/it_agent"}, {"it_prefs", "build/ipad1-guest/it_prefs"}, \
++    {"itmedia", "build/it-media-armv7/itmedia"}, {"itphoto", "build/it-media-armv7/itphoto"}, {0}})
+ #define IPAD_JOBS IPOD_JOBS
+ /* armv7 on 3.0 (the 3GS's 7A341/7A400): the same helpers and hooks, legacy-linked against the 3.1.3 SDK
+  * (guest-package/build.sh's ipad1-guest-legacy, appsync's libappsync-legacy.dylib) */
+@@ -90,11 +93,10 @@ typedef struct {
+  * builds: exact ids or "<major>*" for every build of that iOS major (2.x = 5*, 3.x = 7*, 4.x = 8*, 5.x = 9*), so a
+  * new point release needs no row here (LightTouchMac docs/matrix.md). The order is the itpacks' entry order. */
+ static const Family FAMILIES[] = {
+-    /* 1.x builds are 3A* and 3B* (1.1-1.1.2) and 4A* and 4B* (1.1.3-1.1.5), and the iPhone's 1A* and 1C* (1.0-1.0.2): the
+-     * GL front end and the agent, legacy-linked as the loader is (armv6-toolchain crt1old.c/legacy.h: 1.x's crt1 and stat
+-     * ABI). The agent gives Stop the clean halt, files, spawn, sync and the clock; launch, frontmost and lockstatus answer
+-     * -ENOSYS (no SpringBoardServices calls there) and there is no pasteboard. No other helpers yet. */
+-    {"n45-ios1", "armv6", L("n45ap", "m68ap"), L("1*", "3*", "4*"), IPOD_IOS1_BIN, L("contrib/it-agent/com.qemu.it-agent.plist"),
++    /* 1.x builds are 3A* and 3B* (1.1-1.1.2) and 4A* and 4B* (1.1.3-1.1.5), and the iPhone's 1A* and 1C* (1.0-1.0.2): no agent
++     * or helpers yet, the GL front end only; the legacy-linked it_boot runs there (armv6-toolchain crt1old.c/legacy.h:
++     * 1.x's crt1 and stat ABI) */
++    {"n45-ios1", "armv6", L("n45ap", "m68ap"), L("1*", "3*", "4*"), NULL, NULL,
+      (const Hook[]){{"contrib/it-gles/OpenGLES-1x", OPENGLES, 1}, {0}}},
+     {"n72-ios2", "armv6", L("n72ap"), L("5*"), IPOD_LEGACY_BIN, IPOD_JOBS, N72_HOOKS},
+     /* 3.0 (7A341, the iPod 2G's only 3.0 build) has 3.1's engine ABI but 2.x's dyld (no LC_DYLD_INFO_ONLY):
+@@ -853,6 +855,15 @@ static void selfcheck(const char *root)
+                 CHECK(gl++ == 0 && !strcmp(h->src, "contrib/gles-public/OpenGLES") && !strcmp(h->target, OPENGLES));
+         CHECK(gl == 1);
+     }
++    /* every armv7 family that runs the modern link carries both media helpers (the 3.0 legacy one
++     * keeps the agent and settings, as its own 3.x-era guests did) */
++    const char *media_families[] = {"k48-ios3", "k48-ios4", "k48-ios5", "k48-ios6", "k48-ios7"};
++    for (size_t i = 0; i < sizeof media_families / sizeof *media_families; i++) {
++        const Family *w = fam(media_families[i]);
++        CHECK(!strcmp(bin_src(w, "itmedia") ?: "", "build/it-media-armv7/itmedia"));
++        CHECK(!strcmp(bin_src(w, "itphoto") ?: "", "build/it-media-armv7/itphoto"));
++        CHECK(!bin_src(fam("k48-ios30"), "itmedia"));
++    }
+     /* the 3GS's 3.0 is the legacy-linked armv7 family; 3.1+ stay modern */
+     const char *n88[][2] = {{"7A341", "k48-ios30"}, {"7A400", "k48-ios30"}, {"7C144", "k48-ios3"}, {"7E18", "k48-ios3"}};
+     for (int i = 0; i < 4; i++)
+diff --git a/contrib/it-media/build-armv7.sh b/contrib/it-media/build-armv7.sh
+new file mode 100755
+index 0000000000..44cb350d49
+--- /dev/null
++++ b/contrib/it-media/build-armv7.sh
+@@ -0,0 +1,35 @@
++#!/bin/bash
++# The two media helpers for the armv7 guests: the same sources as the iPod's, through the iPad's
++# pipeline (contrib/ipad1-guest/build.sh: GUEST_ARCH=armv7 against the 3.2 SDK) instead of the
++# armv6 one. Every k48-* family -- iOS 4.x through 7.x, so the iPod touch 3G and 4G, the iPhone
++# 3GS/4/5 and the iPads -- is armv7 and shipped no importer at all, which left "add to Music" and
++# "add to Photos" with nothing to run. Nothing here writes a library database: itmedia asks
++# MusicLibrary to add the staged song and itphoto asks the photo library to save the staged
++# picture, so iOS writes its own tables exactly as it does for a sync or a store purchase.
++# Output: build/it-media-armv7/ (untracked), the paths contrib/guest-package/mkpkg.c's IPAD_BIN
++# lists. One argument, the output directory, as ipad1-guest/build.sh takes it.
++set -eu
++HERE="$(cd "$(dirname "$0")" && pwd)"
++OUT="${1:-$HERE/../../build/it-media-armv7}"
++export GUEST_ARCH=armv7
++export ARMV6_SDK="${IPAD_SDK:-$HOME/Developer/qemu-ios-files/ipad1/sdk/x-iPhoneSDK3_2_2/Payload/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS3.2.sdk}"
++. "$HERE/../armv6-toolchain/armv6.sh"
++mkdir -p "$OUT"
++# -D_FORTIFY_SOURCE=0: the 3.2 SDK's libSystem has no __vsnprintf_chk, and both helpers format text.
++cc6 "$HERE/itmedia.c" "$OUT/itmedia.o" -Wall -Wextra -D_FORTIFY_SOURCE=0 \
++    -isystem "$(xcrun clang -print-resource-dir)/include"
++# The embedded Info.plist names the process Music (com.apple.mobileipod): 4.x MusicLibrary opens the
++# library for writing only in Music, iPod Out and itdbprepserver. Not PIE, as on the iPod, because
++# 3.1 reads that section at its link address.
++link6 -execute "$OUT/itmedia" "$OUT/itmedia.o" -e __start -no_pie \
++    -sectcreate __TEXT __info_plist "$HERE/itmedia-Info.plist"
++rm -f "$OUT/itmedia.o"
++# 4.x refuses unsigned executables, and 5.x's importer signs each track's integrity through
++# FairPlay, which answers only fairplay-client processes: the entitlement carries Music's client ID.
++"${LDID:-ldid}" -S"$HERE/itmedia.entitlements" "$OUT/itmedia"
++cc6 "$HERE/itphoto.c" "$OUT/itphoto.o" -Wall -Wextra -D_FORTIFY_SOURCE=0
++link6 -execute "$OUT/itphoto" "$OUT/itphoto.o" -e __start
++rm -f "$OUT/itphoto.o"
++# From 6.0 Photos access goes through TCC; atc, the sync agent, is allowed it with the same key.
++"${LDID:-ldid}" -S"$HERE/itphoto.entitlements" "$OUT/itphoto"
++file "$OUT/itmedia" "$OUT/itphoto"
