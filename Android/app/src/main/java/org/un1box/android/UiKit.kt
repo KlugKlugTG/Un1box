@@ -158,22 +158,28 @@ internal fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifie
     }
 }
 
-/** The destinations, as iOS 6's black lacquered tab bar. */
+/**
+ * The destinations, as iOS 6's black lacquered tab bar.
+ *
+ * Cydia is the jailbreak build's tab and nothing else: an app that cannot jailbreak should not
+ * offer a page that installs its packages. The plain build is three tabs, the jailbreak build four.
+ */
 @Composable
 internal fun LtNavBar(current: Screen, onNavigate: (Screen) -> Unit, modifier: Modifier = Modifier) {
     val items = listOf(
         Screen.HOME to Ios6TabItem("Device", LtIcons.Phone),
         Screen.STORE to Ios6TabItem("Store", LtIcons.Bag),
         Screen.JAILBREAK to Ios6TabItem("Jailbreak", LtIcons.Puzzle),
-        // Beside the Jailbreak tab because it is the same guest, reached the other way: its files and
-        // apps over its own services, which need no jailbreak at all.
-        Screen.GUEST to Ios6TabItem("Control", LtIcons.Sliders),
         Screen.SETTINGS to Ios6TabItem("Settings", Icons.Filled.Settings))
+        .filter { (screen, _) -> screen != Screen.JAILBREAK || BuildConfig.JAILBREAK }
+    // Control guest has no tab of its own: it is reached from the full-screen page's menu, where a
+    // device's files and apps belong -- there is nothing to prepare and nothing to install.
     val tags = mapOf(Screen.STORE to "open_store", Screen.JAILBREAK to "open_jailbreak",
-        Screen.GUEST to "open_guest", Screen.SETTINGS to "open_settings")
+        Screen.SETTINGS to "open_settings")
+        .filterKeys { screen -> items.any { it.first == screen } }
+        .mapKeys { (screen, _) -> items.indexOfFirst { it.first == screen } }
     val selected = items.indexOfFirst { it.first == current }.coerceAtLeast(0)
-    Ios6TabBar(items.map { it.second }, selected, { index -> onNavigate(items[index].first) },
-        modifier, tags.mapKeys { (screen, _) -> items.indexOfFirst { it.first == screen } })
+    Ios6TabBar(items.map { it.second }, selected, { index -> onNavigate(items[index].first) }, modifier, tags)
 }
 
 /** Dims slightly while held: iOS 6 highlights a control rather than shrinking it. */

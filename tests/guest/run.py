@@ -5,8 +5,10 @@ The tab is the first thing in Un1box that reaches the guest without a jailbreak:
 over the media partition's own file service, its apps over the installation service. That
 means four separate files have to agree, and nothing in a Compose file says so:
 
-  the tab      Screen.GUEST exists, has a place in the bar beside Jailbreak, and the activity
-               opens the screen with the guest's socket and its launch helper
+  the page     Screen.GUEST exists, is reached from the full-screen menu rather than from a tab,
+               and the activity opens it with the guest's socket and its launch helper
+  the builds   Cydia is the jailbreak build's tab and nothing else: the plain APK has no such tab
+  the call     the fake call lives on this page now, not buried in the full-screen menu
   the listing  the helper describes each name (a folder or a file, and its size) in the same
                listing it already reads, and the Kotlin reads that description
   both ways    a file can be taken onto the phone (into Downloads, where its own file manager
@@ -40,23 +42,33 @@ def read(path):
     return path.read_text(errors="ignore")
 
 
-@check("the tab is a destination of its own, beside Jailbreak")
-def tab():
+@check("the page is opened from the full-screen menu, not from a tab")
+def reachable():
     shell = read(ANDROID / "Shell.kt")
     body = shell.split("enum class Screen {", 1)
     require(len(body) == 2, "Shell.kt has no Screen enum")
     names = [name.strip() for name in body[1].split("}", 1)[0].split(",")]
     require("GUEST" in names, "Screen has no GUEST: there is nowhere to go")
-    require(names.index("GUEST") == names.index("JAILBREAK") + 1,
-            "GUEST is not beside JAILBREAK in Screen")
 
     nav = read(ANDROID / "UiKit.kt").split("internal fun LtNavBar", 1)
     require(len(nav) == 2, "UiKit.kt has no LtNavBar")
-    bar = nav[1].split("@Composable", 1)[0]
-    require('Screen.GUEST to Ios6TabItem(' in bar, "the bar has no Control tab")
-    require(bar.index("Screen.GUEST to Ios6TabItem(") > bar.index("Screen.JAILBREAK to Ios6TabItem("),
-            "the Control tab is not beside Jailbreak")
-    require('Screen.GUEST to "open_guest"' in bar, "the Control tab has no test tag")
+    bar = nav[1].split("internal val Modifier.pressFeedback", 1)[0]
+    require("Screen.GUEST" not in bar, "Control guest is a tab again: it belongs in the full-screen menu")
+    require('Screen.JAILBREAK to "open_jailbreak"' in bar, "the bar no longer knows the Jailbreak tab")
+
+    full = read(ANDROID / "FullscreenScreen.kt")
+    require('testTag("open_guest")' in full, "the full-screen menu does not open Control guest")
+    require("host.navigate(Screen.GUEST)" in full, "the menu item goes nowhere")
+
+
+@check("Cydia is the jailbreak build's tab, and only its own")
+def builds():
+    bar = read(ANDROID / "UiKit.kt").split("internal fun LtNavBar", 1)[1]
+    require("BuildConfig.JAILBREAK" in bar, "the bar shows the Jailbreak tab in every build")
+    gate = bar.split("filter {", 1)
+    require(len(gate) == 2, "the Jailbreak tab is not filtered out of the plain build")
+    require("screen != Screen.JAILBREAK || BuildConfig.JAILBREAK" in gate[1],
+            "the filter does not keep the Jailbreak tab for the jailbreak build alone")
 
 
 @check("the activity opens it with the running guest's socket")
@@ -111,6 +123,21 @@ def both_ways():
             "the browser has no paths: a folder cannot be entered or left")
     require("GUEST_MEDIA_ROOT" in screen and "/var/mobile/Media" in screen,
             "the browser does not start at the media partition")
+
+
+@check("the fake call lives here, and no longer in the full-screen menu")
+def fake_call():
+    screen = read(ANDROID / "GuestControlScreen.kt")
+    require("onFakeCall" in screen and "onEndFakeCall" in screen, "the page cannot ring or hang up")
+    require('testTag("fake_call_ring")' in screen, "the page has no Ring button")
+    require('testTag("fake_call_hangup")' in screen, "the page has no Hang up button")
+    require('"incoming-call"' not in screen, "the page builds the modem command itself instead of asking the host")
+    require("cellular" in screen, "the page does not know a device without a modem")
+    full = read(ANDROID / "FullscreenScreen.kt")
+    require('testTag("fake_call")' not in full, "the fake call is still in the full-screen menu")
+    require("FakeCallDialog" not in full, "the fake call's dialog is still in the full-screen page")
+    main = read(ANDROID / "MainActivity.kt")
+    require("onFakeCall = ::fakeCall" in main, "the activity does not hand the page its modem")
 
 
 @check("apps are listed, opened, looked at and removed")

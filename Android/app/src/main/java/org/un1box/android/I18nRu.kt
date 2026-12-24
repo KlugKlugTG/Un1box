@@ -16,7 +16,7 @@ package org.un1box.android
  * stops matching. tests/i18n/run.py checks that.
  */
 internal object I18nRu {
-    private val exact: Map<String, String> = HashMap<String, String>(1432).apply {
+    private val exact: Map<String, String> = HashMap<String, String>(1437).apply {
         put("No", "Нет")
         put("OK", "ОК")
         put(" ms", " мс")
@@ -1031,6 +1031,12 @@ internal object I18nRu {
         put("No apps of your own are installed.", "Ваших программ не установлено.")
         put("Its data goes with it. Apple's own apps cannot be removed.", "Данные удалятся вместе с ней. Приложения Apple удалить нельзя.")
         put("Bundle", "Идентификатор")
+
+        put("Hanging up", "Завершение вызова")
+        put("The phone is ringing.", "Телефон звонит.")
+        put("The call ended.", "Вызов завершён.")
+        put("No modem in this device", "В этом устройстве нет модема")
+        put("This device has no modem: calls need an iPhone board.", "В этом устройстве нет модема: для звонков нужен iPhone.")
 
     private val rules: List<Pair<Regex, String>> = listOf(
         Regex("^iOS didn't add the picture(.*)$") to "iOS не добавил снимок$1",

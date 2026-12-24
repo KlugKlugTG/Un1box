@@ -32,10 +32,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,27 +63,33 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
-/** The two halves of the Control guest tab: the guest's files, and what it has installed. */
-private enum class GuestSection(val label: String) { FILES("Files"), APPS("Apps") }
+/** The page's three parts: the guest's files, what it has installed, and the calls it can be made to take. */
+private enum class GuestSection(val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector) {
+    FILES("Files", LtIcons.Folder), APPS("Apps", LtIcons.Package), CALL("Call", LtIcons.Phone)
+}
 
 /** Where the browser starts: the guest's media partition, the one its file service always serves. */
 private const val GUEST_MEDIA_ROOT = "/var/mobile/Media"
 
 /**
- * The Control guest tab: the guest's own files and apps, worked through the app-service helper over
- * the engine's usbmux socket -- no jailbreak, no afc2, only the media partition's file service and
- * the installation service every iOS offers. Files can be browsed, taken onto the phone (into its
- * Downloads folder), and put back; apps can be opened, looked at and removed.
+ * The Control guest page: the device's own files and apps, worked through the app-service helper
+ * over the engine's usbmux socket -- no jailbreak, no afc2, only the media partition's file service
+ * and the installation service every iOS offers. Files can be browsed, taken onto the phone (into
+ * its Downloads folder), and put back; apps can be opened, looked at and removed; and its modem can
+ * be rung with a fake call, which used to be buried in the full-screen menu.
  *
- * It sits beside the Jailbreak tab rather than inside it: none of this needs a jailbreak, and a
- * device without one has no other way to reach its files.
+ * It is opened from that menu, not from a tab: none of this needs a jailbreak, and the jailbreak
+ * build's own tab is the only page that does.
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun GuestControlScreen(
     running: Boolean,
     socket: String,
+    cellular: Boolean,
     onLaunch: (String) -> String?,
+    onFakeCall: (String) -> String,
+    onEndFakeCall: () -> String,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -160,6 +169,27 @@ internal fun GuestControlScreen(
         }
     }
 
+    // The fake call: the same modem command the full-screen menu used to send, on a page of its own.
+    fun ring(number: String) {
+        if (busy.isNotEmpty() || !live) return
+        scope.launch {
+            busy = "Ringing"
+            val outcome = runCatching { withContext(Dispatchers.IO) { onFakeCall(number) } }
+            busy = ""
+            notice = outcome.fold({ it.ifEmpty { "The phone is ringing." } }, { it.message ?: "The call was not sent." })
+        }
+    }
+
+    fun hangUp() {
+        if (busy.isNotEmpty() || !live) return
+        scope.launch {
+            busy = "Hanging up"
+            val outcome = runCatching { withContext(Dispatchers.IO) { onEndFakeCall() } }
+            busy = ""
+            notice = outcome.fold({ it.ifEmpty { "The call ended." } }, { it.message ?: "The call was not ended." })
+        }
+    }
+
     fun open(app: InstalledApp) {
         if (busy.isNotEmpty() || !live) return
         scope.launch {
@@ -212,7 +242,9 @@ internal fun GuestControlScreen(
                     !apps.available -> "Not included in this build"
                     !running -> "The guest is not running"
                     socket.isEmpty() -> "Waiting for the guest"
-                    else -> if (section == GuestSection.FILES) path else "Installed apps"
+                    section == GuestSection.FILES -> path
+                    section == GuestSection.APPS -> "Installed apps"
+                    else -> if (cellular) "Fake call" else "No modem in this device"
                 },
                 start = {
                     if (section == GuestSection.FILES && path != GUEST_MEDIA_ROOT) {
@@ -225,20 +257,18 @@ internal fun GuestControlScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 for (choice in GuestSection.entries) {
-                    SectionChip(choice.label, choice == section, "guest_section_${choice.name.lowercase()}") {
+                    SectionChip(choice.icon, choice.label, choice == section, "guest_section_${choice.name.lowercase()}") {
                         section = choice
                         failure = ""
                         notice = ""
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                if (busy.isEmpty() && live) {
-                    Ios6BarButton(icon = if (section == GuestSection.FILES) LtIcons.Upload else null,
-                        label = if (section == GuestSection.FILES) null else "Refresh",
-                        onClick = {
-                            if (section == GuestSection.FILES) uploadPicker.launch(arrayOf("*/*")) else revision++
-                        },
-                        tag = if (section == GuestSection.FILES) "guest_upload" else "guest_refresh")
+                if (busy.isEmpty() && live) when (section) {
+                    GuestSection.FILES -> Ios6BarButton(icon = LtIcons.Upload, onClick = { uploadPicker.launch(arrayOf("*/*")) },
+                        tag = "guest_upload")
+                    GuestSection.APPS -> Ios6BarButton(label = "Refresh", onClick = { revision++ }, tag = "guest_refresh")
+                    GuestSection.CALL -> {}
                 }
             }
 
@@ -264,8 +294,9 @@ internal fun GuestControlScreen(
                         else "This build has no guest services.")
                     section == GuestSection.FILES -> FileList(entries, reading, path,
                         onEnter = { path = joinGuestPath(path, it) }, onDownload = ::download)
-                    else -> AppList(installed, listing, onOpen = ::open,
+                    section == GuestSection.APPS -> AppList(installed, listing, onOpen = ::open,
                         onInfo = { about = it }, onDelete = { deleteAsk = it })
+                    else -> CallPage(live = live, cellular = cellular, onRing = ::ring, onHangUp = ::hangUp)
                 }
             }
         }
@@ -294,15 +325,18 @@ internal fun GuestControlScreen(
     }
 }
 
-/** One of the tab's two halves, drawn as iOS 6 draws a segmented control. */
+/** One of the page's parts, drawn as iOS 6 draws a segmented control. */
 @Composable
-private fun SectionChip(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
+private fun SectionChip(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, selected: Boolean,
+                        tag: String, onClick: () -> Unit) {
     val background = if (selected) MaterialTheme.colorScheme.primary
     else MaterialTheme.colorScheme.surfaceContainerHigh
     val colour = if (selected) MaterialTheme.colorScheme.onPrimary
     else MaterialTheme.colorScheme.onSurfaceVariant
-    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(background).clickable { onClick() }
-        .testTag(tag).padding(horizontal = 14.dp, vertical = 7.dp)) {
+    Row(Modifier.clip(RoundedCornerShape(8.dp)).background(background).clickable { onClick() }
+        .testTag(tag).padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(15.dp), tint = colour)
+        Spacer(Modifier.width(6.dp))
         Text(label, style = MaterialTheme.typography.labelLarge.copy(color = colour, fontWeight = FontWeight.Medium))
     }
 }
@@ -390,6 +424,35 @@ private fun AppList(installed: List<InstalledApp>, listing: Boolean, onOpen: (In
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * The fake call: the guest's modem is told a number is calling, and the far end hangs up. Nothing is
+ * sent to a network -- the guest's own call UI rings, which is what a screenshot or a demo needs --
+ * so the only requirement is a board with a modem in it.
+ */
+@Composable
+private fun CallPage(live: Boolean, cellular: Boolean, onRing: (String) -> Unit, onHangUp: () -> Unit) {
+    var number by remember { mutableStateOf("5551234") }
+    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Fake call", style = MaterialTheme.typography.titleMedium)
+        Text("The phone rings as if this number called. Hang up is the far end ending the call.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!cellular) {
+            Text("This device has no modem: calls need an iPhone board.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+        // The modem takes 1-20 digits, optionally after a '+': anything else is refused.
+        OutlinedTextField(number, { typed -> number = typed.filter { it.isDigit() || it == '+' }.take(20) },
+            singleLine = true, label = { Text("Number") }, enabled = live && cellular,
+            modifier = Modifier.fillMaxWidth().testTag("fake_call_number"))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = { onRing(number) }, enabled = live && cellular && number.any { it.isDigit() },
+                modifier = Modifier.testTag("fake_call_ring")) { Text("Ring") }
+            OutlinedButton(onClick = onHangUp, enabled = live && cellular,
+                modifier = Modifier.testTag("fake_call_hangup")) { Text("Hang up") }
         }
     }
 }

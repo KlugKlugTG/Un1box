@@ -501,7 +501,11 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                         // Control guest: what the device has and holds, over its own services -- no
                         // jailbreak involved. Files go both ways; apps can be opened, looked at, removed.
                         Screen.GUEST -> GuestControlScreen(running = status == "running" && muxSocket.isNotEmpty(),
-                            socket = muxSocket, onLaunch = ::launchGuestApp) { overlay = null }
+                            socket = muxSocket,
+                            // Only the iPhone boards have a modem: a fake call to an iPod rings nothing.
+                            cellular = selected?.board in setOf("m68ap", "n82ap", "n88ap", "n90ap"),
+                            onLaunch = ::launchGuestApp, onFakeCall = ::fakeCall,
+                            onEndFakeCall = ::endFakeCall) { overlay = null }
                         Screen.HITCH -> HitchInspector(hitchData, hitchError, onResume = ::closeHitch, onSave = ::saveHitch, saving = hitchSaving,
                             savedNotice = hitchNotice, onShare = hitchReport?.let { uri -> { shareReport(uri) } })
                             else -> {}
