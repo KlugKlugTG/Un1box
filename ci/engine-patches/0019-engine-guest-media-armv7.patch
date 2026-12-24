@@ -109,14 +109,14 @@ index 3d7df4e5f9..032b49aced 100644
                              {"7E18", "n72-ios3"}, {"8C148", "n72-ios4"}};
 diff --git a/contrib/it-media/build-armv7.sh b/contrib/it-media/build-armv7.sh
 new file mode 100755
-index 0000000000..84a5f9393b
+index 0000000000..823a0908fb
 --- /dev/null
 +++ b/contrib/it-media/build-armv7.sh
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,40 @@
 +#!/bin/bash
 +# The two media helpers for the armv7 guests: the same sources as the iPod's, through the iPad's
-+# pipeline (contrib/ipad1-guest/build.sh: GUEST_ARCH=armv7 against the 3.2 SDK) instead of the
-+# armv6 one. Every k48-* family -- iOS 4.x through 7.x, so the iPod touch 3G and 4G, the iPhone
++# pipeline (GUEST_ARCH=armv7 as contrib/ipad1-guest/build.sh sets it) but against the same 3.1.3 SDK
++# the armv6 build uses. Every k48-* family -- iOS 4.x through 7.x, so the iPod touch 3G and 4G, the iPhone
 +# 3GS/4/5 and the iPads -- is armv7 and shipped no importer at all, which left "add to Music" and
 +# "add to Photos" with nothing to run. Nothing here writes a library database: itmedia asks
 +# MusicLibrary to add the staged song and itphoto asks the photo library to save the staged
@@ -126,21 +126,18 @@ index 0000000000..84a5f9393b
 +set -eu
 +HERE="$(cd "$(dirname "$0")" && pwd)"
 +OUT="${1:-$HERE/../../build/it-media-armv7}"
-+INHERITED_SDK="${ARMV6_SDK:-}"
++# The arch changes, the SDK does not: these two helpers are 3.1-era code that reaches MusicLibrary and
++# the photo library at runtime, so they are compiled against the 3.1.3 SDK the caller already has --
++# the same headers the iPod's armv6 build uses. Pointing them at the 3.2 SDK was wrong twice over:
++# its headers include <dispatch/dispatch.h> (not shipped with it) and nothing in either helper needs
++# a 3.2 API. link6 links armv7 against that SDK's fat libSystem stub, which has a real armv7 slice.
 +export GUEST_ARCH=armv7
-+export ARMV6_SDK="${IPAD_SDK:-$HOME/Developer/qemu-ios-files/ipad1/sdk/x-iPhoneSDK3_2_2/Payload/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS3.2.sdk}"
++ARMV6_SDK="${ARMV6_SDK:-$HOME/Developer/ipod2g-re/OldSDK/iPhoneOS3.1.3.sdk}"
++export ARMV6_SDK
 +. "$HERE/../armv6-toolchain/armv6.sh"
-+# The 3.2 SDK our CI restores carries what the iPad's own helpers need, and they need no libdispatch;
-+# notify.h does, so its headers come from the 3.1.3 SDK the same build already has. Nothing else is
-+# taken from it -- the code still targets 3.2.
-+headers=()
-+if [ -n "$INHERITED_SDK" ] && [ -d "$INHERITED_SDK/usr/include" ] && [ ! -d "$ARMV6_SDK/usr/include/dispatch" ]; then
-+    headers=(-idirafter "$INHERITED_SDK/usr/include")
-+fi
 +mkdir -p "$OUT"
-+# -D_FORTIFY_SOURCE=0: the 3.2 SDK's libSystem has no __vsnprintf_chk, and both helpers format text.
-+cc6 "$HERE/itmedia.c" "$OUT/itmedia.o" -Wall -Wextra -D_FORTIFY_SOURCE=0 \
-+    -isystem "$(xcrun clang -print-resource-dir)/include" ${headers[@]+"${headers[@]}"}
++cc6 "$HERE/itmedia.c" "$OUT/itmedia.o" -Wall -Wextra \
++    -isystem "$(xcrun clang -print-resource-dir)/include"
 +# The embedded Info.plist names the process Music (com.apple.mobileipod): 4.x MusicLibrary opens the
 +# library for writing only in Music, iPod Out and itdbprepserver. Not PIE, as on the iPod, because
 +# 3.1 reads that section at its link address.
@@ -150,7 +147,7 @@ index 0000000000..84a5f9393b
 +# 4.x refuses unsigned executables, and 5.x's importer signs each track's integrity through
 +# FairPlay, which answers only fairplay-client processes: the entitlement carries Music's client ID.
 +"${LDID:-ldid}" -S"$HERE/itmedia.entitlements" "$OUT/itmedia"
-+cc6 "$HERE/itphoto.c" "$OUT/itphoto.o" -Wall -Wextra -D_FORTIFY_SOURCE=0 ${headers[@]+"${headers[@]}"}
++cc6 "$HERE/itphoto.c" "$OUT/itphoto.o" -Wall -Wextra
 +link6 -execute "$OUT/itphoto" "$OUT/itphoto.o" -e __start
 +rm -f "$OUT/itphoto.o"
 +# From 6.0 Photos access goes through TCC; atc, the sync agent, is allowed it with the same key.
