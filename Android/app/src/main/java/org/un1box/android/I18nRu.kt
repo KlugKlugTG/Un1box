@@ -1006,6 +1006,7 @@ internal object I18nRu {
     /** The English match, then the Russian replacement, with $1.. for its groups. */
     private val rules: List<Pair<Regex, String>> = listOf(
         Regex("^iOS didn't take the track: (.+)$") to "iOS не принял трек: $1",
+        Regex("^iOS didn't add the track \\(helper exit (\\d+)\\)\\.$") to "iOS не добавил трек (код выхода $1).",
         Regex("^(\\d+) tracks are in Music$") to "$1 треков в «Музыке»",
         Regex("^(\\d+) photos are in Photos$") to "$1 фото в «Фото»",
         Regex("^The emulator stopped unexpectedly: (.+)\\nThe device's data is kept; press Start to run it again\\.\$") to "Эмулятор неожиданно остановился: \$1\nДанные устройства сохранены; нажмите «Запустить», чтобы продолжить.",

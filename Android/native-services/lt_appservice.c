@@ -424,6 +424,28 @@ static lockdownd_service_descriptor_t start_service_try(struct session *s, const
 	return NULL;
 }
 
+/* The path the media partition's own service needs, or NULL when it cannot reach the file.
+ *
+ * That service is rooted at /var/mobile/Media itself: the same file is "/DCIM/100APPLE/a.jpg" there
+ * and "/var/mobile/Media/DCIM/100APPLE/a.jpg" over afc2. Handing the long path to it created the
+ * whole chain a second time inside Media -- every upload "succeeded" into a folder iOS never reads,
+ * which is why a sent photo was nowhere in Photos and Music found no track to import. */
+static const char *media_relative(const char *remote)
+{
+	static const char *const prefixes[] = {"/var/mobile/Media", "/private/var/mobile/Media"};
+	for (size_t i = 0; i < sizeof prefixes / sizeof *prefixes; i++) {
+		size_t n = strlen(prefixes[i]);
+		if (strncmp(remote, prefixes[i], n) != 0)
+			continue;
+		if (remote[n] == '\0')
+			return "/";
+		if (remote[n] != '/')
+			continue;
+		return remote + n; /* keeps the leading slash */
+	}
+	return NULL;
+}
+
 /*
  * One AFC connection for a path, asking the service that can reach it first.
  *
@@ -432,11 +454,14 @@ static lockdownd_service_descriptor_t start_service_try(struct session *s, const
  * jailbreak's whole-file-system service, is what a path outside Media needs, and not every device
  * has it installed. Asked for in the other order, a device without afc2 answered with a device
  * error, and the upload that then succeeded over the media service was reported as a failure.
+ *
+ * [remote] is rewritten to the path the service that answered actually wants: the media service is
+ * rooted at Media itself, so it gets the path without that prefix, while afc2 takes the full one.
  */
-static afc_client_t open_afc(struct session *s, const char *remote, const char *service)
+static afc_client_t open_afc(struct session *s, const char **remote, const char *service)
 {
-	const char *media_prefix = "/var/mobile/Media/";
-	const int media = !strncmp(remote, media_prefix, strlen(media_prefix));
+	const char *relative = media_relative(*remote);
+	const int media = relative != NULL;
 	const char *first = service && *service ? service : (media ? AFC_SERVICE_NAME : "com.apple.afc2");
 	const char *second = service && *service ? NULL : (media ? "com.apple.afc2" : AFC_SERVICE_NAME);
 	int first_error = 0, second_error = 0;
@@ -455,8 +480,11 @@ static afc_client_t open_afc(struct session *s, const char *remote, const char *
 		afc_client_t afc = NULL;
 		afc_error_t err = afc_client_new(s->device, descriptor, &afc);
 		lockdownd_service_descriptor_free(descriptor);
-		if (err == AFC_E_SUCCESS && afc)
+		if (err == AFC_E_SUCCESS && afc) {
+			if (relative && strcmp(name, AFC_SERVICE_NAME) == 0)
+				*remote = relative;
 			return afc;
+		}
 	}
 	if (second && *second)
 		emit_error("No file service answered (%s: %d, %s: %d). Try again after iOS finishes starting.",
@@ -656,6 +684,40 @@ static int action_crashlog(struct session *s)
 	json_string(&b, text.data ? text.data : "");
 	buf_puts(&b, "}}");
 	free(text.data);
+	emit(&b);
+	rc = 0;
+done:
+	if (list)
+		afc_dictionary_free(list);
+	afc_client_free(afc);
+	return rc;
+}
+
+/* The names in one folder of the guest, so the host can pick a free one: Photos shows what looks
+ * like camera output (IMG_0001.JPG) and ignores a file under its own name, so the app asks which
+ * numbers are taken before it sends a picture instead of guessing one that is already there. */
+static int action_files(struct session *s, const char *remote, const char *service)
+{
+	afc_client_t afc = open_afc(s, &remote, service);
+	if (!afc)
+		return 1;
+	char **list = NULL;
+	int rc = 1;
+	if (afc_read_directory(afc, remote, &list) != AFC_E_SUCCESS || !list) {
+		emit_error("The guest would not list %s.", remote);
+		goto done;
+	}
+	struct buf b = {0};
+	buf_puts(&b, "{\"result\":{\"names\":[");
+	int written = 0;
+	for (int i = 0; list[i]; i++) {
+		if (strcmp(list[i], ".") == 0 || strcmp(list[i], "..") == 0)
+			continue;
+		if (written++)
+			buf_puts(&b, ",");
+		json_string(&b, list[i]);
+	}
+	buf_puts(&b, "]}}");
 	emit(&b);
 	rc = 0;
 done:
@@ -1352,7 +1414,7 @@ static int action_push(struct session *s, const char *local, const char *remote,
 		at = slash + 1;
 	}
 
-	afc_client_t afc = open_afc(s, remote, service);
+	afc_client_t afc = open_afc(s, &remote, service);
 	if (!afc) {
 		close(fd);
 		return 1;
@@ -1489,7 +1551,7 @@ static int action_pull(struct session *s, const char *remote, const char *local,
 		at = slash + 1;
 	}
 
-	afc_client_t afc = open_afc(s, remote, service);
+	afc_client_t afc = open_afc(s, &remote, service);
 	if (!afc)
 		return 1;
 
@@ -1589,6 +1651,7 @@ static void usage_error(const char *detail)
 {
 	emit_error("%s Usage: info|list|crashlog --socket PATH, install --socket PATH --ipa PATH --bundle-id ID, "
 		   "uninstall --socket PATH --bundle-id ID, push|pull --socket PATH --local PATH --remote PATH [--service NAME], "
+		   "files --socket PATH --remote PATH [--service NAME], "
 		   "or syslog --socket PATH --seconds 1..600", detail);
 }
 
@@ -1639,7 +1702,8 @@ int main(int argc, char **argv)
 	int is_syslog = strcmp(action, "syslog") == 0;
 	int is_push = strcmp(action, "push") == 0;
 	int is_pull = strcmp(action, "pull") == 0;
-	if (!is_install && !is_uninstall && !is_syslog && !is_push && !is_pull &&
+	int is_files = strcmp(action, "files") == 0;
+	if (!is_install && !is_uninstall && !is_syslog && !is_push && !is_pull && !is_files &&
 	    strcmp(action, "info") != 0 && strcmp(action, "list") != 0 && strcmp(action, "crashlog") != 0) {
 		usage_error("Unknown action.");
 		return 1;
@@ -1672,11 +1736,19 @@ int main(int argc, char **argv)
 		emit_error("%s needs --local and --remote.", is_push ? "push" : "pull");
 		return 1;
 	}
-	if (!is_push && !is_pull && (local_path || remote_path)) {
-		usage_error("--local/--remote apply to push and pull only.");
+	if (is_files && (!remote_path || !*remote_path)) {
+		emit_error("files needs --remote.");
 		return 1;
 	}
-	if (service_name && !is_push && !is_pull) {
+	if (!is_push && !is_pull && !is_files && (local_path || remote_path)) {
+		usage_error("--local/--remote apply to push, pull and files only.");
+		return 1;
+	}
+	if (is_files && local_path) {
+		usage_error("--local applies to push and pull only.");
+		return 1;
+	}
+	if (service_name && !is_push && !is_pull && !is_files) {
 		usage_error("--service applies to push and pull only.");
 		return 1;
 	}
@@ -1721,6 +1793,8 @@ int main(int argc, char **argv)
 			rc = action_push(&s, local_path, remote_path, service_name);
 		} else if (is_pull) {
 			rc = action_pull(&s, remote_path, local_path, service_name);
+		} else if (is_files) {
+			rc = action_files(&s, remote_path, service_name);
 		} else if (strcmp(action, "list") == 0) {
 			rc = action_list(&s);
 		} else if (strcmp(action, "crashlog") == 0) {

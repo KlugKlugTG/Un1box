@@ -1006,6 +1006,7 @@ internal object I18nZh {
     /** The English match, then the Chinese replacement, with $1.. for its groups. */
     private val rules: List<Pair<Regex, String>> = listOf(
         Regex("^iOS didn't take the track: (.+)$") to "iOS 未接受该曲目：$1",
+        Regex("^iOS didn't add the track \\(helper exit (\\d+)\\)\\.$") to "iOS 未能加入该曲目（退出码 $1）。",
         Regex("^(\\d+) tracks are in Music$") to "$1 首曲目已存入“音乐”",
         Regex("^(\\d+) photos are in Photos$") to "$1 张照片已存入“照片”",
         Regex("^The emulator stopped unexpectedly: (.+)\\nThe device's data is kept; press Start to run it again\\.\$") to "模拟器意外停止：\$1\n设备数据已保留，点「开始」可再次运行。",

@@ -153,6 +153,22 @@ internal class GuestFiles(private val context: Context) {
             while (!seen.add("$stem ($n)$extension")) n++
             names[i] = "$stem ($n)$extension"
         }
+        // Photos shows camera output and nothing else: a picture is there only as IMG_0001.JPG, so
+        // a file under its own name is copied to the folder and never appears in the app. The first
+        // picture sent asks the guest which numbers are taken; if that fails it keeps its own name.
+        var photoNumber = 0
+        var photoNumbers = false
+        var photoNumbersRead = false
+        fun nextPhotoName(name: String): String {
+            if (!photoNumbersRead) {
+                photoNumbersRead = true
+                val number = runCatching { nextPhotoNumber(socket) }.getOrNull()
+                photoNumbers = number != null
+                if (number != null) photoNumber = number
+            }
+            if (!photoNumbers) return name
+            return photoName(name, photoNumber++)
+        }
         var files = 0
         var photos = 0
         var music = 0
@@ -173,7 +189,7 @@ internal class GuestFiles(private val context: Context) {
                 for (place in wanted) {
                     if (place == Place.MUSIC) continue
                     if (cancelled()) return Sent(files, photos, music, musicError)
-                    val remote = "${dir(place)}/$name"
+                    val remote = "${dir(place)}/" + if (place == Place.PHOTOS) nextPhotoName(name) else name
                     upload(socket, staged, remote, cancelled, onPercent)
                     if (place == Place.FILES) files++ else photos++
                     onSent(remote)
@@ -192,6 +208,23 @@ internal class GuestFiles(private val context: Context) {
         }
         return Sent(files, photos, music, musicError)
     }
+
+    /** The first free number in Photos' camera roll: the highest IMG_nnnn there plus one. */
+    private fun nextPhotoNumber(socket: String): Int {
+        val highest = apps.files(socket, REMOTE_PHOTOS)
+            .mapNotNull { PHOTO_NAME.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }
+            .maxOrNull() ?: 0
+        return maxOf(highest + 1, 1000)
+    }
+
+    /** The name Photos reads: IMG_0001.JPG, the picture's own extension in capitals. */
+    private fun photoName(name: String, number: Int): String {
+        val dot = name.lastIndexOf('.')
+        val extension = if (dot in 1 until name.length - 1) name.substring(dot + 1).uppercase() else "JPG"
+        return "IMG_%04d.%s".format(number, extension)
+    }
+
+    private val PHOTO_NAME = Regex("IMG_(\\d{1,9})\\.[A-Za-z0-9]{1,5}")
 
     private fun dir(place: Place): String = when (place) {
         Place.FILES -> REMOTE_DIR

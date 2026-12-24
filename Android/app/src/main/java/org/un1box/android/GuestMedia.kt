@@ -30,7 +30,8 @@ internal fun importMusic(engine: IEngine?, stagingId: String): String {
             if (state >= 2) {
                 runCatching { worker.guestCancel(id) }
                 return if (state == 2 && poll.getInt("guestStatus") == 0) ""
-                else poll.getString("output")?.trim()?.takeIf { it.isNotEmpty() } ?: "iOS didn't add the track."
+                else poll.getString("output")?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: "iOS didn't add the track (helper exit ${poll.getInt("guestStatus")})."
             }
             Thread.sleep(100)
         }

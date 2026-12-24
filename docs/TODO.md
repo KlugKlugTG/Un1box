@@ -133,6 +133,15 @@ iPad, iOS 7 (skipped for now).
   (`LT_GUEST_IMPORT_MEDIA`), so no path of the host's reaches a shell in the guest. Unmeasured on a
   device: the iPad family's package carries no `itmedia` (it has only the agent and it_prefs), so
   Music stays unavailable there and the chooser shows it disabled.
+- [x] The file service's path has two roots, and getting it wrong looked like success. iOS's own afc
+  (`com.apple.afc`) is rooted at `/var/mobile/Media` itself, so `/var/mobile/Media/DCIM/100APPLE/x.jpg`
+  over it means `Media/var/mobile/Media/DCIM/100APPLE/x.jpg`: the upload reports bytes written, the
+  folder fills with a copy of the path, and iOS reads none of it -- a photo was "sent" and never
+  appeared, and `itmedia` found no `metadata.plist` to import. The helper now asks the media service
+  for a path under Media (and rewrites it to the short form), asks afc2 for anything outside Media (it
+  takes the full path), and reports one error only if neither answers. Photos also shows only what
+  looks like camera output, so a picture is uploaded as `IMG_<next>.JPG`, with the number taken from
+  the folder's own listing (`files` action over AFC) rather than guessed.
 - [x] No brush or test tag built per draw in the shell. The device page, the bars and the fullscreen
   keys redrew their gradients from `drawBehind`, so every ripple, scroll and transition rebuilt the
   same colour stops (and the device body rebuilt its side-button list, three `Regex` objects and the
