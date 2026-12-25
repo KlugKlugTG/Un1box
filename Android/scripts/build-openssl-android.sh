@@ -77,7 +77,7 @@ for abi in "${ABIS[@]}"; do
         cd "$build"
         ANDROID_NDK_ROOT="$NDK" PATH="$TOOLCHAIN/bin:$PATH" \
             "$SRC/Configure" "$target" -D__ANDROID_API__="$API" \
-            no-shared no-tests no-apps no-ui-console \
+            no-shared no-tests no-ui-console \
             --prefix="$prefix" --openssldir="$prefix/ssl" >"$OUT/configure-${abi}.log" 2>&1 \
             || { tail -30 "$OUT/configure-${abi}.log" >&2; die "${abi}: Configure failed"; }
         # Legacy stays in: the proxy answers old guests with old TLS, so the provider is part of the point.

@@ -112,8 +112,10 @@ def the_android_build_can_take_a_prefix():
     body = read(script)
     require("OPENSSL_SHA256" in body and "sha256sum -c -" in body,
             "the OpenSSL builder no longer verifies what it fetches: the proxy would be linked against unknown bytes")
-    require("no-shared no-tests no-apps" in body,
+    require("no-shared no-tests" in body,
             "the OpenSSL builder no longer asks for a static build, which is the only kind an APK can carry")
+    require("no-apps" not in body,
+            "OpenSSL 3.0 refuses no-apps: Configure stops with Unsupported options")
     # The APK workflow builds that prefix, reading the checksum OpenSSL publishes (the tree carries no copy), and hands
     # it to Gradle: the APK it publishes serves the guest instead of merely having the code for it.
     workflow = read(ROOT / ".github" / "workflows" / "android-perf-apk.yml")
