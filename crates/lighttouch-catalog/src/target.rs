@@ -11,7 +11,7 @@ pub struct Target {
 }
 
 impl Target {
-    /// The boards LightTouch boots; any other product has no known architecture.
+    /// The boards Chestnut boots; any other product has no known architecture.
     pub fn of(product_type: &str, ios: &str) -> Option<Self> {
         let arch = match product_type {
             "iPod1,1" | "iPhone1,1" | "iPhone1,2" | "iPod2,1" => "armv6",

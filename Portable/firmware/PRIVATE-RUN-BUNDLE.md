@@ -63,7 +63,7 @@ does not take an arbitrary n72 hardware ROM; it is outside this small n72 bundle
 Recommended archive names, with the actual candidate number substituted:
 
 ```text
-LightTouch-CANDIDATE.apk
+Chestnut-CANDIDATE.apk
 bootrom.bin
 armv6.itpack
 n72ap-7E18.itbase
@@ -126,7 +126,7 @@ Do not promise a fixed small storage budget or instant import.
 For ordinary use, install the main APK only. Optional owner-run command:
 
 ```sh
-adb -s AUTHORIZED_DEVICE install -r LightTouch-CANDIDATE.apk
+adb -s AUTHORIZED_DEVICE install -r Chestnut-CANDIDATE.apk
 ```
 
 No device is selected or operated by this checklist. An update must have a
@@ -176,7 +176,7 @@ Before delivering, retain a private command/result receipt for each item:
 4. Seal the outer archive and retain the exact output path, size and SHA256:
 
    ```sh
-   sha256sum LightTouch-private-CANDIDATE.zip > LightTouch-private-CANDIDATE.zip.sha256
+   sha256sum Chestnut-private-CANDIDATE.zip > Chestnut-private-CANDIDATE.zip.sha256
    ```
 
 5. Review README against the actual UI/source revision and compatibility matrix.

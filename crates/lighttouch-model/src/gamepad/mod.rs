@@ -273,7 +273,7 @@ impl Gamepads {
             if !session.board.as_ref().is_some_and(|b| b.has(lighttouch_core::runtime::BoardInfo::ACCELEROMETER)) {
                 "not sent: this device has no accelerometer".to_string()
             } else if !listening {
-                "not sent: LightTouch isn't in front (\"In the background\" is off)".to_string()
+                "not sent: Chestnut isn't in front (\"In the background\" is off)".to_string()
             } else if let Some(pad) = sensing {
                 let held = binding.with.as_ref().is_none_or(|w| (Inputs { pad: &merged, keys }).held(w));
                 if held {

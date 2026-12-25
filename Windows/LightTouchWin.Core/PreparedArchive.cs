@@ -22,7 +22,7 @@ public static class PreparedArchive
         using var source = File.OpenRead(archive);
         Span<byte> header = stackalloc byte[12];
         source.ReadExactly(header);
-        if (!header[..8].SequenceEqual("ITPACK01"u8)) throw new InvalidDataException("Not a Light Touch .itbase archive.");
+        if (!header[..8].SequenceEqual("ITPACK01"u8)) throw new InvalidDataException("Not a Chestnut .itbase archive.");
         uint length = BinaryPrimitives.ReadUInt32LittleEndian(header[8..]);
         if (length == 0 || length > 64 * 1024 * 1024 || source.Length < 12L + length + 6)
             throw new InvalidDataException("Invalid prepared-device index length.");

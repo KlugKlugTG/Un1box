@@ -129,7 +129,7 @@ def incompatibility(app):
         return "Not made for this device"
     if reason.startswith("capability:"):
         return "Needs hardware this device does not have"
-    return {"encrypted": "Encrypted — cannot open in LightTouch",
+    return {"encrypted": "Encrypted — cannot open in Chestnut",
             "unavailable": "Download no longer available",
             "not_analyzed": "Not checked for compatibility yet"}.get(reason, "Not compatible with this device")
 
@@ -185,7 +185,7 @@ class _HTTPSRedirect(HTTPRedirectHandler):
 
 class CatalogClient:
     BASE = "https://legacystore.app"
-    USER_AGENT = "LightTouchLinux/0.1 (+https://github.com/blake-lucas/LightTouch)"
+    USER_AGENT = "ChestnutLinux/0.1 (+https://github.com/blake-lucas/Chestnut)"
     JSON_LIMIT = 8 << 20
     DOWNLOAD_LIMIT = 2 << 30
 

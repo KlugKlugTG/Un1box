@@ -30,7 +30,7 @@ pub struct Pad {
     pub sensors: Sensors,
     /// Why a controller that has motion sensors doesn't report them here (Linux: access to its devices), when known.
     pub motion_note: Option<String>,
-    /// Linux: LightTouch's udev rule (linux_access) would let it open them.
+    /// Linux: Chestnut's udev rule (linux_access) would let it open them.
     pub motion_fix: bool,
 }
 
@@ -286,7 +286,7 @@ pub fn start(
             // SAFETY: valid C strings; SDL copies them.
             unsafe { (sdl.SDL_SetHint)(k.as_ptr(), v.as_ptr()) };
         };
-        // Controllers keep working while another window has the focus: LightTouch decides when to listen.
+        // Controllers keep working while another window has the focus: Chestnut decides when to listen.
         hint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
         // No SDL_JOYSTICK_HIDAPI_PS4_RUMBLE: sdl2-compat (Fedora's and Homebrew's SDL2) maps it onto SDL 3's
         // SDL_JOYSTICK_ENHANCED_REPORTS, whose "0" keeps every Switch and PlayStation controller in its plain reports,
@@ -339,7 +339,7 @@ struct Virtual {
     seen: Option<std::time::SystemTime>,
     accel: Option<[f32; 3]>,
     gyro: Option<[f32; 3]>,
-    /// `"blocked": true`: stands in for a controller whose motion Linux won't let LightTouch open.
+    /// `"blocked": true`: stands in for a controller whose motion Linux won't let Chestnut open.
     blocked: bool,
 }
 
@@ -427,7 +427,7 @@ fn poll(sdl: &Sdl, shared: &Mutex<Pads>, woke: &dyn Fn(), log: &mut Log) {
         }
         if let Some(v) = virtual_pad.as_ref().filter(|v| v.blocked) {
             for pad in pads.iter_mut().filter(|p| p.id == v.id) {
-                pad.motion_note = Some("Linux doesn't let LightTouch open its motion sensors (/dev/hidraw7)".into());
+                pad.motion_note = Some("Linux doesn't let Chestnut open its motion sensors (/dev/hidraw7)".into());
                 pad.motion_fix = true;
             }
         }
@@ -579,7 +579,7 @@ fn read(sdl: &Sdl, o: &mut Open, log: &mut Log) -> Pad {
 /// controller's sensors itself through its /dev/hidraw node, which most systems let only root open (Steam's udev rules,
 /// the steam-devices package, open them up); failing that, SDL 2.28 and newer read them from the separate "IMU" or
 /// "Motion Sensors" input device the kernel's driver makes, which needs read access too.
-/// The reason, and whether LightTouch's udev rule would let it open them.
+/// The reason, and whether Chestnut's udev rule would let it open them.
 #[cfg(target_os = "linux")]
 fn motion_blocked(sdl: &Sdl, pad_type: Option<c_int>, vendor: u16) -> Option<(String, bool)> {
     // Switch Pro and Joy-Cons; PS4, PS5 and PS3 (SDL_GameControllerType).
@@ -652,13 +652,13 @@ fn motion_blocked(sdl: &Sdl, pad_type: Option<c_int>, vendor: u16) -> Option<(St
     }
     if super::linux_access::installed() {
         return Some((
-            "LightTouch's access rule is installed: turn the controller off and on again, or reconnect it, for it to \
+            "Chestnut's access rule is installed: turn the controller off and on again, or reconnect it, for it to \
              apply"
                 .into(),
             false,
         ));
     }
-    Some((format!("Linux doesn't let LightTouch open its motion sensors ({})", blocked.join(", ")), true))
+    Some((format!("Linux doesn't let Chestnut open its motion sensors ({})", blocked.join(", ")), true))
 }
 
 #[cfg(not(target_os = "linux"))]

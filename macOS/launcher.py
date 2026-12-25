@@ -19,7 +19,7 @@ def main():
     parser.add_argument("--engine", default=str(contents / "Frameworks/libqemu-arm.dylib"))
     parser.add_argument("--helper", default=str(contents / "Helpers/LightTouchDevice"))
     parser.add_argument("--firmwarekit", default=str(contents / "MacOS/firmwarekit"))
-    parser.add_argument("--data-dir", default=str(Path.home() / "Library/Application Support/LightTouch Shared Desktop"))
+    parser.add_argument("--data-dir", default=str(Path.home() / "Library/Application Support/Chestnut Shared Desktop"))
     args = parser.parse_args()
     args.data_dir = str(Path(args.data_dir).expanduser().absolute())
     Path(args.data_dir).mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -30,7 +30,7 @@ def main():
         Launcher(window, args, MacHost())
         window.mainloop()
     except (ValueError, OSError, RuntimeError) as error:
-        messagebox.showerror("LightTouch", str(error), parent=window)
+        messagebox.showerror("Chestnut", str(error), parent=window)
         window.destroy()
         return 1
     finally:

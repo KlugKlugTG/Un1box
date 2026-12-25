@@ -2,74 +2,78 @@
 
 <p align="center"><img src="./Picsart_26-10-25_03-23-04-384.jpg" alt="Un1box" width="700"></p>
 
-**Un1box** is the Android app that runs classic iPhone OS and iOS on your phone: pick a device and a version, prepare it on the phone, and a real, touchable iOS device appears in a window. **Android only, for now** — the desktop ports in this repository (Linux, Windows, macOS) still ship under their **LightTouch** names and are unchanged.
+**Un1box** runs classic iPhone OS and iOS on Android: pick a device and a version, prepare it on the phone, and a
+real, touchable iOS device appears in a window. **Android only, for now** — the desktop ports here still ship
+under their **Chestnut** names, unchanged. The interface speaks Simplified Chinese
+([docs/TRANSLATION.md](docs/TRANSLATION.md)).
 
-**简体中文** · [中文说明](README.zh-CN.md) — the app's interface speaks Simplified Chinese; see [docs/TRANSLATION.md](docs/TRANSLATION.md).
+It is a fork of **[Chestnut](https://github.com/blake-lucas/Chestnut)** — and of
+[Light Touch for Mac](https://github.com/samhenrigold/LightTouchMac) before it — on the shared
+[qemu-ios engine](https://github.com/blake-lucas/qemu-ios). Chestnut gave this project its emulator, its device
+preparation and most of its code; Un1box adds its own Android app, name and direction. The settings, store, device
+library and prepared-system format are the same, so either app opens the other's devices, and one prepared system
+can back several saved devices, each with its own storage.
 
-Un1box is a fork of **[Light Touch](https://github.com/blake-lucas/LightTouch)** — and of [Light Touch for Mac](https://github.com/samhenrigold/LightTouchMac) before it — built around the shared [qemu-ios engine](https://github.com/blake-lucas/qemu-ios). LightTouch gave this project its emulator, its device preparation, its engine work and most of its code; Un1box adds its own Android app, its own name and its own direction. Everything LightTouch does, it still does here: the settings, the store, the device library and the prepared-system format are the same, so a device prepared by either one can be opened by the other.
+Chestnut used to be called LightTouch. Updating keeps your devices and old links to the LightTouch repository
+lead here; the code inside still says `lighttouch` (the crates, `lighttouch.h`, the `LT_` environment), which is
+why a search for the old name still finds things.
 
-A prepared iOS system can back several saved devices, each with its own storage.
-
-## Communities
-
-Discord server: https://discord.gg/ZpEkAV47H9
-Telegram channel: https://t.me/hyperhle
+Discord: https://discord.gg/ZpEkAV47H9 · Telegram: https://t.me/hyperhle
 
 ## Download
 
-[Un1box builds](https://github.com/KlugKlugTG/Un1box/releases) — CI builds every commit. The plain LightTouch release, including the desktop builds, is on [upstream](https://github.com/blake-lucas/LightTouch/releases/latest), v0.0.15.
-
-Un1box is still early and things can change between versions.
-
-## Platforms
-
-| Platform | Build | Status |
-| --- | --- | --- |
-| **Android** | APK, ARM64 (Android 10+) | **This is Un1box.** The main test platform, on a Poco F3 and a Pixel 10. First launch walks you through preparing a device from an IPSW on the phone. Graphics, audio, touch, tilt, the back camera and IPA installs work, and the Legacy Store can be browsed like the website, with several installs queued in the background. |
-| Linux | x86_64 AppImage | LightTouch frontend, built from this repository. Boot, input, accelerated graphics, audio, the Legacy Store and IPA installs work. Prepares devices with `firmwarekit` from the command line. |
-| Windows | x86_64 ZIP | LightTouch Windows preview. Boot, graphics, audio and Legacy Store installs confirmed by users. Cannot prepare devices yet: copy a prepared `.itbase` from another computer. |
-| macOS | Apple Silicon app ZIP | The shared desktop UI builds and packages. Guest services are not yet fully checked. Needs macOS 26. Upstream's [Light Touch for Mac](https://github.com/samhenrigold/LightTouchMac/releases) is the tested Mac app. |
+[Releases](https://github.com/KlugKlugTG/Un1box/releases). CI builds every commit, and a run's `app_version` input
+(9.0 by default) is the version Settings shows. The plain Chestnut release, desktop builds included, is
+[upstream](https://github.com/blake-lucas/Chestnut/releases/latest), v0.0.16. Un1box is still early and things
+can change between versions.
 
 ## Devices
 
 | Device | iOS | Status |
 | --- | --- | --- |
-| iPod touch 2G | 3.1.3 | **Tested**: the main target, fastest. Games such as Flight Control and Jetpack Joyride run at or near 60 fps on recent phones. |
+| iPod touch 2G | 3.1.3 | **Tested**: the main target, fastest. Flight Control and Jetpack Joyride run at or near 60 fps. |
 | iPod touch 2G | 4.2.1 | **Tested** |
 | iPod touch 3G | 4.2.1 | **Tested** |
-| iPod touch 4G | 6.1.6 | **Tested**: on a Pixel 10, Infinity Blade and Infinity Blade II run at full speed and Epic Citadel at 60 fps. Most other games, such as Jetpack Joyride, Doodle Jump and Real Racing, run at or near 60 fps on recent phones. |
+| iPod touch 4G | 6.1.6 | **Tested**: on a Pixel 10, Infinity Blade and Infinity Blade II run at full speed, Epic Citadel at 60 fps. |
+| iPod touch 1G, original iPhone | iPhone OS 1 | **Tested**: they boot and run on Un1box (2026-12-23). |
 | iPhone 3GS | 5.1.1 | **Tested, slow** |
 | iPhone 4 | 4.2.1, 4.3.5 | **Tested, slow** |
 | iPhone 4 | 6.1.3 | **Tested** |
 | iPad | 5.1.1 | **Tested** |
-| iPhone 5 | 10.3.4 | **Experimental**: works on Un1box, but runs much slower than the other devices for now; preparing it on a phone takes 20 to 40 minutes and needs about 10 GB free. |
-| iPod touch 1G, original iPhone | iPhone OS 1 | **Doesn't start yet**: they stop at a white screen after they are set up. Upstream's finding, rechecked 2026-11-01; not run on Un1box. |
-| Others in the [firmware catalog](Portable/firmware/firmware-catalog.json) | iPhone OS 1 to iOS 7 | Can be prepared and tried; not yet checked on Un1box. [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) records what has been run. |
+| iPhone 5 | 10.3.4 | **Experimental**: works, but runs much slower for now; preparing it on a phone takes 20 to 40 minutes and about 10 GB. |
+| Others in the [firmware catalog](Portable/firmware/firmware-catalog.json) | iPhone OS 1 to iOS 7 | Can be prepared and tried; [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md) records what has been run. |
 
-## Getting started on Android
+## Platforms
 
-Install the APK and tap **Get started**. Pick a device and iOS version, and the app downloads iOS and prepares it on the phone (the iPod touch 2G on iOS 3.1.3 takes about a minute). You don't need any files of your own. If you already have device files made elsewhere, tap **I already have the device files**.
+| Platform | Build | Status |
+| --- | --- | --- |
+| **Android** | APK, ARM64 (Android 10+) | **This is Un1box.** Tested on a Poco F3 and a Pixel 10. Graphics, audio, touch, tilt, the back camera and IPA installs work; the Legacy Store browses like the website, with installs queued in the background. |
+| Linux | x86_64 AppImage | Chestnut frontend. Boot, input, accelerated graphics, audio, the Legacy Store and IPA installs work; prepares devices with `firmwarekit`. |
+| Windows | x86_64 ZIP | Chestnut preview. Boot, graphics, audio and store installs confirmed by users. Cannot prepare devices yet: copy a prepared `.itbase`. |
+| macOS | Apple Silicon app ZIP | The shared desktop UI builds and packages; guest services are not fully checked, and it needs macOS 26. Upstream's [Light Touch for Mac](https://github.com/samhenrigold/LightTouchMac/releases) is the tested Mac app. |
 
-Then start the device: the on-screen Home, Sleep/Wake and volume buttons are under the display, and **Stop** shuts iOS down cleanly. Each device keeps its own storage, and the prepared system is never changed.
+## Getting started
 
-Because Un1box has its own package (`org.un1box.android`), Android treats it as a separate app from LightTouch: it installs beside it rather than over it, and each keeps its own prepared devices.
-
-## The desktop ports
-
-Unpack the build, then get an iOS system for it. The [asset guide](docs/ASSETS.md) covers both routes:
-
-- **Prepare one from Apple's IPSW** with `firmwarekit` on Linux or macOS. Every platform uses the same preparer ([Portable/firmware](Portable/firmware/README.md)).
-- **Use an already prepared system** (`.itbase`), for example the one `tools/get-assets.py` takes from upstream's Mac app, along with its guest tools (`armv6.itpack` or `armv7.itpack`) and, for the iPod touch 2G, its boot ROM.
-
-## Performance
-
-Guests run through QEMU's TCG dynamic translation; there is no hardware virtualization of the guest CPU. Much of this fork's engine work is speed: cross-page chaining, indirect-branch caches, fewer big-lock waits, and a faster OpenGL ES path. The history and measurements are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md). On Android the vCPU is kept on the phone's fast cores. The performance overlay shows host-side engine load and memory, not CPU use inside iOS.
+Install the APK and tap **Get started**: pick a device and iOS version, and the app downloads iOS and prepares it
+on the phone (the iPod touch 2G on 3.1.3 takes about a minute). No files of your own are needed; if you already
+have device files, tap **I already have the device files**. Home, Sleep/Wake and volume sit under the display,
+**Stop** shuts iOS down cleanly, and each device keeps its own storage — the prepared system is never changed.
+The package is `org.un1box.android`, so Android installs it beside Chestnut rather than over it.
 
 ## Building and contributing
 
-`scripts/build.sh` builds the engine, the Linux frontend, the Android APK, `firmwarekit` and (on a Mac, over ssh) the guest tools; `scripts/build-release.sh` builds a release for all four platforms. Windows and macOS app builds run through `Desktop/build.py` on their own hosts. [docs/BUILDING.md](docs/BUILDING.md) covers the inputs, and [CONTRIBUTING.md](CONTRIBUTING.md) the repository layout, firmware preparation, tests and style. Development happens on `dev/*` branches of this repository and the engine; releases come from `main`.
+`scripts/build.sh` builds the engine, the Linux frontend, the Android APK, `firmwarekit` and (on a Mac, over ssh)
+the guest tools; `scripts/build-release.sh` builds all four platforms. [docs/BUILDING.md](docs/BUILDING.md) has
+the inputs, [CONTRIBUTING.md](CONTRIBUTING.md) the layout, firmware preparation, tests and style, and
+[docs/ASSETS.md](docs/ASSETS.md) how the desktop ports get a system. Work happens on `dev/*` branches here and in
+the engine; releases come from `main`.
 
-Tests that need no build, no device and no CI run:
+Engine work is speed: QEMU's TCG translates the guest CPU, so there is no hardware virtualization, and this fork
+adds cross-page chaining, indirect-branch caches, fewer big-lock waits and a faster OpenGL ES path
+([docs/PERFORMANCE.md](docs/PERFORMANCE.md)). On Android the vCPU stays on the phone's fast cores, and the overlay
+shows host-side engine load, not CPU use inside iOS.
+
+Tests with no build, device or CI run:
 
 ```sh
 python3 tests/branding/run.py    # the name: label, package, sources, JNI
@@ -80,23 +84,17 @@ python3 tests/gles/run.py        # the guest's GL bridge
 python3 tests/i18n/run.py        # the Simplified-Chinese catalogue and its coverage
 ```
 
-The last three also take `--engine PATH` to a `qemu-ios` checkout, which is where their engine-side
-checks slice the code they test out of; without it those are skipped and the rest still runs.
-
 ## License and credits
 
-Un1box is free software under GPL version 2 or, at your option, any later version; see [LICENSE](LICENSE). Upstream authorship and licenses are retained.
+GPL version 2 or, at your option, any later version; see [LICENSE](LICENSE). Upstream authorship and licenses are
+retained. Un1box exists because of **[Chestnut](https://github.com/blake-lucas/Chestnut)** by blake-lucas,
+which builds on [Light Touch for Mac](https://github.com/samhenrigold/LightTouchMac) by Sam Henri Gold; its name
+and Android app are its own, the emulator underneath is theirs.
 
-It exists because of **[Light Touch](https://github.com/blake-lucas/LightTouch)** by blake-lucas, which itself builds on [Light Touch for Mac](https://github.com/samhenrigold/LightTouchMac) by Sam Henri Gold. Un1box's name and Android app are its own; the emulator underneath is theirs.
+It also builds on [qemu-ios](https://github.com/samhenrigold/qemu-ios), [QEMU](https://www.qemu.org), devos50's
+[qemu-ios](https://github.com/devos50/qemu-ios), [libimobiledevice](https://libimobiledevice.org), libusbmuxd,
+libplist, libtatsu, the upstream usbmuxd fork, iBoot32Patcher, FFmpeg, GLib, libslirp, PCRE2, pixman, OpenSSL,
+Swift and its Foundation, swift-crypto, ZIPFoundation and Unrar.swift with RARLAB's UnRAR. Preserve each package's
+bundled license and source notices.
 
-It also builds on
-[qemu-ios](https://github.com/samhenrigold/qemu-ios),
-[QEMU](https://www.qemu.org),
-[devos50's qemu-ios](https://github.com/devos50/qemu-ios),
-[libimobiledevice](https://libimobiledevice.org), libusbmuxd, libplist, libtatsu,
-the upstream usbmuxd fork, iBoot32Patcher, FFmpeg, GLib, libslirp, PCRE2, pixman,
-OpenSSL, Swift and its Foundation, swift-crypto, ZIPFoundation and Unrar.swift with RARLAB's UnRAR. Preserve each package's bundled
-license and source notices.
-
-iPhone, iPod touch and iPad are trademarks of Apple Inc. Un1box is not
-affiliated with Apple.
+iPhone, iPod touch and iPad are trademarks of Apple Inc. Un1box is not affiliated with Apple.

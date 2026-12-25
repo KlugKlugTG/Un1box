@@ -53,7 +53,7 @@ assert 'Desktop/app_services' not in app_services.__file__
         self.assertEqual((self.output/'runtime/native/lighttouch-windows-worker.exe').read_bytes(), self.worker.read_bytes())
         paths = (self.output/'runtime/python/python313._pth').read_text()
         self.assertIn('../../ui', paths); self.assertNotIn('import site', paths)
-        command = (self.output/'LightTouch.cmd').read_text()
+        command = (self.output/'Chestnut.cmd').read_text()
         self.assertIn('TCL_LIBRARY=%~dp0', command); self.assertIn('TK_LIBRARY=%~dp0', command)
         manifest = json.loads((self.output/'FILE-MANIFEST.json').read_text())
         for record in manifest['files']:
@@ -69,10 +69,10 @@ assert 'Desktop/app_services' not in app_services.__file__
         names = ('lighttouch-usbmuxd.exe','libimobiledevice-1.0.dll','libplist-2.0.dll','libusbmuxd-2.0.dll')
         for name in names: (services/name).write_bytes(b'synthetic native service')
         stage.stage(SOURCE, self.output, self.runtime, self.helper, self.worker, self.native, services)
-        self.assertIn('--services-runtime "%~dp0runtime\\services"', (self.output/'LightTouch.cmd').read_text())
-        diagnostic = (self.output/'LightTouch-without-app-bridge.cmd').read_text()
+        self.assertIn('--services-runtime "%~dp0runtime\\services"', (self.output/'Chestnut.cmd').read_text())
+        diagnostic = (self.output/'Chestnut-without-app-bridge.cmd').read_text()
         self.assertNotIn('--services-runtime', diagnostic)
-        self.assertEqual(diagnostic, (self.output/'LightTouch.cmd').read_text().replace(
+        self.assertEqual(diagnostic, (self.output/'Chestnut.cmd').read_text().replace(
             ' --services-runtime "%~dp0runtime\\services"', ''))
         for name in names:
             self.assertEqual((self.output/'runtime/services'/name).read_bytes(), (services/name).read_bytes())

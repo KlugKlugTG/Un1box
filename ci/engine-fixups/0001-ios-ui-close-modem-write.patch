@@ -1,0 +1,29 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Un1box <ci@un1box>
+Date: Wed, 23 Dec 2026 12:00:00 +0000
+Subject: [PATCH] android: close qemu_ios_ui_modem_write in the engine's UI file
+
+The engine at the pinned revision ends qemu_ios_ui_modem_write() with its
+return statement and no closing brace, so every Android engine build stops at
+contrib/ios-app/qemu-ios-ui.c with "function definition is not allowed here"
+for each function after it and "expected '}'" at the end of the file. The guest
+packages never compile this file, so the fix lives here, beside the patch
+series instead of inside it: ci/engine-patches is hash-paired with the guest
+package artifact, and changing it would throw away the packages of serial 59.
+
+---
+ contrib/ios-app/qemu-ios-ui.c | 2 ++
+ 1 file changed, 2 insertions(+)
+
+diff --git a/contrib/ios-app/qemu-ios-ui.c b/contrib/ios-app/qemu-ios-ui.c
+--- a/contrib/ios-app/qemu-ios-ui.c
++++ b/contrib/ios-app/qemu-ios-ui.c
+@@ -2262,6 +2262,8 @@
+     }
+     modem = object_resolve_path_component(qdev_get_machine(), "baseband-modem");
+     return portable_prop_write(modem, property, g_strdup(value));
++}
++
+ /* --- USB hardware keyboard ------------------------------------------------------------
+  * The host keyboard as a QEMU usb-kbd on usb-bus.0 (the A4 boards, QEMU_IOS_CAP_USB_KEYBOARD): iOS's own hardware
+  * keyboard path, so every app and text field takes it, with Return, Backspace, the arrows and Shift as on a real

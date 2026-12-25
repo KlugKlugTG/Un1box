@@ -179,6 +179,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
     override val storeInstalling get() = store.committed
     // Save & Stop needs the engine to serialize live GL state on EGL hosts (docs/TODO.md).
     override val canSaveState = false
+    /** The usbmux socket the worker's guest bridge is listening on; the AFC helpers (Store, Jailbreak, files) use it. */
+    override val guestSocket: String get() = muxSocket
     /** HOME or FULLSCREEN: what is under any full-page overlay. */
     private var base by mutableStateOf(Screen.HOME)
     /** LOADING, SETUP, SETTINGS, STORE or HITCH drawn over [base]; null shows the guest. */
@@ -496,6 +498,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                             socket = muxSocket, onRestart = {
                                 stop(); handler.postDelayed({ if (status != "running") start() }, 2500)
                             }) { overlay = null }
+                        // Customize: the case this app draws the device in. Drawing only -- the guest
+                        // never learns about it.
+                        Screen.CUSTOMIZATION -> CustomizationScreen(settings, selected?.board) { overlay = null }
                         Screen.HITCH -> HitchInspector(hitchData, hitchError, onResume = ::closeHitch, onSave = ::saveHitch, saving = hitchSaving,
                             savedNotice = hitchNotice, onShare = hitchReport?.let { uri -> { shareReport(uri) } })
                             else -> {}
@@ -781,6 +786,11 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
             handler.post { notice = result ?: "Text sent" }
         }, "guest-type-text").start()
     }
+
+    /** The library imports live with the transfer: they are the last step of a send. */
+    override fun addToMusic(stagingId: String, cancelled: () -> Boolean): Import = importMusic(engine, stagingId, cancelled)
+
+    override fun addToPhoto(stagingId: String, cancelled: () -> Boolean): Import = importPhoto(engine, stagingId, cancelled)
 
     /** Open an installed app through the guest agent and SpringBoard, waiting for its definitive result. */
     private fun launchGuestApp(bundleId: String): String? {

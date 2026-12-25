@@ -147,7 +147,7 @@ def validate(profile, allow_dirty=False, *, storage=None):
 def load_profile(path, *, storage=None):
     value = read_json(path, storage=storage)
     if value.get("format") != FORMAT or value.get("version") != VERSION:
-        raise SetupError("Choose a LightTouch Linux profile (version 1). Raw QEMU/Mac boot arguments need conversion first.")
+        raise SetupError("Choose a Chestnut Linux profile (version 1). Raw QEMU/Mac boot arguments need conversion first.")
     allowed = {"format", "version", "id", "name", "base", "state", "guest_package", "bootrom", "audio"}
     if set(value) - allowed:
         raise SetupError("Unsupported profile fields: " + ", ".join(sorted(set(value) - allowed)))

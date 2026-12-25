@@ -1,4 +1,4 @@
-//! What LightTouch knows about iOS firmware: the built-in catalog, downloading IPSWs and boot ROMs, and choosing
+//! What Chestnut knows about iOS firmware: the built-in catalog, downloading IPSWs and boot ROMs, and choosing
 //! guest tools for a device, the Legacy Store, and checking IPAs. No UI code.
 pub mod catalog;
 pub mod download;

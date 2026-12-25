@@ -148,7 +148,7 @@ typedef struct {
     /* The file to write (made as path.partial, renamed when complete), or NULL to write to fd instead. */
     const char *path;
     int32_t fd;
-    /* Who exported it, for the manifest ("LightTouch 0.0.15 (Android)"). */
+    /* Who exported it, for the manifest ("Chestnut 0.0.15 (Android)"). */
     const char *app;
 } lt_export_config;
 lt_status lt_library_export(lt_library *, const lt_export_config *, lt_import_phase_fn, void *, lt_error *);
@@ -493,7 +493,24 @@ typedef enum {
      * instead of tapping icons. */
     LT_GUEST_LAUNCH_APP = 11,
     /* No argument; output "locked=0|1 passcode=0|1": whether the lock screen is up (benchmarks unlock until 0). */
-    LT_GUEST_LOCK_STATUS = 12
+    LT_GUEST_LOCK_STATUS = 12,
+    /* argument: a staging id ([A-Za-z0-9._-], at most 128, not starting with '.'). The host has
+     * uploaded a track and its metadata.plist into /var/mobile/Media/LightTouch/<id>/; the runtime
+     * turns the id into the guest helper's own argv (guest package's itmedia, run through the agent's
+     * spawn, which needs no /bin/sh -- a stock guest has no shell, and exec answered -ENOENT there).
+     * itmedia imports through iOS's MusicLibrary, so the device writes its library and artwork
+     * databases itself and the host never writes iTunesDB. Answers "" on success or the refusal. Audio only
+     * (m4a/mp3/wav songs): Photos needs no agent, its files go to DCIM. Guest packages without
+     * itmedia (the iPad family) answer LT_UNSUPPORTED. */
+    LT_GUEST_IMPORT_MEDIA = 13,
+    /* argument: a staging id ([A-Za-z0-9._-], at most 128, not starting with '.'). The host has
+     * uploaded a picture as /var/mobile/Media/LightTouch/<id>/image.jpg; the runtime spawns the
+     * guest package's itphoto with that id, and it asks iOS's own photo library to save the picture
+     * to Saved Photos (PLCameraAlbum on 3.1/3.2, ALAssetsLibrary from 4.0), so Photos shows it at
+     * once without the host writing a database or the library needing a restart. Answers "" on
+     * success, "unsupported" for a package without the tool, else the library's refusal. JPEG only:
+     * itphoto reads baseline 8-bit JPEG up to 2048 pixels per side. */
+    LT_GUEST_IMPORT_PHOTO = 14
 } lt_guest_operation;
 typedef struct {
     uint32_t size, version;

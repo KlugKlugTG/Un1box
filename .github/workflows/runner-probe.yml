@@ -1,0 +1,85 @@
+name: Runner probe (temporary)
+
+# Which hosted macOS images can actually get a machine for this repository right now?
+# Every job is the same three commands, so the only difference is the image label.
+on:
+  # Manual only: push it as-is when a macOS job will not start, and the label that gets a machine
+  # within minutes is the one to build on. It reads the same queue the real build reads.
+  workflow_dispatch:
+
+concurrency:
+  group: runner-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-15:
+    name: probe macos-15
+    runs-on: macos-15
+    timeout-minutes: 6
+    steps:
+      - run: |
+          date -u
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcrun ld -v
+
+  macos-26:
+    name: probe macos-26
+    runs-on: macos-26
+    timeout-minutes: 6
+    steps:
+      - run: |
+          date -u
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcrun ld -v
+
+  macos-15-intel:
+    name: probe macos-15-intel
+    runs-on: macos-15-intel
+    timeout-minutes: 8
+    steps:
+      - run: |
+          date -u
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcrun ld -v
+
+  macos-14:
+    name: probe macos-14
+    runs-on: macos-14
+    timeout-minutes: 8
+    steps:
+      - run: |
+          date -u
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcrun ld -v
+
+  xcode-27:
+    name: probe xcode-27
+    runs-on: xcode-27
+    timeout-minutes: 6
+    steps:
+      - run: |
+          date -u
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcrun ld -v
+
+  xcode-27-xlarge:
+    name: probe xcode-27-xlarge
+    runs-on: xcode-27-xlarge
+    timeout-minutes: 6
+    steps:
+      - run: |
+          date -u
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcrun ld -v

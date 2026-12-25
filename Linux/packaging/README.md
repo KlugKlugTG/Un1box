@@ -43,7 +43,7 @@ The complete list must also include `usr/lib/lighttouch/libqemu-arm.so`,
 `usr/bin/python3`, `usr/lib/python3.9/` stdlib/extension modules including tkinter
 and `_tkinter`, Tcl/Tk scripts under `usr/share/tcltk/{tcl8.6,tk8.6}`, required shared
 libraries under `usr/lib/`, license texts and
-`usr/share/licenses/LightTouch/SOURCE.txt` with the matching source/rebuild notice.
+`usr/share/licenses/Chestnut/SOURCE.txt` with the matching source/rebuild notice.
 Resolve source symlinks before auditing. Do not use broad copies of `/usr`, HOME,
 SDKs or private asset directories. Python's encoding modules and extension-module
 runtime dependencies are required; the few mandatory-file checks are a minimum,
@@ -53,7 +53,7 @@ an assertion of legal source completeness or runtime qualification.
 ```sh
 /usr/bin/python3 Linux/packaging/stage-appimage.py \
   --manifest /private/audited-runtime-inputs.json \
-  --output /private/package/LightTouch.AppDir
+  --output /private/package/Chestnut.AppDir
 ```
 
 The stage verifies SHA-256 before and after copying, rejects private guest asset
@@ -66,10 +66,10 @@ Use `seal-appimage.py` with its hash-pinned tool and runtime to seal the AppDir:
 
 ```sh
 python3 Linux/packaging/seal-appimage.py \
-  --appdir /private/package/LightTouch.AppDir \
+  --appdir /private/package/Chestnut.AppDir \
   --tool /private/tools/appimagetool-x86_64.AppImage \
   --runtime /private/tools/runtime-x86_64 \
-  --output /private/package/LightTouch-x86_64.AppImage \
+  --output /private/package/Chestnut-x86_64.AppImage \
   --evidence /private/package/seal-01
 ```
 
@@ -96,7 +96,7 @@ default is unchanged.
 
 ```sh
 python3 Linux/packaging/run-bounded-build.py \
-  --app /absolute/committed/LightTouch \
+  --app /absolute/committed/Chestnut \
   --qemu /absolute/committed/qemu-ios \
   --output /private/build-products \
   --evidence /private/build-products/attempt-01 \

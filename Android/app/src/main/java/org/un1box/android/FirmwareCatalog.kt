@@ -23,7 +23,7 @@ internal data class CatalogFirmware(
     val label get() = if (prerelease.isEmpty()) version else "$version $prerelease"
     val fileName get() = "${productType}_${version}_${build}_Restore.ipsw"
     val support get() = when {
-        board in doesntStartBoards -> Support.DOESNT_START
+        board in firstGenerationBoards -> Support.TESTED
         id in slowFirmwares -> Support.TESTED_SLOW
         id in testedFirmwares -> Support.TESTED
         status == "available" || status == "experimental" -> Support.EXPERIMENTAL
@@ -43,7 +43,6 @@ internal enum class Support(val label: String, val detail: String) {
     TESTED_SLOW("Tested, slow", "Checked on Un1box for Android, but slower than the iPod touch 2G on iOS 3.1.3."),
     EXPERIMENTAL("Experimental", "Starts in Light Touch for Mac's checks; not yet checked on Un1box for Android."),
     UNTESTED("Untested", "Nobody has tried these yet. They may not start."),
-    DOESNT_START("Doesn't start yet", "Stops at a white screen after it's set up. Not fixed yet."),
     ;
     val tested get() = this == TESTED || this == TESTED_SLOW
 }
@@ -62,10 +61,11 @@ internal val testedFirmwares = setOf(
 internal val workingFirmwares = setOf("n42ap-14G61")
 
 /**
- * Boards that stop at a white screen after preparation, whatever the catalog calls them: the S5L8900's iBoot never
- * boots the kernel. Upstream LightTouch rechecked this on 2026-11-01; Un1box has not run them itself.
+ * The first generation, whose iPhone OS 1 systems boot and run on Un1box: the iPod touch 1G and the original
+ * iPhone (S5L8900). Upstream used to report a white screen here; that is gone, checked on a phone 2026-12-23,
+ * so every version of theirs the catalog carries is Tested whatever the catalog says of it.
  */
-internal val doesntStartBoards = setOf("n45ap", "m68ap")  // iPod touch 1G, original iPhone
+internal val firstGenerationBoards = setOf("n45ap", "m68ap")
 
 /** The firmware to pick first: the fastest and most complete on phones. */
 internal const val recommendedFirmware = "n72ap-7E18"

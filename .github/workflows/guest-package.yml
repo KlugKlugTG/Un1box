@@ -1,8 +1,10 @@
 name: Build iOS guest packages
 
 # This workflow builds armv6.itpack, armv7.itpack and the full guest-tools set. It does not build the Android APK or QEMU.
-# The default engine revision is pinned with the Android workflow: its patch stack
-# must be rebased before either default is advanced to a newer perf revision.
+# The default engine revision is pinned with the Android workflow, at the head of
+# the fork's `perf` branch this patch stack was rebased onto: advancing either
+# default means rebasing ci/engine-patches, bumping the guest serial in
+# contrib/guest-package/VERSION and rebuilding the packages.
 
 on:
   pull_request:
@@ -20,14 +22,29 @@ on:
       engine_ref:
         description: Engine branch, tag or commit
         required: true
-        default: 1955aea6930119c34b968c0596dc3cd72d67e839
+        default: 7d0501f050b1e6ae69ffafc75b477335347eb567
+      runner:
+        description: >-
+          Runner to build on. xcode-27 is GitHub's hosted macOS 27 image (the only hosted one with
+          Xcode 27); macos-26 and macos-15 have Xcode 26 and fail the toolchain check; a self-hosted
+          label works if that Mac has Xcode 27.1.
+        required: true
+        default: xcode-27
+      xcode:
+        description: Xcode version on the runner, e.g. 27.1 (empty uses the runner's default)
+        required: false
+        default: ''
 
 permissions:
   contents: read
 
 concurrency:
-  group: guest-package-${{ github.ref }}
-  cancel-in-progress: false
+  # One build per pull request: a new commit cancels the one it supersedes, because the packages are
+  # per commit and the older output can never be used. A manual run gets a group of its own, so
+  # pressing "Run workflow" again never kills the build that is already running or waiting -- losing
+  # a place in the macOS queue is the one thing this workflow cannot afford.
+  group: guest-package-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   confirm:
@@ -45,18 +62,51 @@ jobs:
     name: Build guest itpacks only
     needs: confirm
     if: always() && needs.confirm.result != 'failure' && needs.confirm.result != 'cancelled'
-    # Xcode 27.1's linker emits no lazy binds; the legacy iOS linker rewrite rejects those from Xcode 26.
-    runs-on: xcode-27
+    # The guest binaries need Xcode 27.1's ld, and no other hosted image has it. Xcode 26's linker
+    # calls other images through lazy stubs (__picsymbolstub4/__stub_helper), which
+    # `machotool mkold --legacy` refuses with "has lazy binds" -- and an OpenGLES built that way
+    # crash-loops SpringBoard on the guest (contrib/armv6-toolchain/README.md, "Command Line Tools
+    # alone"). GitHub's `xcode-27` image is macOS 27 with 27.1 as its default Xcode; the check below
+    # turns a wrong runner into a one-minute failure instead of a ninety-minute one.
+    runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.runner || 'xcode-27' }}
     timeout-minutes: 120
     env:
       ENGINE_REPO: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_repository || 'KlugKlugTG/qemu-ios' }}
-      ENGINE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_ref || '1955aea6930119c34b968c0596dc3cd72d67e839' }}
+      ENGINE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_ref || '7d0501f050b1e6ae69ffafc75b477335347eb567' }}
       GH_TOKEN: ${{ github.token }}
-      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
 
     steps:
       - name: Check out Un1box and the patch series
         uses: actions/checkout@v4
+
+      - name: Select the Xcode to build with
+        if: github.event_name == 'workflow_dispatch' && inputs.xcode != ''
+        run: |
+          set -euo pipefail
+          app="/Applications/Xcode_${{ inputs.xcode }}.app"
+          if [ ! -d "$app" ]; then
+            echo "::error::This runner has no $app. It has: $(ls -d /Applications/Xcode*.app 2>/dev/null | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "DEVELOPER_DIR=$app/Contents/Developer" >> "$GITHUB_ENV"
+
+      - name: Check the runner's toolchain
+        run: |
+          set -euo pipefail
+          echo "runner: $(uname -m) $(sw_vers -productVersion)"
+          ls -d /Applications/Xcode*.app | sort | tr '\n' ' '; echo
+          echo "selected: $(xcode-select -p)"
+          xcodebuild -version
+          xcrun ld -v
+          xcode="$(xcodebuild -version | sed -nE 's/^Xcode ([0-9][0-9.]*).*/\1/p')"
+          major="${xcode%%.*}"
+          minor="$(printf '%s' "${xcode#*.}" | cut -d. -f1)"
+          if [ -z "$xcode" ] || [ "${major:-0}" -lt 27 ] ||
+             { [ "${major:-0}" -eq 27 ] && [ "${minor:-0}" -lt 1 ]; }; then
+            echo "::error::This runner builds with Xcode ${xcode:-unknown}, and the guest binaries need 27.1's ld. Xcode 26 links through lazy stubs (__picsymbolstub4/__stub_helper), which machotool mkold refuses with \"has lazy binds\", and the OpenGLES it produces crash-loops SpringBoard on the guest (contrib/armv6-toolchain/README.md). Run this on xcode-27 (GitHub's macOS 27 image, whose default Xcode is 27.1), or on a self-hosted Mac with Xcode 27.1 selected."
+            exit 1
+          fi
+          echo "Xcode $xcode: its linker is the one the legacy armv6 link needs"
 
       - name: Check engine patch defaults
         run: python3 tests/engine-patches/run.py
@@ -76,6 +126,7 @@ jobs:
           key: guest-sdk-archives-7ccc15923bc9be1a-2098e67e2a026abf
 
       - name: Download and verify the iOS 3.1.3 and 3.2 SDKs
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/guest-sdk-archives" "$RUNNER_TEMP/guest-sdks"
@@ -95,23 +146,52 @@ jobs:
           git -C qemu-ios apply "$GITHUB_WORKSPACE"/ci/engine-patches/*.patch
 
       - name: Prepare the guest build tools
+        timeout-minutes: 20
         run: |
-          xcodebuild -version
           xcrun --find clang
-          xcrun ld -v
           if ! command -v ldid >/dev/null; then brew install ldid; fi
           if ! command -v jq >/dev/null; then brew install jq; fi
 
-      - name: Build guest packages serial 49 and export guest tools
+      - name: Check the armv7 media helpers first
+        # The two helpers the armv7 families were missing build in a minute, and everything else in
+        # this job builds for an hour: a failure here is reported before the long part starts, and
+        # its log goes into an annotation (the raw step log is not reachable from outside Actions).
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/media-armv7"
+          LOG="$RUNNER_TEMP/media-armv7.log"
+          rm -rf "$OUT"
+          if ARMV6_SDK="$RUNNER_TEMP/guest-sdks/iPhoneOS3.1.3.sdk" \
+             IPAD_SDK="$RUNNER_TEMP/guest-sdks/iPhoneOS3.2.sdk" \
+             bash qemu-ios/contrib/it-media/build-armv7.sh "$OUT" >"$LOG" 2>&1; then
+            file "$OUT/itmedia" "$OUT/itphoto"
+            exit 0
+          fi
+          cat "$LOG"
+          tail="$(python3 - "$LOG" <<'PY'
+          import pathlib, sys
+          text = pathlib.Path(sys.argv[1]).read_text(errors="replace")[-5000:]
+          print(text.replace("%", "%25").replace("\r", "").replace("\n", "%0A"))
+          PY
+          )"
+          echo "::error title=it-media/build-armv7.sh failed::$tail"
+          exit 1
+
+      - name: Build guest packages serial 61 and export guest tools
+        timeout-minutes: 90
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/guest-package"
           EXPORT="$RUNNER_TEMP/guest-export"
           rm -rf "$OUT" "$EXPORT"
           mkdir -p "$OUT/guest-tools"
-          if ! ARMV6_SDK="$RUNNER_TEMP/guest-sdks/iPhoneOS3.1.3.sdk" \
-               IPAD_SDK="$RUNNER_TEMP/guest-sdks/iPhoneOS3.2.sdk" \
-               bash qemu-ios/contrib/export-guest-artifacts.sh "$EXPORT"; then
+          # scripts/run-cancellable.sh gives the build its own process group: a cancelled job stops
+          # every compiler it started, instead of leaving them running on the runner.
+          if ! scripts/run-cancellable.sh \
+               env ARMV6_SDK="$RUNNER_TEMP/guest-sdks/iPhoneOS3.1.3.sdk" \
+                   IPAD_SDK="$RUNNER_TEMP/guest-sdks/iPhoneOS3.2.sdk" \
+                   bash qemu-ios/contrib/export-guest-artifacts.sh "$EXPORT"; then
             [ -f "$EXPORT/build.log" ] && tail -200 "$EXPORT/build.log" || true
             exit 1
           fi
@@ -122,12 +202,20 @@ jobs:
               echo "::group::${component_log##*/}"
               tail -200 "$component_log"
               echo '::endgroup::'
+              # The raw log is outside this runner; an annotation is what the outside can read.
+              tail="$(python3 - "$component_log" <<'PY'
+              import pathlib, sys
+              text = pathlib.Path(sys.argv[1]).read_text(errors="replace")[-3000:]
+              print(text.replace("%", "%25").replace("\r", "").replace("\n", "%0A"))
+              PY
+              )"
+              echo "::error title=${component_log##*/}::$tail"
             done
             echo '::error::guest package build emitted warnings; refusing to upload partial packages'
             exit 1
           fi
-          test "$(sed -n 's/^serial //p' qemu-ios/contrib/guest-package/VERSION)" = 49
-          grep -E 'armv6 serial 49|armv7 serial 49|serial 49' "$EXPORT/build.log"
+          test "$(sed -n 's/^serial //p' qemu-ios/contrib/guest-package/VERSION)" = 61
+          grep -E 'armv6 serial 61|armv7 serial 61|serial 61' "$EXPORT/build.log"
           git -C qemu-ios rev-parse HEAD > "$OUT/ENGINE_REVISION"
           cp -a "$EXPORT/ipad-guest-tools/." "$OUT/guest-tools/"
           cp -p "$OUT/guest-tools/armv6.itpack" "$OUT/armv6.itpack"
@@ -144,9 +232,10 @@ jobs:
           shasum -a 256 "$OUT/armv6.itpack" "$OUT/armv7.itpack" | tee "$OUT/SHA256SUMS"
 
       - name: Upload only the guest packages
+        timeout-minutes: 15
         uses: actions/upload-artifact@v4
         with:
-          name: Un1box-guest-packages-49
+          name: Un1box-guest-packages-61
           path: |
             ${{ runner.temp }}/guest-package/armv6.itpack
             ${{ runner.temp }}/guest-package/armv7.itpack

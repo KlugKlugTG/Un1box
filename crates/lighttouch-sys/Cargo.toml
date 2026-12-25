@@ -1,6 +1,6 @@
 [package]
 name = "lighttouch-sys"
-description = "Raw bindings to the shared LightTouch C++ core (Portable/), compiled from source"
+description = "Raw bindings to the shared Chestnut C++ core (Portable/), compiled from source"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

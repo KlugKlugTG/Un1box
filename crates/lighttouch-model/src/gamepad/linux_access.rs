@@ -10,7 +10,7 @@
 /// Where the rule goes. Before 73-seat-late.rules, which applies `uaccess`.
 pub const RULES_PATH: &str = "/etc/udev/rules.d/70-lighttouch-controllers.rules";
 
-pub const RULES: &str = r#"# Added by LightTouch so the person signed in here can read Switch and PlayStation
+pub const RULES: &str = r#"# Added by Chestnut so the person signed in here can read Switch and PlayStation
 # controllers' motion sensors, as Steam's rules allow. Delete this file to undo.
 # Raw HID over USB and Bluetooth: Nintendo 057e, Sony 054c.
 KERNEL=="hidraw*", ATTRS{idVendor}=="057e", TAG+="uaccess"
@@ -62,7 +62,7 @@ pub fn install() -> Result<(), String> {
         .ok_or("This system has no pkexec to ask for your password: run the commands shown under ? yourself")?;
     let output = std::process::Command::new(pkexec)
         .args(["/bin/sh", "-c", &script()])
-        // The AppImage's library path is for LightTouch, not the system's tools.
+        // The AppImage's library path is for Chestnut, not the system's tools.
         .env_remove("LD_LIBRARY_PATH")
         .env_remove("LD_PRELOAD")
         .stdin(std::process::Stdio::null())

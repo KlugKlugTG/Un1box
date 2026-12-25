@@ -431,7 +431,7 @@ def main():
                     relative = "@loader_path/" + os.path.relpath(target, local.parent)
                     subprocess.run(["install_name_tool", "-change", install, relative, str(local)], check=True)
 
-            launcher = contents / "MacOS/LightTouch"
+            launcher = contents / "MacOS/Chestnut"
             launcher.write_text('''#!/bin/sh
 set -eu
 LIGHTTOUCH_CONTENTS="$(CDPATH= cd -P "$(dirname "$0")/.." && pwd)"
@@ -444,8 +444,8 @@ unset TCL_LIBRARY TK_LIBRARY TCLLIBPATH PYTHONUSERBASE PYTHONPLATLIBDIR
 exec "$PYTHONHOME/bin/python3" -B -s "$LIGHTTOUCH_CONTENTS/Resources/launcher.py" "$@"
 ''')
             launcher.chmod(0o755)
-            info = {"CFBundleExecutable": "LightTouch", "CFBundleIdentifier": "org.lighttouch.shared-desktop",
-                    "CFBundleName": "LightTouch Shared Desktop", "CFBundlePackageType": "APPL",
+            info = {"CFBundleExecutable": "Chestnut", "CFBundleIdentifier": "org.lighttouch.shared-desktop",
+                    "CFBundleName": "Chestnut Shared Desktop", "CFBundlePackageType": "APPL",
                     "CFBundleVersion": "1", "CFBundleShortVersionString": "0.1", "LSMinimumSystemVersion": minimum_macos(minimum_versions.values()),
                     "NSHighResolutionCapable": True, "NSSupportsAutomaticGraphicsSwitching": True}
             (contents / "Info.plist").write_bytes(plistlib.dumps(info))

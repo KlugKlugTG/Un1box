@@ -12,6 +12,12 @@ require(shutdownGraceMs > 0)
 // A normal build carries neither and prepares stock systems. The recipes that don't take the option
 // say so themselves (N45's: "the jailbreak option needs iPhone OS 2.0 or later"; N72's: "no jailbreak on the iPod touch 2G yet").
 val jailbreak = providers.gradleProperty("jailbreak").orElse("false").get().toBoolean()
+// -PappVersion=9.1 is the number this build calls itself: Settings' About row, the logs, a profile and the
+// store's user agent all read BuildConfig.VERSION_NAME. The perf workflow passes its `app_version` input, so a
+// run carries the version a person asked for; without one the fork's own line stands. Upstream's Chestnut
+// version (0.0.15) is not this app's version, and a release build overrides this with its own tag.
+val appVersion = providers.gradleProperty("appVersion").orElse("9.0").get()
+require(appVersion.isNotBlank()) { "appVersion must not be blank" }
 val gitCommit = providers.exec { commandLine("git", "-C", rootProject.projectDir.parentFile.absolutePath, "rev-parse", "--short", "HEAD") }
     .standardOutput.asText.map { it.trim() }.orElse("").get()
 android {
@@ -27,10 +33,11 @@ android {
         if (jailbreak) applicationIdSuffix = ".jb"
         minSdk = 29
         targetSdk = 35
+        // A fixed code so successive builds update each other in place; the name is what changes.
         versionCode = 15
         // Which build is running, in Settings and in a profile: the jailbreak app id already tells them
-        // apart, and this is what a person reads off the phone.
-        versionName = "0.0.15" + (if (jailbreak) "-jailbreak" else "")
+        // apart, and this is what a person reads off the phone ("Un1box 9.1").
+        versionName = appVersion + (if (jailbreak) "-jailbreak" else "")
         // The launcher label, through a resource because a manifest string cannot be renamed per build:
         // two "Un1box" icons side by side would be a guess, not a choice.
         resValue("string", "app_name", if (jailbreak) "Un1box JB" else "Un1box")

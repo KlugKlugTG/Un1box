@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -29,7 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-enum class Screen { LOADING, SETUP, HOME, FULLSCREEN, SETTINGS, CARRIER, SCREEN_SCALING, STORE, JAILBREAK, HITCH, DETAILS }
+enum class Screen { LOADING, SETUP, HOME, FULLSCREEN, SETTINGS, CARRIER, SCREEN_SCALING, STORE, JAILBREAK, CUSTOMIZATION, HITCH, DETAILS }
 
 /** What the screens read from and ask of the activity, which owns the worker and its lifecycle. */
 interface GuestHost {
@@ -52,6 +53,8 @@ interface GuestHost {
     val storeInstalling: Boolean
     /** The engine can save this guest's state (Save & Stop); false until supported on this host. */
     val canSaveState: Boolean
+    /** The running guest's usbmux socket, or "" while none is up: the guestServices helpers talk over it. */
+    val guestSocket: String
     fun dismissError()
     fun start()
     fun recover()
@@ -62,6 +65,12 @@ interface GuestHost {
     fun button(id: Int, down: Boolean)
     /** Type host-keyboard text into the guest's currently focused iOS field. */
     fun typeText(text: String)
+    /** Add the track staged as [stagingId] to the guest's Music library, through the guest agent:
+     *  taken when iOS took it, else why not. Called off the main thread. */
+    fun addToMusic(stagingId: String, cancelled: () -> Boolean): Import
+
+    /** Save the picture staged as [stagingId] to the guest's Saved Photos, the same way. */
+    fun addToPhoto(stagingId: String, cancelled: () -> Boolean): Import
     /** Fake drives for the fullscreen menu: "" when the engine queued the write, else what to show. */
     fun setBattery(level: Int, charging: Int): String
     fun fakeCall(number: String): String
@@ -171,12 +180,16 @@ internal fun ErrorBanner(message: String, onDismiss: () -> Unit, modifier: Modif
 internal fun ScreenAction(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, tag: String? = null) {
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(64.dp).clip(CircleShape)
-            .drawBehind {
-                drawCircle(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.32f), Color.White.copy(alpha = 0.06f))))
-                drawCircle(Color.White.copy(alpha = 0.45f), radius = size.minDimension * 0.46f,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(1.2f))
-                drawCircle(Color.White.copy(alpha = 0.55f), radius = size.minDimension * 0.49f,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
+            .drawWithCache {
+                val disc = Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.32f), Color.White.copy(alpha = 0.06f)))
+                onDrawBehind {
+                    drawCircle(disc)
+                    drawCircle(Color.White.copy(alpha = 0.45f), radius = size.minDimension * 0.46f,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1.2f))
+                    drawCircle(Color.White.copy(alpha = 0.55f), radius = size.minDimension * 0.49f,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(1f))
+                }
             }
             .clickable(onClick = onClick).then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {

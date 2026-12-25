@@ -292,7 +292,7 @@ mod tests {
             scaling: Scaling::PixelPerfect,
             integer_scale: 3,
             real_size: RealSize::All,
-            library: Some(PathBuf::from("/media/games/LightTouch")),
+            library: Some(PathBuf::from("/media/games/Chestnut")),
             ..Default::default()
         };
         s.save(&path).unwrap();
@@ -302,7 +302,7 @@ mod tests {
         assert_eq!(value["ipad_real_size"], true);
         let back = Settings::load(&path);
         assert_eq!((back.scaling, back.integer_scale, back.real_size), (Scaling::PixelPerfect, 3, RealSize::All));
-        assert_eq!(back.library.as_deref(), Some(Path::new("/media/games/LightTouch")));
+        assert_eq!(back.library.as_deref(), Some(Path::new("/media/games/Chestnut")));
         // A choice from a newer version leaves the rest of the file alone.
         let newer = r#"{"theme":"light","screen_scaling":"hologram","real_size":"some","library":7}"#;
         let s = Settings::parse(newer).unwrap();

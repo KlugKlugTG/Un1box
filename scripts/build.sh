@@ -203,6 +203,8 @@ build_android() {
     local tools="${LT_GUEST_TOOLS:-$OUT/firmware-tools}" guest=()
     if [ -f "$tools/armv6.itpack" ] && [ -f "$tools/armv7.itpack" ] && [ -f "$tools/it_seal" ]; then guest=(-PguestToolsDir="$tools")
     else echo "warning: no guest packages and helpers in $tools (scripts/build.sh firmware-tools, or set LT_GUEST_TOOLS); the APK will carry no guest tools" >&2; fi
+    # The version name the APK carries; unset, the Gradle default (this fork's own line, 9.0) stands.
+    local ver=(); [ -n "${LT_APP_VERSION:-}" ] && ver=(-PappVersion="$LT_APP_VERSION")
     # A non-debuggable build runs lint-vital, which needs an artifact the offline Gradle cache lacks.
     local lint=() offline=(--offline)
     [ "${LT_GRADLE_OFFLINE:-true}" = false ] && offline=()   # CI: Gradle downloads what it needs
@@ -221,7 +223,7 @@ build_android() {
         -PangleArm64Notices="$angle/notices" \
         -PangleArm64ManifestSha256=3abde58ea5d9863453b12e3d7f67eff7c96ee989fbcfa4c00a16859cfd694945 \
         -PangleArm64NoticesSha256=63d2221b0fab9bff7788dc0c4e9a94c74079b3ab5ed3c09bd3ef72c909d1f924 \
-        -Pdebuggable="$LT_DEBUGGABLE" -Pprofileable="$LT_PROFILEABLE" -Pjailbreak="$LT_JAILBREAK" "${guest[@]}" "${lint[@]}" "${ANDROID_TASK:-:app:assembleDebug}" > "$OBJ/android-gradle.out" 2>&1) ||
+        -Pdebuggable="$LT_DEBUGGABLE" -Pprofileable="$LT_PROFILEABLE" -Pjailbreak="$LT_JAILBREAK" "${ver[@]}" "${guest[@]}" "${lint[@]}" "${ANDROID_TASK:-:app:assembleDebug}" > "$OBJ/android-gradle.out" 2>&1) ||
         { grep -A12 "What went wrong" "$OBJ/android-gradle.out" >&2 || tail -30 "$OBJ/android-gradle.out" >&2; exit 1; }
     [ -n "${ANDROID_TASK:-}" ] && { grep -E "tests completed|BUILD" "$OBJ/android-gradle.out" || true; return; }
     cp "$OBJ/android-gradle/app/outputs/apk/debug/app-debug.apk" "$OUT/android/Un1box-debug.apk"

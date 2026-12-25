@@ -9,10 +9,21 @@
 //!
 //! Substrate (MobileSubstrate 0.9.7114 and its Safe Mode extension) comes as Legacy iOS Kit adds it: cydiasubstrate.tar
 //! puts its .debs in Cydia's AutoInstall folder, which the Startup job installs with dpkg on the first boot. It goes
-//! on 3.x to 6.x; 7.x gets none (its root stays read-only, and its install script starts Substrate only from
-//! /etc/rc.d, which only a jailbreak's untether runs). On 3.x Cydia HTTPatch (cydiahttpatch.tar) points Cydia at
-//! http, as 3.x's TLS can't reach its repositories. Patcyh, which freeze.tar carries for iOS 8.3 and later, comes
-//! out, as Legacy iOS Kit takes it out below 8.3: with Substrate it would load into installd beside AppSync.
+//! on 3.x to 6.x; 7.x gets none (its install script starts Substrate only from /etc/rc.d, which only a jailbreak's
+//! untether runs). On 3.x Cydia HTTPatch (cydiahttpatch.tar) points Cydia at http, as 3.x's TLS can't reach its
+//! repositories. Patcyh, which freeze.tar carries for iOS 8.3 and later, comes out, as Legacy iOS Kit takes it out
+//! below 8.3: with Substrate it would load into installd beside AppSync.
+//!
+//! 7.x takes the era's untether as well: Pangu's axe from 7.1, what evasi0n7 left on 7.0, extracted over the
+//! firmware's own files rather than kept beside them, because the three files it carries are patches of them. Cydia,
+//! apt and dpkg install a .deb the same way they always did; what 7.x changed is that the code they write is checked
+//! by the system's own signature library before it runs, and that library is the first of the three:
+//! /usr/lib/libmis.dylib, patched, so amfid, installd and securityd are answered yes. The second,
+//! System/Library/Caches/com.apple.xpcd/xpcd_cache.dylib, is what launchd loads into every XPC service it starts, so
+//! the same patcher is inside amfid before it is asked anything (the iPod's own one is the variant its family takes).
+//! The third is the marker that makes dyld prefer a dylib's file over the copy the shared cache holds, which is how
+//! the patched libmis is seen at all. The daemon that comes with them (io.pangu.axe.untether,
+//! com.evad3rs.evasi0n7.untether) runs once at each boot, as on a real unit.
 //!
 //! Cydia's default sources are seeded as its own migration reads them (/var/lib/cydia/metadata.plist, Version 1, so
 //! its first launch adds none of its own): BigBoss, and ModMyi and ZodTTD at the archives SaurikIT serves them from
@@ -54,11 +65,28 @@ pub struct Cydia {
 
 pub const SOURCE: &str =
     "https://raw.githubusercontent.com/LukeZGD/Legacy-iOS-Kit/4b0a582f4d53e105be373b495734c8ed639fd634/resources/jailbreak/";
-/// The bootstrap, then what Legacy iOS Kit adds beside it: Substrate and Cydia HTTPatch. (name, SHA-1)
-pub const FILES: [(&str, &str); 3] = [
+/// The bootstrap, then what Legacy iOS Kit adds beside it: Substrate and Cydia HTTPatch, then the two 7.x untethers
+/// (Pangu's axe from 7.1, evasi0n7's from 7.0). (name, SHA-1)
+pub const FILES: [(&str, &str); 5] = [
     ("freeze.tar.gz", "c943e5ece72b7b71da589c22663a8f9b3b3d1190"),
     ("cydiasubstrate.tar", "264f47938acc09e6cc2890a3cc7c7988a6822da3"),
     ("cydiahttpatch.tar", "3a1302c6294fe290c6d52186dd4fe56cda7fd661"),
+    ("panguaxe.tar", "a90041dd38c56f9440be8ad24d074d947032e797"),
+    ("evasi0n7-untether.tar", "552e1b0c1fd7726ee7fb71a02dacee28af7f4bbb"),
+];
+/// The 7.x untether archives' indexes in [`FILES`], by the version that takes each.
+pub const PANGUAXE: usize = 3;
+pub const EVASI0N7: usize = 4;
+/// The untether's xpcd cache: launchd loads it into every XPC service it starts. The iPhone's variant is what a
+/// device that is not an iPod takes; an iPod's is the smaller one, under its own name in the same archive.
+pub const XPCD: &str = "System/Library/Caches/com.apple.xpcd/xpcd_cache.dylib";
+pub const XPCD_IPOD: &str = "System/Library/Caches/com.apple.xpcd/xpcd_cache.ipod.dylib";
+/// The files the untether writes over the firmware's own (the rest of it is new beside them). The system volume's
+/// copy is the one the guest runs, and the marker is what makes dyld look at the file instead of the shared cache.
+pub const UNTETHER_OVERLAYS: [&str; 3] = [
+    "usr/lib/libmis.dylib",
+    XPCD,
+    "System/Library/Caches/com.apple.dyld/enable-dylibs-to-override-cache",
 ];
 pub const NAME: &str = FILES[0].0;
 pub const NO_STASH: &str = ".cydia_no_stash";
@@ -123,7 +151,7 @@ pub fn bootstrap_with(dir: &Path, download: &dyn Fn(&str, &Path) -> Result<()>, 
 pub fn download(url: &str, to: &Path) -> Result<()> {
     use std::time::Duration;
     let agent: ureq::Agent = ureq::Agent::config_builder()
-        .user_agent(concat!("LightTouch-firmwarekit/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Chestnut-firmwarekit/", env!("CARGO_PKG_VERSION")))
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_recv_response(Some(Duration::from_secs(60)))
         .https_only(true)
@@ -154,10 +182,16 @@ fn sha1_file(path: &Path) -> Result<String> {
 /// 2G's guest helpers): it_typein, where the volume has it, loads into SpringBoard as a Substrate extension instead of
 /// through SpringBoard's DYLD_INSERT_LIBRARIES: 3.x hands that variable on to the apps SpringBoard launches, and cydo
 /// (Cydia's root helper) refuses a parent whose job has any DYLD_ variable, so Cydia could neither install nor link
-/// its sources.
-pub fn install_jailbreak(system: &mut Editor, bootstrap: &Path, typein_by_substrate: bool) -> Result<Jailbreak> {
+/// its sources. `product_type` ("iPhone3,1", "iPod4,1") picks the 7.x untether's xpcd cache variant: the iPhone's,
+/// unless the device is an iPod.
+pub fn install_jailbreak(
+    system: &mut Editor,
+    bootstrap: &Path,
+    typein_by_substrate: bool,
+    product_type: &str,
+) -> Result<Jailbreak> {
     let (afc2_line, afc2_root) = install_afc2(system)?;
-    let cydia = install_cydia(system, bootstrap)?;
+    let cydia = install_cydia(system, bootstrap, product_type)?;
     let mut root = afc2_root;
     root.extend(cydia.root);
     let typein = "usr/lib/it_typein.dylib";
@@ -324,11 +358,17 @@ fn excluded(path: &str) -> bool {
 }
 
 /// One member into the volume as `tar -xk` leaves it: anything already at its path (a dangling symlink too) is kept.
-fn extract(ed: &mut Editor, m: &Member) -> Result<()> {
-    if m.path.is_empty() || excluded(&m.path) || ed.lstat(&m.path)?.is_some() {
+/// The 7.x untether is the exception (`overlay`): its libmis and xpcd cache are patches of the firmware's files, so
+/// they are written over them, while its folders and its own programs are added as everything else is.
+fn extract(ed: &mut Editor, m: &Member, overlay: bool) -> Result<()> {
+    use tar::EntryType as T;
+    if m.path.is_empty() || excluded(&m.path) {
         return Ok(());
     }
-    use tar::EntryType as T;
+    let patched = m.kind == T::Regular || m.kind == T::Continuous;
+    if ed.lstat(&m.path)?.is_some() && !(overlay && patched) {
+        return Ok(());
+    }
     let perm = (m.mode & 0o1777 & !UMASK) as u16;
     let parent = |ed: &mut Editor| -> Result<()> {
         match m.path.rsplit_once('/') {
@@ -367,27 +407,37 @@ fn extract(ed: &mut Editor, m: &Member) -> Result<()> {
 /// the log line and the volume paths to make root's and mobile's: what it added, mobile's under
 /// /private/var/mobile, root's elsewhere (its symbolic links too). `modes`: the set-user-ID and set-group-ID files it
 /// added (cydo, su, login, passwd) with their archive modes, which tar, not run as root, doesn't restore.
-pub fn install_cydia(system: &mut Editor, bootstrap: &Path) -> Result<Cydia> {
+pub fn install_cydia(system: &mut Editor, bootstrap: &Path, product_type: &str) -> Result<Cydia> {
     let exists = |ed: &Editor, rel: &str| matches!(ed.lstat(rel), Ok(Some(_)));
     let is_link = |ed: &Editor, rel: &str| matches!(ed.lstat(rel), Ok(Some(m)) if m.kind == Kind::Symlink);
-    // Substrate on 3.x to 6.x, HTTPatch on 3.x
-    let major: u32 = plistedit::read(system, SYSTEM_VERSION)
+    // Substrate on 3.x to 6.x, HTTPatch on 3.x, and the 7.x untether: Pangu's axe from 7.1, evasi0n7's on 7.0.
+    let version = plistedit::read(system, SYSTEM_VERSION)
         .ok()
         .flatten()
         .and_then(|d| d.get("ProductVersion").and_then(Value::as_string).map(str::to_string))
-        .and_then(|v| v.split('.').next().and_then(|m| m.parse().ok()))
-        .unwrap_or(0);
+        .unwrap_or_default();
+    let mut numbers = version.split('.').map(|m| m.parse::<u32>().unwrap_or(0));
+    let major = numbers.next().unwrap_or(0);
+    let minor = numbers.next().unwrap_or(0);
+    let untether = match major {
+        7 if minor == 0 => Some(EVASI0N7),
+        7 => Some(PANGUAXE),
+        _ => None,
+    };
     let dir = bootstrap.parent().unwrap_or(Path::new(""));
-    let packages: Vec<PathBuf> = [(FILES[0].0, true), (FILES[1].0, (3..=6).contains(&major)), (FILES[2].0, major == 3)]
-        .into_iter()
-        .filter(|p| p.1)
-        .map(|p| dir.join(p.0))
+    let packages: Vec<(usize, PathBuf)> = (0..FILES.len())
+        .filter(|i| {
+            *i == 0 || (*i == 1 && (3..=6).contains(&major)) || (*i == 2 && major == 3) || untether == Some(*i)
+        })
+        .map(|i| (i, dir.join(FILES[i].0)))
         .collect();
-    let mut archives = Vec::new();
+    let mut archives: Vec<(Vec<Member>, bool)> = Vec::new();
     let mut entries: Vec<String> = Vec::new();
     let mut special: Vec<(String, u16)> = Vec::new();
-    for p in &packages {
-        let members = read_tar(p)?;
+    for (index, path) in &packages {
+        let overlay = untether == Some(*index);
+        let members = read_tar(path)?;
+        let members = if overlay { untether_members(members, product_type.starts_with("iPod")) } else { members };
         for m in &members {
             if !m.path.is_empty() && !excluded(&m.path) {
                 entries.push(m.path.clone());
@@ -397,12 +447,18 @@ pub fn install_cydia(system: &mut Editor, bootstrap: &Path) -> Result<Cydia> {
                 special.push((m.path.clone(), (m.mode & 0o6777) as u16));
             }
         }
-        archives.push(members);
+        archives.push((members, overlay));
     }
     let added: HashSet<String> = entries.iter().filter(|e| !exists(system, e)).cloned().collect();
-    for members in &archives {
+    // What the untether writes over the firmware's own files: kept root's, and its mode is the archive's.
+    let replaced: Vec<String> = entries
+        .iter()
+        .filter(|e| UNTETHER_OVERLAYS.contains(&e.as_str()) && exists(system, e))
+        .cloned()
+        .collect();
+    for (members, overlay) in &archives {
         for m in members {
-            extract(system, m)?;
+            extract(system, m, *overlay)?;
         }
     }
     drop(archives);
@@ -447,6 +503,7 @@ pub fn install_cydia(system: &mut Editor, bootstrap: &Path) -> Result<Cydia> {
     let metadata = plistedit::dictionary([("Version", 1.into()), ("Sources", Value::Dictionary(sources))]);
     system.write(METADATA, plistedit::serialize(&Value::Dictionary(metadata), Format::Xml)?, Some(0o644))?;
     let mut root = vec![NO_STASH.to_string(), METADATA.to_string()];
+    root.extend(replaced.iter().cloned());
     let mut mobile = Vec::new();
     for rel in &entries {
         if added.contains(rel) || is_link(system, rel) {
@@ -460,12 +517,26 @@ pub fn install_cydia(system: &mut Editor, bootstrap: &Path) -> Result<Cydia> {
     let modes: Vec<(String, u16)> =
         special.into_iter().filter(|(p, _)| added.contains(p) && !p.starts_with("private/var/")).collect();
     let name = bootstrap.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let untether_line = untether
+        .map(|index| format!(", {} for the untether ({} of them over the firmware's own)", FILES[index].0, replaced.len()))
+        .unwrap_or_default();
     Ok(Cydia {
-        line: format!("Cydia: {name}, {} of {} entries added", added.len(), entries.len()),
+        line: format!("Cydia: {name}, {} of {} entries added{untether_line}", added.len(), entries.len()),
         root,
         mobile,
         modes,
     })
+}
+
+/// The 7.x untether's members as this device takes them: the xpcd cache its family's XPC services load, under the
+/// name launchd looks for, and not the other family's. Everything else in the archive is the same for both.
+fn untether_members(members: Vec<Member>, ipod: bool) -> Vec<Member> {
+    let (keep, skip) = if ipod { (XPCD_IPOD, XPCD) } else { (XPCD, XPCD_IPOD) };
+    members
+        .into_iter()
+        .filter(|m| m.path != skip)
+        .map(|m| if m.path == keep { Member { path: XPCD.to_string(), ..m } } else { m })
+        .collect()
 }
 
 #[cfg(test)]
@@ -627,19 +698,42 @@ mod tests {
             std::fs::write(dir.join(name), tar_of(&[("./", T::Directory, 0o755, b"", None), (rel, T::Regular, 0o644, name.as_bytes(), None)]))
                 .unwrap();
         }
+        // the 7.x untethers: their program at the volume's root, both xpcd caches, the marker, the system library
+        // they patch, and the daemon that runs at every boot
+        for (name, program) in [("panguaxe.tar", "panguaxe"), ("evasi0n7-untether.tar", "evasi0n7")] {
+            let job = format!("System/Library/LaunchDaemons/{}.plist", name.trim_end_matches(".tar"));
+            let entries: Vec<(&str, T, u32, &[u8], Option<&str>)> = vec![
+                (program, T::Regular, 0o777, program.as_bytes(), None),
+                ("usr/lib/libmis.dylib", T::Regular, 0o755, program.as_bytes(), None),
+                (XPCD, T::Regular, 0o755, b"xpcd phone", None),
+                (XPCD_IPOD, T::Regular, 0o755, b"xpcd ipod", None),
+                (UNTETHER_OVERLAYS[2], T::Regular, 0o755, b"", None),
+                (job.as_str(), T::Regular, 0o755, program.as_bytes(), None),
+            ];
+            std::fs::write(dir.join(name), tar_of(&entries)).unwrap();
+        }
         dir.join("freeze.tar.gz")
     }
 
     /// A firmware root: /etc, afcd, /private/var/mobile, (with `prefs`) mobile's SpringBoard preferences and (with
     /// `version`) SystemVersion.plist.
     fn firmware(ed: &mut Editor, prefs: Option<Dictionary>, version: Option<&str>) {
-        for rel in ["private/etc", "usr/libexec", "private/var/mobile", "System/Library/CoreServices"] {
+        for rel in [
+            "private/etc",
+            "usr/libexec",
+            "usr/lib",
+            "private/var/mobile",
+            "System/Library/CoreServices",
+            "System/Library/Caches/com.apple.xpcd",
+        ] {
             ed.mkdirs(rel).unwrap();
         }
         if let Some(v) = version {
             put_plist(ed, SYSTEM_VERSION, plistedit::dictionary([("ProductVersion", v.into())]), Format::Xml);
         }
         ed.write(AFCD, b"stock afcd".to_vec(), None).unwrap();
+        ed.write("usr/lib/libmis.dylib", b"stock libmis".to_vec(), None).unwrap();
+        ed.write(XPCD, b"stock xpcd".to_vec(), None).unwrap();
         ed.symlink("etc", "private/etc").unwrap();
         if let Some(p) = prefs {
             put_plist(ed, SPRINGBOARD_PREFS, p, Format::Binary);
@@ -667,7 +761,7 @@ mod tests {
         let dir = TempDir::new("lands");
         let (_s, mut ed) = Scratch::new("cydia");
         firmware(&mut ed, None, None);
-        let r = install_cydia(&mut ed, &bootstrap_in(&dir.0)).unwrap();
+        let r = install_cydia(&mut ed, &bootstrap_in(&dir.0), "iPhone3,1").unwrap();
         assert_eq!(ed.read("Applications/Cydia.app/Cydia").unwrap(), b"cydia");
         assert_eq!(ed.read(AFCD).unwrap(), b"stock afcd", "a file the firmware has is kept");
         assert_eq!(get_plist(&ed, SPRINGBOARD_PREFS).get("SBShowNonDefaultSystemApps").and_then(Value::as_boolean), Some(true));
@@ -702,7 +796,7 @@ mod tests {
         let dir = TempDir::new("sources");
         let (_s, mut ed) = Scratch::new("cydia");
         firmware(&mut ed, None, None);
-        let r = install_cydia(&mut ed, &bootstrap_in(&dir.0)).unwrap();
+        let r = install_cydia(&mut ed, &bootstrap_in(&dir.0), "iPhone3,1").unwrap();
         let plist = get_plist(&ed, METADATA);
         assert_eq!(plist.get("Version").and_then(Value::as_signed_integer), Some(1));
         let sources = plist.get("Sources").and_then(Value::as_dictionary).unwrap();
@@ -732,7 +826,7 @@ mod tests {
         let dir = TempDir::new("prefs");
         let (_s, mut ed) = Scratch::new("cydia");
         firmware(&mut ed, Some(plistedit::dictionary([("SBAutoLockTime", 60.into())])), None);
-        let r = install_cydia(&mut ed, &bootstrap_in(&dir.0)).unwrap();
+        let r = install_cydia(&mut ed, &bootstrap_in(&dir.0), "iPhone3,1").unwrap();
         let prefs = get_plist(&ed, SPRINGBOARD_PREFS);
         assert_eq!(prefs.get("SBShowNonDefaultSystemApps").and_then(Value::as_boolean), Some(true));
         assert_eq!(prefs.get("SBAutoLockTime").and_then(Value::as_signed_integer), Some(60));
@@ -746,7 +840,7 @@ mod tests {
             let dir = TempDir::new("version");
             let (_s, mut ed) = Scratch::new("cydia");
             firmware(&mut ed, None, Some(version));
-            let r = install_cydia(&mut ed, &bootstrap_in(&dir.0)).unwrap();
+            let r = install_cydia(&mut ed, &bootstrap_in(&dir.0), "iPhone3,1").unwrap();
             let major: u32 = version[..1].parse().unwrap();
             let auto = "private/var/root/Media/Cydia/AutoInstall/";
             for (deb, wanted) in [("mobilesubstrate_fix.deb", (3..=6).contains(&major)), ("cydiahttpatch-1.0.deb", major == 3)] {
@@ -776,6 +870,47 @@ mod tests {
         assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 0, "nothing is left in the cache");
     }
 
+    /// 7.x takes the era's untether: Pangu's axe from 7.1, evasi0n7's on 7.0, its libmis and xpcd cache written over
+    /// the firmware's own, and neither on 6.x or 8.x.
+    #[test]
+    fn the_untether_is_the_era_own() {
+        let dir = TempDir::new("untether");
+        let archive = bootstrap_in(&dir.0);
+        for (version, program, job) in [
+            ("7.1.2", "panguaxe", "System/Library/LaunchDaemons/panguaxe.plist"),
+            ("7.0.4", "evasi0n7", "System/Library/LaunchDaemons/evasi0n7-untether.plist"),
+        ] {
+            let (_s, mut ed) = Scratch::new("untether");
+            firmware(&mut ed, None, Some(version));
+            let r = install_cydia(&mut ed, &archive, "iPhone3,1").unwrap();
+            assert_eq!(ed.read(program).unwrap(), program.as_bytes(), "{version} runs its own {program}");
+            assert_eq!(ed.read("usr/lib/libmis.dylib").unwrap(), program.as_bytes(), "{version}: libmis is the patched one");
+            assert_eq!(ed.read(XPCD).unwrap(), b"xpcd phone", "{version}: the iPhone's xpcd cache");
+            assert!(!ed.exists(XPCD_IPOD), "{version}: the iPod's is not left beside it");
+            assert!(ed.exists(UNTETHER_OVERLAYS[2]), "{version}: dyld is told to read the file");
+            assert!(ed.exists(job), "{version}: its daemon runs at boot");
+            for rel in [program, "usr/lib/libmis.dylib", XPCD] {
+                assert!(r.root.iter().any(|p| p == rel), "{version}: {rel} is root's");
+            }
+            assert!(r.line.contains("for the untether"), "{}", r.line);
+        }
+        // an iPod takes its own smaller cache, under the name launchd looks for
+        let (_s, mut ed) = Scratch::new("untether-ipod");
+        firmware(&mut ed, None, Some("7.1.2"));
+        install_cydia(&mut ed, &archive, "iPod4,1").unwrap();
+        assert_eq!(ed.read(XPCD).unwrap(), b"xpcd ipod", "the iPod's xpcd cache");
+        assert!(!ed.exists(XPCD_IPOD), "and only under that name");
+        // no untether where it would be another era's
+        for version in ["6.1.6", "8.4.1"] {
+            let (_s, mut ed) = Scratch::new("untether-none");
+            firmware(&mut ed, None, Some(version));
+            let r = install_cydia(&mut ed, &archive, "iPhone3,1").unwrap();
+            assert!(!ed.exists("panguaxe") && !ed.exists("evasi0n7"), "{version} takes no untether");
+            assert_eq!(ed.read("usr/lib/libmis.dylib").unwrap(), b"stock libmis", "{version}: the firmware's own stays");
+            assert!(!r.line.contains("for the untether"), "{version}: {}", r.line);
+        }
+    }
+
     /// The typein option: it_typein out of SpringBoard's DYLD_INSERT_LIBRARIES, in as a Substrate extension.
     #[test]
     fn typein_loads_by_substrate() {
@@ -791,7 +926,7 @@ mod tests {
         plistedit::dict(&mut job, "EnvironmentVariables")
             .insert("DYLD_INSERT_LIBRARIES".into(), "/usr/lib/it_typein.dylib:/usr/lib/it_pbd.dylib".into());
         put_plist(&mut ed, SPRINGBOARD_JOB, job, Format::Xml);
-        let jb = install_jailbreak(&mut ed, &bootstrap_in(&dir.0), true).unwrap();
+        let jb = install_jailbreak(&mut ed, &bootstrap_in(&dir.0), true, "iPod2,1").unwrap();
         let job = get_plist(&ed, SPRINGBOARD_JOB);
         let env = job.get("EnvironmentVariables").and_then(Value::as_dictionary).unwrap();
         assert_eq!(env.get("DYLD_INSERT_LIBRARIES").and_then(Value::as_string), Some("/usr/lib/it_pbd.dylib"));

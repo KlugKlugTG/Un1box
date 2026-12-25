@@ -266,7 +266,7 @@ int main() {
         // The modem starts with the carrier defaults (no record: nothing saved), each -global one argv element.
         std::vector<std::string> all(argv, argv + argc);
         auto has = [&](const std::string &v) { return std::find(all.begin(), all.end(), v) != all.end(); };
-        assert(has("ios-baseband.carrier=Light Touch") && has("ios-baseband.mcc-mnc=00101"));
+        assert(has("ios-baseband.carrier=Un1box") && has("ios-baseband.mcc-mnc=00101"));
         assert(has("ios-baseband.registered=on") && has("ios-baseband.sim-present=on"));
         assert(has("ios-baseband.signal-dbm=-63") && has("ios-baseband.gps-fix=37.334900,-122.009000,0,0.00,-1.0,5"));
     }
@@ -441,7 +441,7 @@ int main() {
         lt_record_info phone_record{sizeof(phone_record), 1, {}, {}, {}, {}, {}, {}, {}, {}, {}, 0, 0};
         assert(lt_library_import(l, &phone, &phone_record, &e) == LT_OK);
         assert(lt_library_carrier(l, phone_record.id, &carrier, &e) == LT_OK);
-        assert(std::string(carrier.carrier) == "Light Touch" && carrier.bars == 5);
+        assert(std::string(carrier.carrier) == "Un1box" && carrier.bars == 5);
         snprintf(carrier.carrier, sizeof carrier.carrier, "Carrier, \"quoted\"");
         assert(lt_carrier_check(&carrier, &e) == LT_INVALID);
         assert(lt_library_set_carrier(l, phone_record.id, &carrier, &e) == LT_INVALID);

@@ -74,7 +74,7 @@
 --- /dev/null
 +++ b/include/rsa_result.h
 @@ -0,0 +1,65 @@
-+/* Light Touch additions to iBoot32Patcher; GPL-3.0-or-later, as the surrounding tool.
++/* Chestnut additions to iBoot32Patcher; GPL-3.0-or-later, as the surrounding tool.
 + * Recognize the actual result ABI before emitting a store through R3. */
 +static uint16_t rsa_half(const unsigned char *p) {
 +    return (uint16_t)p[0] | (uint16_t)p[1] << 8;

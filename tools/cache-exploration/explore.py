@@ -192,7 +192,7 @@ def main():
                     elif hello is not None:
                         raise RuntimeError('HELLO without exact candidate mapped engine')
                 if not (R / 'window.json').exists() and worker:
-                    result = subprocess.run([tool('xdotool'), 'search', '--pid', str(frontend.pid), '--name', 'LightTouch'],
+                    result = subprocess.run([tool('xdotool'), 'search', '--pid', str(frontend.pid), '--name', 'Chestnut'],
                                             env=env, capture_output=True, text=True, timeout=2)
                     windows = result.stdout.split()
                     if len(windows) == 1:

@@ -67,6 +67,18 @@ internal class GuestApps(private val context: Context) {
     }
 
     /**
+     * The names in one folder of the guest, so the caller can pick one that is free: Photos shows
+     * pictures numbered the way its camera numbers them, and a send must not guess a name that is
+     * already there.
+     */
+    fun files(socket: String, remotePath: String, timeoutSeconds: Long = 60,
+              cancelled: () -> Boolean = { false }, event: (JSONObject) -> Unit = {}): List<String> {
+        val result = run(socket, listOf("files", "--remote", remotePath), timeoutSeconds, cancelled, event)
+        val names = result.optJSONArray("names") ?: return emptyList()
+        return (0 until names.length()).mapNotNull { names.optString(it).takeIf { name -> name.isNotEmpty() } }
+    }
+
+    /**
      * Takes one file of the guest's onto the phone, over AFC: the other direction of [push], and how
      * the Jailbreak tab learns what a device already has (dpkg's own status file).
      */
@@ -105,7 +117,10 @@ internal class GuestApps(private val context: Context) {
                 }
             }
             val code = process.waitFor()
-            error?.let { throw Failure(it) }
+            // A helper may report an attempt it recovered from before the result it produced -- the
+            // file service it asked for first, then the one that answered, or afc2 against a device
+            // that only has the media partition's. The result is what counts.
+            if (result == null) error?.let { throw Failure(it) }
             if (code != 0 || result == null) throw Failure(if (code == 137 || code == 9) "The guest did not answer in time; the result is unconfirmed."
                 else "Guest app service exited ($code) without a result. ${lastLine}".trim())
             return result!!

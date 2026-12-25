@@ -32,7 +32,7 @@ endpoint is included, or `gdb --instance UUID --gdb 127.0.0.1:PORT`.
 
 `disable --instance UUID` removes the opt-in; restart to stop sshd and revert its
 package hooks. The app's built-in safe mode bypasses all developer augmentation.
-State defaults to `~/Library/Application Support/Light Touch/DeveloperSSH`.
+State defaults to `~/Library/Application Support/Chestnut/DeveloperSSH`.
 `--state`, `--usbmux`, `--inetcat`, and `--identity` remain explicit diagnostic
 overrides. A manually configured server without generated pinning follows
 normal OpenSSH first-contact host-key confirmation.

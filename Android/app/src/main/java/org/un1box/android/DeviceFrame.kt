@@ -1,5 +1,6 @@
 package org.un1box.android
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -10,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -29,6 +31,12 @@ import androidx.compose.ui.unit.dp
 internal object GuestButton { const val HOME = 0; const val POWER = 1; const val VOLUME_UP = 2; const val VOLUME_DOWN = 3 }
 
 /**
+ * Something seen in the black glass around the panel, in millimetres of the body: where its centre
+ * is, and how big it is. A camera is a dot, so its width and height are the same.
+ */
+internal data class GlassDetail(val x: Float, val y: Float, val width: Float, val height: Float)
+
+/**
  * Physical outline of the emulated device, in millimetres. The screen rectangle is placed so
  * the guest surface gets exactly the panel's aspect, so the presenter never letterboxes.
  */
@@ -42,25 +50,39 @@ internal data class DeviceSkin(
     val power: Pair<Float, Float>? = null,
     /** Volume on the right edge (the iPad), and each button's top and length; null keeps the phones'. */
     val volumeRight: Boolean = false, val volumeUp: Pair<Float, Float>? = null, val volumeDown: Pair<Float, Float>? = null,
+    /** The earpiece slot above the panel, and the front camera; null leaves the glass plain. */
+    val earpiece: GlassDetail? = null, val frontCamera: GlassDetail? = null,
 ) {
     companion object {
+        /** Polished stainless: the iPhone 3G and 3GS edge, the chrome rim of the iPods. */
+        private val CHROME = listOf(Color(0xFFFBFBFD), Color(0xFF8E9098), Color(0xFF26262E))
+        /** Anodised slate, the iPhone 5 edge. */
+        private val SLATE = listOf(Color(0xFFD8D9DF), Color(0xFF5C5E66), Color(0xFF1A1C22))
+        /** Bead-blasted aluminium, the iPad's edge. */
+        private val ALUMINIUM = listOf(Color(0xFFF7F8FA), Color(0xFFA2A4AB), Color(0xFF3E4046))
+
         // iPod touch 2nd generation: 110 x 61.8 mm, 3.5" 320x480 panel, black glass, chrome back.
         val ipodTouch2 = DeviceSkin(61.8f, 110f, 8.5f, 5.95f, 17.6f, 49.9f, 74.8f, 101.4f, 10.5f,
-            Color(0xFF0B0B0C), listOf(Color(0xFFE8E8EA), Color(0xFF8E8E93), Color(0xFFD1D1D6)))
+            Color(0xFF070708), CHROME, rimWidth = 0.7f)
         // iPod touch 4th generation: 111 x 58.9 mm, 3.5" panel, flatter rim.
+        // Its front camera sits centred over the panel, level with the top of the glass.
         val ipodTouch4 = DeviceSkin(58.9f, 111f, 7.5f, 4.5f, 18.1f, 49.9f, 74.8f, 102.3f, 9.6f,
-            Color(0xFF0B0B0C), listOf(Color(0xFFD9D9DC), Color(0xFF9A9AA0), Color(0xFFC7C7CC)))
+            Color(0xFF070708), CHROME, rimWidth = 0.7f,
+            frontCamera = GlassDetail(29.45f, 9.4f, 1.8f, 1.8f))
+        // The 3G and 3GS have no front camera: the glass carries the earpiece slot and nothing else.
         val iphone = DeviceSkin(62.1f, 115.5f, 9f, 6.1f, 20.3f, 49.9f, 74.8f, 105.6f, 10.5f,
-            Color(0xFF0B0B0C), listOf(Color(0xFFC7C7CC), Color(0xFF6E6E73), Color(0xFFAEAEB2)))
+            Color(0xFF070708), CHROME, rimWidth = 0.8f,
+            earpiece = GlassDetail(31.05f, 8.6f, 16f, 1.6f))
         // iPhone 5: 123.8 x 58.6 mm, a 4" 640x1136 panel at 326 ppi (49.9 x 88.5 mm), black glass, slate rim.
         val iphone5 = DeviceSkin(58.6f, 123.8f, 8.5f, 4.35f, 17.65f, 49.9f, 88.5f, 115f, 10.9f,
-            Color(0xFF0B0B0C), listOf(Color(0xFF5A5A5E), Color(0xFF2C2C2E), Color(0xFF48484A)),
-            power = 38f to 11.5f, volumeUp = 22f to 7.5f, volumeDown = 32f to 7.5f)
+            Color(0xFF070708), SLATE, rimWidth = 0.6f,
+            power = 38f to 11.5f, volumeUp = 22f to 7.5f, volumeDown = 32f to 7.5f,
+            earpiece = GlassDetail(29.3f, 9.3f, 15f, 1.5f), frontCamera = GlassDetail(21.2f, 9.3f, 1.8f, 1.8f))
         // iPad (first generation): 242.8 x 189.7 mm, 9.7" 4:3 panel (197.1 x 147.8 mm) centred in the glass, a wide
         // aluminium rim, Sleep/Wake at the top right and the volume rocker on the right edge below the side switch.
         val ipad = DeviceSkin(189.7f, 242.8f, 13f, 20.95f, 22.85f, 147.8f, 197.1f, 231.4f, 11.5f,
-            Color(0xFF0B0B0C), listOf(Color(0xFFD1D1D6), Color(0xFF8E8E93), Color(0xFFC7C7CC)),
-            rimWidth = 2.4f, power = 156f to 12f, volumeRight = true, volumeUp = 45f to 12f, volumeDown = 57.5f to 12f)
+            Color(0xFF070708), ALUMINIUM, rimWidth = 1f,
+            power = 156f to 12f, volumeRight = true, volumeUp = 45f to 12f, volumeDown = 57.5f to 12f)
         fun forBoard(board: String?): DeviceSkin = when {
             board == null -> ipodTouch2
             board.startsWith("n81") -> ipodTouch4
@@ -120,39 +142,102 @@ internal fun DeviceBody(skin: DeviceSkin, scale: Float, screenSize: Pair<Dp, Dp>
                         screen: @Composable (Modifier) -> Unit) {
     val margin = DEVICE_MARGIN
     fun mm(value: Float): Dp = (value * scale).dp
-    // Sleep/Wake on the top edge, right of centre; volume on the upper left side. Each is
-    // (left, top, width, height) in mm of the outer box, drawn under the body's edge.
+    // Sleep/Wake on the top edge, right of centre; volume on the upper left side. The list is built
+    // once per skin, not per composition: a device page recomposes on every status change, and the
+    // labels' test tags used to be a regex and two string copies per button each time.
+    val buttons = remember(skin) { sideButtons(skin, margin) }
+    // Brushes and strokes that do not depend on the drawn size (colour lists, fractional stops, or
+    // Offset.Infinite) are built once too, so a redraw only issues the draw commands.
+    val sideBrush = remember(skin) { Brush.linearGradient(listOf(skin.rim.first(), skin.rim.last())) }
+    val metal = remember(skin) { Brush.linearGradient(skin.rim) }
+    val chamfer = remember { Brush.linearGradient(listOf(Color.White.copy(alpha = 0.55f), Color.Transparent, Color.Black.copy(alpha = 0.45f))) }
+    val studioLight = remember {
+        Brush.linearGradient(
+            0.16f to Color.Transparent,
+            0.29f to Color.White.copy(alpha = 0.040f),
+            0.38f to Color.White.copy(alpha = 0.075f),
+            0.47f to Color.White.copy(alpha = 0.030f),
+            0.62f to Color.Transparent,
+            1f to Color.Black.copy(alpha = 0.20f),
+            start = Offset.Zero, end = Offset.Infinite)
+    }
+    val frontShade = remember {
+        Brush.verticalGradient(0f to Color.White.copy(alpha = 0.10f), 0.03f to Color.Transparent,
+            0.95f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.18f))
+    }
+    Box(modifier.requiredSize(mm(skin.width + 2 * margin), mm(skin.height + 2 * margin))) {
+        // The side buttons go down first: the body's edge then covers the ends that disappear into it,
+        // and each one carries a line of light along its top so it reads as metal and not a stripe.
+        val sideShape = RoundedCornerShape(mm(0.55f))
+        val sideLight = remember(scale) { BorderStroke(mm(0.12f), Color.White.copy(alpha = 0.18f)) }
+        for (b in buttons)
+            Box(Modifier.offset(mm(b.left), mm(b.top)).size(mm(b.width), mm(b.height))
+                .background(sideBrush, sideShape)
+                .border(sideLight, sideShape))
+        val body = RoundedCornerShape(mm(skin.corner))
+        val glass = RoundedCornerShape(mm(skin.corner - skin.rimWidth))
+        Box(Modifier.offset(mm(margin), mm(margin)).size(mm(skin.width), mm(skin.height))
+            .shadow(mm(6f), body, ambientColor = Color.Black, spotColor = Color.Black)
+            // One light for the whole body: the metal is bright where it faces the top left and dark
+            // where it turns away, and its outermost pixel is an occlusion line against the page.
+            .background(metal, body)
+            .border(BorderStroke(mm(0.14f), Color.Black.copy(alpha = 0.5f)), body)
+            .padding(mm(skin.rimWidth))
+            .background(skin.face, glass)
+            // The polished chamfer where the metal turns into the glass: lit on the same side as the
+            // metal, a dark line on the other.
+            .border(BorderStroke(mm(0.16f), chamfer), glass)) {
+            // The studio light on the glass: one soft band across the diagonal, and the light falling
+            // away at the top and the bottom of the dished front. This is what reads as glass; a flat
+            // black rectangle is what made every device here look like one another.
+            Box(Modifier.matchParentSize().background(studioLight, glass))
+            Box(Modifier.matchParentSize().background(frontShade, glass))
+            skin.earpiece?.let { Earpiece(it, skin.rimWidth, scale) }
+            skin.frontCamera?.let { FrontCamera(it, skin.rimWidth, scale) }
+            // The panel sits in a hairline of its own shadow, so it reads as sunk into the glass.
+            val screenW = screenSize?.first ?: mm(skin.screenWidth)
+            val screenH = screenSize?.second ?: mm(skin.screenHeight)
+            Box(Modifier.offset(mm(skin.screenLeft - skin.rimWidth - 0.3f), mm(skin.screenTop - skin.rimWidth - 0.3f))
+                .size(screenW + mm(0.6f), screenH + mm(0.6f))
+                .background(Color.Black, RoundedCornerShape(mm(0.4f))))
+            screen(Modifier.offset(mm(skin.screenLeft - skin.rimWidth), mm(skin.screenTop - skin.rimWidth))
+                .size(screenW, screenH))
+            HomeButton(Modifier.offset(mm(skin.width / 2 - skin.homeDiameter / 2 - skin.rimWidth), mm(skin.homeCenterY - skin.homeDiameter / 2 - skin.rimWidth))
+                .size(mm(skin.homeDiameter)), controls, enabled, button, haptic)
+        }
+        // A drawn side button is a few millimetres; its touch target is at least 48dp, centred on it.
+        if (controls) for (b in buttons) {
+            val w = maxOf(mm(b.width), 48.dp); val h = maxOf(mm(b.height), 48.dp)
+            Box(Modifier.offset(mm(b.left + b.width / 2) - w / 2, mm(b.top + b.height / 2) - h / 2).size(w, h)
+                .semantics { contentDescription = b.label; role = Role.Button }
+                .testTag(b.tag)
+                .held(enabled, b.id, button, haptic))
+        }
+    }
+}
+
+/** A side button on the drawn body: its id, the label its touch target carries, its test tag, and
+ * its rectangle (left, top, width, height) in millimetres of the body's outer box. */
+internal class SideButton(val id: Int, val label: String, val tag: String,
+                          val left: Float, val top: Float, val width: Float, val height: Float)
+
+/**
+ * Sleep/Wake on the top edge, right of centre; volume on the upper left side (the right edge on the
+ * iPad). Fixed per skin, so the list is remembered instead of rebuilt on every composition.
+ */
+internal fun sideButtons(skin: DeviceSkin, margin: Float): List<SideButton> {
     val side = skin.height * 0.065f
     val power = skin.power ?: (skin.width * 0.62f to skin.width * 0.2f)
     val up = skin.volumeUp ?: (skin.height * 0.13f to side)
     val down = skin.volumeDown ?: (skin.height * 0.21f to side)
     val volumeX = if (skin.volumeRight) margin + skin.width - 0.7f else margin - 1.3f
-    val buttons = listOf(
-        Triple(GuestButton.POWER, "Sleep/Wake", floatArrayOf(margin + power.first, margin - 1.4f, power.second, 2f)),
-        Triple(GuestButton.VOLUME_UP, "Volume up", floatArrayOf(volumeX, margin + up.first, 2f, up.second)),
-        Triple(GuestButton.VOLUME_DOWN, "Volume down", floatArrayOf(volumeX, margin + down.first, 2f, down.second)))
-    Box(modifier.requiredSize(mm(skin.width + 2 * margin), mm(skin.height + 2 * margin))) {
-        for ((_, _, r) in buttons)
-            Box(Modifier.offset(mm(r[0]), mm(r[1])).size(mm(r[2]), mm(r[3])).background(Brush.linearGradient(skin.rim), RoundedCornerShape(mm(0.8f))))
-        val body = RoundedCornerShape(mm(skin.corner))
-        Box(Modifier.offset(mm(margin), mm(margin)).size(mm(skin.width), mm(skin.height))
-            .shadow(mm(4f), body, ambientColor = Color.Black, spotColor = Color.Black)
-            .background(Brush.linearGradient(skin.rim), body).padding(mm(skin.rimWidth))
-            .background(skin.face, RoundedCornerShape(mm(skin.corner - skin.rimWidth)))) {
-            screen(Modifier.offset(mm(skin.screenLeft - skin.rimWidth), mm(skin.screenTop - skin.rimWidth))
-                .size(screenSize?.first ?: mm(skin.screenWidth), screenSize?.second ?: mm(skin.screenHeight)))
-            HomeButton(Modifier.offset(mm(skin.width / 2 - skin.homeDiameter / 2 - skin.rimWidth), mm(skin.homeCenterY - skin.homeDiameter / 2 - skin.rimWidth))
-                .size(mm(skin.homeDiameter)), controls, enabled, button, haptic)
-        }
-        // A drawn side button is a few millimetres; its touch target is at least 48dp, centred on it.
-        if (controls) for ((id, label, r) in buttons) {
-            val w = maxOf(mm(r[2]), 48.dp); val h = maxOf(mm(r[3]), 48.dp)
-            Box(Modifier.offset(mm(r[0] + r[2] / 2) - w / 2, mm(r[1] + r[3] / 2) - h / 2).size(w, h)
-                .semantics { contentDescription = label; role = Role.Button }
-                .testTag("device_" + label.lowercase().replace(Regex("[^a-z]+"), "_"))
-                .held(enabled, id, button, haptic))
-        }
-    }
+    return listOf(
+        SideButton(GuestButton.POWER, "Sleep/Wake", "device_sleep_wake",
+            margin + power.first, margin - 1.4f, power.second, 2f),
+        SideButton(GuestButton.VOLUME_UP, "Volume up", "device_volume_up",
+            volumeX, margin + up.first, 2f, up.second),
+        SideButton(GuestButton.VOLUME_DOWN, "Volume down", "device_volume_down",
+            volumeX, margin + down.first, 2f, down.second))
 }
 
 internal fun Modifier.held(enabled: Boolean, id: Int, button: (Int, Boolean) -> Unit, haptic: () -> Unit) =
@@ -164,17 +249,61 @@ internal fun Modifier.held(enabled: Boolean, id: Int, button: (Int, Boolean) -> 
         })
     }
 
+/** The earpiece slot: a pill cut into the glass, with the slits of its grille inside it. */
+@Composable
+private fun Earpiece(detail: GlassDetail, rimWidth: Float, scale: Float) {
+    fun mm(value: Float): Dp = (value * scale).dp
+    val shape = RoundedCornerShape(mm(detail.height / 2))
+    val slot = remember { Brush.verticalGradient(listOf(Color(0xFF2A2A2E), Color(0xFF0A0A0B))) }
+    Box(Modifier.offset(mm(detail.x - detail.width / 2 - rimWidth), mm(detail.y - detail.height / 2 - rimWidth))
+        .size(mm(detail.width), mm(detail.height))
+        .background(Color(0xFF030304), shape)
+        .padding(mm(0.3f))
+        .background(slot, shape),
+        contentAlignment = Alignment.Center) {
+        Column(verticalArrangement = Arrangement.spacedBy(mm(0.22f))) {
+            repeat(3) { Box(Modifier.size(mm(detail.width * 0.8f), mm(0.11f)).background(Color(0xFF050506))) }
+        }
+    }
+}
+
+/** The front camera: a lens set into the glass, with the one catch of light a lens shows from straight on. */
+@Composable
+private fun FrontCamera(detail: GlassDetail, rimWidth: Float, scale: Float) {
+    fun mm(value: Float): Dp = (value * scale).dp
+    val lens = remember { Brush.radialGradient(listOf(Color(0xFF35485E), Color(0xFF080A10))) }
+    Box(Modifier.offset(mm(detail.x - detail.width / 2 - rimWidth), mm(detail.y - detail.height / 2 - rimWidth))
+        .size(mm(detail.width), mm(detail.height))
+        .background(lens, CircleShape)
+        .border(BorderStroke(mm(0.1f), Color(0xFF0C0C10)), CircleShape)
+        .padding(mm(0.22f))
+        .background(Color(0xFF06070A), CircleShape),
+        contentAlignment = Alignment.TopStart) {
+        Box(Modifier.offset(mm(detail.width * 0.22f), mm(detail.height * 0.22f))
+            .size(mm(detail.width * 0.26f))
+            .background(Color.White.copy(alpha = 0.55f), CircleShape))
+    }
+}
+
 @Composable
 private fun HomeButton(modifier: Modifier, controls: Boolean, enabled: Boolean, button: (Int, Boolean) -> Unit, haptic: () -> Unit) {
     val ring = with(LocalDensity.current) { 1.dp }
+    // The dished well and the polished ring around it: fixed colours, so built once.
+    val well = remember { Brush.radialGradient(listOf(Color(0xFF1B1B1F), Color(0xFF050506))) }
+    val polish = remember { Brush.sweepGradient(listOf(
+        Color(0xFFF4F4F8), Color(0xFF9A9AA2), Color(0xFF3E3E46),
+        Color(0xFF8A8A92), Color(0xFFF4F4F8))) }
     val control = if (controls) Modifier.semantics { contentDescription = "Home"; role = Role.Button }.testTag("device_home")
         .held(enabled, GuestButton.HOME, button, haptic) else Modifier
     Box(modifier.then(control)
-        .background(Brush.radialGradient(listOf(Color(0xFF1C1C1E), Color(0xFF050505))), CircleShape)
-        .border(ring, Color(0xFF3A3A3C), CircleShape),
+        // The polished ring the button is set into -- a sweep gradient, so the metal turns bright at
+        // one side of the circle and dark at the other, as a ring does -- then the dished glass.
+        .background(well, CircleShape)
+        .border(BorderStroke(ring, polish), CircleShape),
         contentAlignment = Alignment.Center) {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(maxWidth * 0.34f).border(ring, Color(0xFF8E8E93), RoundedCornerShape(maxWidth * 0.08f)))
+            Box(Modifier.size(maxWidth * 0.37f)
+                .border(BorderStroke(maxWidth * 0.012f, Color(0xFF8E8E96)), RoundedCornerShape(maxWidth * 0.10f)))
         }
     }
 }

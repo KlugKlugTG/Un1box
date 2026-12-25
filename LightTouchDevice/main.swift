@@ -130,7 +130,7 @@ case .machines:
         exit(72)
     }
 
-    let linkQueue = DispatchQueue(label: "LightTouch.link")
+    let linkQueue = DispatchQueue(label: "Chestnut.link")
     // nonisolated(unsafe): assigned once, below, before the channel reads its first message; only read after.
     nonisolated(unsafe) var channel: LinkChannel<AppMessage, HelperMessage>?
     func shutdown(_ reason: String) {

@@ -1847,7 +1847,7 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
         // iPhone 5 plays through its codec's port instead of the speaker amplifier's (engine hw/arm/cs42l65.c).
         if (c->headphones)
             option("headphones", "on");
-        d->args = {"LightTouch", "-M", machine};
+        d->args = {"Chestnut", "-M", machine};
         if (a6) {
             // Its Wi-Fi is a USB HSIC device on the EHCI; its modem has a network of its own (slirp user-mode).
             d->args.insert(d->args.end(), {"-device", "usb-bcm-hsic,bus=usb-bus.0,port=4" +

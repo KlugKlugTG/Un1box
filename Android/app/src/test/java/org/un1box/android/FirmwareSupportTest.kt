@@ -19,19 +19,18 @@ class FirmwareSupportTest {
         assertEquals(Support.EXPERIMENTAL, firmware("n90ap-11D257").support)
         assertEquals(Support.UNTESTED, firmware("n90ap-10A403", status = "untested").support)
         assertTrue(Support.TESTED.tested); assertTrue(Support.TESTED_SLOW.tested)
-        assertFalse(Support.DOESNT_START.tested)
+        assertFalse(Support.EXPERIMENTAL.tested); assertFalse(Support.UNTESTED.tested)
     }
 
-    @Test fun theS5L8900BoardsDontStartWhateverTheCatalogSays() {
-        // The tier belongs to the board, and wins over the catalog's own label for it.
-        assertEquals(Support.DOESNT_START, firmware("n45ap-4B1").support)
-        assertEquals(Support.DOESNT_START, firmware("m68ap-1A543a", status = "untested").support)
-        assertEquals(Support.DOESNT_START, firmware("m68ap-1C25", status = "available").support)
+    @Test fun theFirstGenerationWorksWhateverTheCatalogSays() {
+        // The tier belongs to the board, and wins over the catalog's own label for it: these boot.
+        assertEquals(Support.TESTED, firmware("n45ap-4B1").support)
+        assertEquals(Support.TESTED, firmware("m68ap-1A543a", status = "untested").support)
+        assertEquals(Support.TESTED, firmware("m68ap-1C25", status = "available").support)
     }
 
     @Test fun theWorstTierIsLastSoADeviceRowShowsItsBest() {
         // PrepareScreen badges a device with minOf over its firmwares, which compares the tiers by order.
-        assertTrue(Support.DOESNT_START.ordinal > Support.UNTESTED.ordinal)
         assertTrue(Support.UNTESTED.ordinal > Support.EXPERIMENTAL.ordinal)
         assertTrue(Support.TESTED.ordinal < Support.TESTED_SLOW.ordinal)
     }

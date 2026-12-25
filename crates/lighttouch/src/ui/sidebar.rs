@@ -22,7 +22,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                     p.on_primary,
                 );
                 ui.add_space(4.0);
-                ui.label(RichText::new("LightTouch").size(18.0).family(theme::semibold()));
+                ui.label(RichText::new("Chestnut").size(18.0).family(theme::semibold()));
             });
             ui.add_space(18.0);
             ui.label(RichText::new("DEVICES").font(theme::label()).color(p.on_surface_variant));
@@ -105,7 +105,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
 
             ui.add_space(6.0);
             // One device is made at a time; the one being made is listed above, with its progress. Its ⋮ holds the other
-            // way in: a device exported by LightTouch on another computer or phone.
+            // way in: a device exported by Chestnut on another computer or phone.
             let mut import = false;
             let add = ui
                 .horizontal(|ui| {
@@ -117,7 +117,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         ui.set_min_width(200.0);
                         if ui
                             .button(widgets::icon_label(icons::DOWNLOAD, "Import a device…", None))
-                            .on_hover_text("Add a device exported by LightTouch on another computer or phone")
+                            .on_hover_text("Add a device exported by Chestnut on another computer or phone")
                             .clicked()
                         {
                             import = true;

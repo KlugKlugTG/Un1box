@@ -32,7 +32,7 @@ pub fn rows(app: &mut App, ui: &mut Ui) {
             &p,
             icons::FOLDER,
             "Default folder",
-            &format!("Keep devices with LightTouch's settings again, in {}", default.display()),
+            &format!("Keep devices with Chestnut's settings again, in {}", default.display()),
             |ui| reset = widgets::tonal_enabled(ui, &p, "Use", locked.is_none()).clicked(),
         );
     }
@@ -142,9 +142,9 @@ pub fn choice_dialog(app: &mut App, ui: &mut Ui, choice: &Choice) -> bool {
         Choice::Existing { devices, .. } => {
             ui.label(RichText::new("Switch to these devices?").font(theme::title()));
             ui.add_space(4.0);
-            ui.label(widgets::muted(&p, format!("This folder already has {} from LightTouch:", plural(*devices))));
+            ui.label(widgets::muted(&p, format!("This folder already has {} from Chestnut:", plural(*devices))));
             path_line(ui, &p, &target);
-            let mut text = "LightTouch will use them from now on.".to_string();
+            let mut text = "Chestnut will use them from now on.".to_string();
             if !app.model.devices.is_empty() && !current_missing {
                 text.push_str(" Your current devices stay in the old folder, and you can switch back in Settings.");
             }
@@ -174,7 +174,7 @@ pub fn missing_dialog(app: &mut App, ui: &mut Ui) -> bool {
     ui.add_space(6.0);
     ui.label(RichText::new("Can't find your devices").font(theme::title()));
     ui.add_space(4.0);
-    ui.label(widgets::muted(&p, "LightTouch saves your devices in:"));
+    ui.label(widgets::muted(&p, "Chestnut saves your devices in:"));
     path_line(ui, &p, &missing);
     ui.label(widgets::muted(
         &p,

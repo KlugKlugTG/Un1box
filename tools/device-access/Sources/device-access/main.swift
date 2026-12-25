@@ -67,7 +67,7 @@ func access(_ arguments: DeviceAccess) throws -> Int32 {
     let base =
         arguments.state.map { URL(fileURLWithPath: $0, isDirectory: true) }
         ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(
-            "Library/Application Support/Light Touch/DeveloperSSH",
+            "Library/Application Support/Chestnut/DeveloperSSH",
             isDirectory: true
         )
     guard base.path.hasPrefix("/"), !base.path.contains("\n"), !base.path.contains("\r") else {

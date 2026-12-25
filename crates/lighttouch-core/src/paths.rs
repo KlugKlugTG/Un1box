@@ -1,8 +1,8 @@
 //! Where the app keeps its data and finds its bundled resources.
 use std::path::{Path, PathBuf};
 
-/// The app's data folder. Separate from the old Tk launcher's (`~/.local/share/lighttouch`, `LightTouch\SharedWindows`,
-/// `LightTouch Shared Desktop`) so both can coexist. `LIGHTTOUCH_DATA` overrides it.
+/// The app's data folder. Separate from the old Tk launcher's (`~/.local/share/lighttouch`, `Chestnut\SharedWindows`,
+/// `Chestnut Shared Desktop`) so both can coexist. `LIGHTTOUCH_DATA` overrides it.
 pub fn data_root() -> PathBuf {
     if let Some(dir) = std::env::var_os("LIGHTTOUCH_DATA") {
         return PathBuf::from(dir);
@@ -13,15 +13,15 @@ pub fn data_root() -> PathBuf {
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
             .unwrap_or_else(|| home().join(".local/share"));
-        base.join("LightTouch")
+        base.join("Chestnut")
     }
     #[cfg(target_os = "macos")]
     {
-        home().join("Library/Application Support/LightTouch")
+        home().join("Library/Application Support/Chestnut")
     }
     #[cfg(windows)]
     {
-        std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(home).join("LightTouch").join("App")
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(home).join("Chestnut").join("App")
     }
 }
 
@@ -109,7 +109,7 @@ impl DataDirs {
         self.root.join("reports")
     }
     pub fn screenshots(&self) -> PathBuf {
-        pictures_dir().join("LightTouch")
+        pictures_dir().join("Chestnut")
     }
 }
 
@@ -176,7 +176,7 @@ impl Resources {
         if let Some(embedded) = crate::bundle::Embedded::current() {
             match embedded.unpack(&mut |_, _| {}) {
                 Ok(dir) => return Self { dir },
-                Err(e) => eprintln!("LightTouch couldn't unpack its resources: {e}"),
+                Err(e) => eprintln!("Chestnut couldn't unpack its resources: {e}"),
             }
         }
         let dir = candidates.iter().find(|dir| dir.is_dir()).cloned().unwrap_or_else(|| exe_dir.join("resources"));
@@ -259,8 +259,8 @@ mod plain_tests {
     #[test]
     fn drops_the_verbatim_prefix() {
         assert_eq!(
-            plain(Path::new(r"\\?\C:\lt\LightTouch\lighttouch.exe")),
-            PathBuf::from(r"C:\lt\LightTouch\lighttouch.exe")
+            plain(Path::new(r"\\?\C:\lt\Chestnut\lighttouch.exe")),
+            PathBuf::from(r"C:\lt\Chestnut\lighttouch.exe")
         );
         assert_eq!(plain(Path::new(r"\\?\UNC\host\Data\x")), PathBuf::from(r"\\host\Data\x"));
         assert_eq!(plain(Path::new(r"\\?\Volume{1234}\x")), PathBuf::from(r"\\?\Volume{1234}\x"));

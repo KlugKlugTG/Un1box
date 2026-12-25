@@ -1,6 +1,6 @@
-From f375f759ccc12e532466e69ac71f3660e153abfd Mon Sep 17 00:00:00 2001
+From 30dc03f449d93705c8dbcf28c43529cf9d3de27a Mon Sep 17 00:00:00 2001
 From: Un1box <ci@un1box>
-Date: Fri, 27 Nov 2026 09:32:23 +0000
+Date: Tue, 22 Dec 2026 12:00:00 +0000
 Subject: [PATCH] engine: SDIO/fullmac link retry watchdog
 
 ---
@@ -10,7 +10,7 @@ Subject: [PATCH] engine: SDIO/fullmac link retry watchdog
  3 files changed, 63 insertions(+), 1 deletion(-)
 
 diff --git a/hw/arm/bcm_fullmac.c b/hw/arm/bcm_fullmac.c
-index b6c062c8ca..0f6561e8c6 100644
+index b6c062c..0f6561e 100644
 --- a/hw/arm/bcm_fullmac.c
 +++ b/hw/arm/bcm_fullmac.c
 @@ -283,6 +283,15 @@ static bool bcm_escan_request(BCMFullmacState *s, const uint8_t *data,
@@ -133,7 +133,7 @@ index b6c062c8ca..0f6561e8c6 100644
          qemu_del_nic(s->nic);
      }
 diff --git a/hw/arm/ipod_touch_sdio.c b/hw/arm/ipod_touch_sdio.c
-index 5c4deb04ac..545331190a 100644
+index 5c4deb0..5453311 100644
 --- a/hw/arm/ipod_touch_sdio.c
 +++ b/hw/arm/ipod_touch_sdio.c
 @@ -1140,7 +1140,7 @@ static const VMStateDescription vmstate_sdio_escan = {
@@ -157,7 +157,7 @@ index 5c4deb04ac..545331190a 100644
          VMSTATE_SINGLE(rx_fifo, IPodTouchSDIOState, 1, vmstate_sdio_frames, GQueue *),
          VMSTATE_END_OF_LIST()
 diff --git a/include/hw/net/bcm_fullmac.h b/include/hw/net/bcm_fullmac.h
-index c728231aad..4adaeec6da 100644
+index c728231..c49a7e1 100644
 --- a/include/hw/net/bcm_fullmac.h
 +++ b/include/hw/net/bcm_fullmac.h
 @@ -180,6 +180,10 @@ typedef struct BCMFullmacState {
@@ -171,3 +171,6 @@ index c728231aad..4adaeec6da 100644
      uint8_t bssid[6];
      char country[3];
      uint32_t toe, toe_ol;
+-- 
+2.39.5
+

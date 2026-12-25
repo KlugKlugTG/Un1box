@@ -22,7 +22,7 @@ class ImportDirectoryTests(unittest.TestCase):
         ui = object.__new__(Launcher)
         ui.vars = {"guest_package": SimpleNamespace(get=lambda: "armv7.itpack")}
         ui.selected_source = "n81ap.itbase"
-        parent = Path.home() / "LightTouch import regression"
+        parent = Path.home() / "Chestnut import regression"
         ui.install_parent = SimpleNamespace(get=lambda: str(parent))
         ui.store = SimpleNamespace(storage=Mock())
         ui.host, ui.message, ui.detail = Mock(), Mock(), Mock()

@@ -335,7 +335,6 @@ internal object I18nRu {
         put("Android interface", "Интерфейс Android")
         put("Choose the folder", "Выберите папку")
         put("Copying to device", "Копирование на устройство")
-        put("Doesn't start yet", "Пока не запускается")
         put("Download failed: ", "Скачивание не удалось: ")
         put("Exception Subtype", "Подтип исключения")
         put("Finished installs", "Завершённые установки")
@@ -665,7 +664,6 @@ internal object I18nRu {
         put("Select an IPA containing one Payload app and Info.plist.", "Выберите IPA с одним приложением в Payload и файлом Info.plist.")
         put("This phone's cameras feed the device from the next start", "Со следующего запуска устройство будет получать изображение с камер телефона")
         put("Also show it on the drawn device, not only in full screen", "Показывать также на отрисованном устройстве, а не только в полноэкранном режиме")
-        put("Stops at a white screen after it's set up. Not fixed yet.", "После настройки останавливается на белом экране. Пока не исправлено.")
         put("Titles in grey haven't been preserved in the archive yet.", "Серые заголовки ещё не сохранены в архиве.")
         put("Graphics provider selection requires a fresh unused worker", "Для выбора графического провайдера нужен новый неиспользованный рабочий процесс")
         put("Previous guest worker has not exited. Retry after it stops.", "Предыдущий гостевой рабочий процесс ещё не завершился. Повторите после его остановки.")
@@ -754,7 +752,6 @@ internal object I18nRu {
         put("Message", "Сообщение")
         put("Ring", "Позвонить")
         put("Hang up", "Завершить")
-        put("Send", "Отправить")
         put("Apply", "Применить")
         put("Auto", "Авто")
         put("On", "Вкл")
@@ -783,9 +780,41 @@ internal object I18nRu {
         put("Nothing here yet", "Здесь пока пусто")
         put("Reading", "Чтение")
         put("Reload", "Обновить")
-        put("Open", "Открыть")
         put("Install anyway", "Всё равно установить")
         put("Add Source", "Добавить источник")
+        put("Where do they go?", "Куда положить?")
+        put("The device's files", "Файлы устройства")
+        put("Kept in /var/mobile/Media/Un1box, visible in iFile", "Лежат в /var/mobile/Media/Un1box, видно в iFile")
+        put("Photos", "Фото")
+        put("Music", "Музыка")
+        put("Shown in the device's Photos app", "Появятся в приложении «Фото» на устройстве")
+        put("Added to the device's Music library", "Добавятся в медиатеку «Музыка» на устройстве")
+        put("Only images and videos go to Photos", "В «Фото» идут только картинки и видео")
+        put("iOS 1.x has no guest tools for Music; 3.1.3 has them", "У iOS 1.x нет гостевых инструментов для «Музыки»; в 3.1.3 они есть")
+        put("This device's guest tools can't add to Music",
+            "Гостевые утилиты этого устройства не умеют добавлять в «Музыку»")
+        put("Only m4a, mp3 and wav songs go to Music", "В «Музыку» идут только песни m4a, mp3 и wav")
+        put("1 photo is in Photos", "1 фото в «Фото»")
+        put("1 track is in Music", "1 трек в «Музыке»")
+        put("The device's guest tools can't add to Music yet: they need a newer guest package.", "Гостевые инструменты устройства пока не умеют добавлять в «Музыку»: нужен более новый пакет.")
+        put("Start the device before adding music.", "Сначала запусти устройство.")
+        put("iOS didn't add the track.", "iOS не добавил трек.")
+        put("Photos needs the guest's own importer, and this device doesn't have it.",
+            "Для фото нужен собственный импортёр гостя, а на этом устройстве его нет.")
+        put("Music needs the guest's own importer, and this device doesn't have it.",
+            "Для музыки нужен собственный импортёр гостя, а на этом устройстве его нет.")
+        put("iOS reads this folder when it starts: stop the device and start it again to see the picture.",
+            "iOS прочитает эту папку при запуске: остановите устройство и запустите его снова, чтобы увидеть снимок.")
+        put("Photos, music, documents: choose where each one goes", "Фото, музыка, документы: выбери, куда что положить")
+        put("Send files to the device", "Отправить файлы на устройство")
+        put("Anything from this phone: photos, music, .ipa, archives", "Что угодно с этого телефона: фото, музыка, .ipa, архивы")
+        put("Start the device to put files into its file system", "Запусти устройство, чтобы класть файлы в его файловую систему")
+        put("Sending files", "Отправка файлов")
+        put("Sent", "Отправлено")
+        put("Files not sent", "Файлы не отправлены")
+        put("Stopping…", "Останавливаю…")
+        put("Move up", "Выше")
+        put("Move down", "Ниже")
         put("Done", "Готово")
         put("Remove", "Удалить")
         put("Refresh", "Обновить")
@@ -981,10 +1010,38 @@ internal object I18nRu {
         put("a process it depends on died", "процесс, от которого он зависит, завершился")
         put("Aborted", "Аварийно завершён")
         put("Rotate", "Повернуть")
+        put("Customize", "Кастомизация")
+        put("Case colour", "Цвет корпуса")
+        put("How this app draws the device", "Как приложение рисует устройство")
+        put("Only the drawing changes: the guest is the same firmware in any of them.", "Меняется только рисунок: гость — это одна и та же прошивка в любом из них.")
+        put("Original", "Как есть")
+        put("Black", "Чёрный")
+        put("White", "Белый")
+        put("Silver", "Серебристый")
+        put("Red", "Красный")
+        put("Blue", "Синий")
+        put("Green", "Зелёный")
+        put("Pink", "Розовый")
+        put("Gold", "Золотой")
+
     }
 
     /** The English match, then the Russian replacement, with $1.. for its groups. */
     private val rules: List<Pair<Regex, String>> = listOf(
+        Regex("^iOS didn't add the picture(.*)$") to "iOS не добавил снимок$1",
+        Regex("^Adding (.+) to Music…$") to "$1 — добавляю в «Музыку»…",
+        Regex("^Saving (.+) to Photos…$") to "$1 — сохраняю в «Фото»…",
+        Regex("^Stopped\\. If iOS had already begun, it may still show it in a moment\\.$") to "Остановлено. Если iOS уже начал, результат может появиться через мгновение.",
+        Regex("^The device didn't answer in time: Music may still show it in a moment\\.$") to "Устройство не ответило вовремя: трек может появиться в «Музыке» через мгновение.",
+        Regex("^The device didn't answer in time: Photos may still show it in a moment\\.$") to "Устройство не ответило вовремя: снимок может появиться в «Фото» через мгновение.",
+        Regex("^iOS didn't add the track: the device is still busy with an earlier import\\. Stop the device and start it again\\.$") to "iOS не добавил трек: устройство всё ещё занято прошлым импортом. Остановите устройство и запустите снова.",
+        Regex("^iOS didn't add the picture: the device is still busy with an earlier import\\. Stop the device and start it again\\.$") to "iOS не добавил снимок: устройство всё ещё занято прошлым импортом. Остановите устройство и запустите снова.",
+        Regex("^iOS didn't take the track: (.+)$") to "iOS не принял трек: $1",
+        Regex("^iOS didn't add the track \\(guest tools failed: (-\\d+)\\)\\.$") to "iOS не добавил трек (гостевые утилиты вернули $1).",
+        Regex("^The picture never reached (.+): the folder holds (\\d+) files\\.$") to "Снимок не доехал в $1: в папке $2 файлов.",
+        Regex("^iOS didn't add the track \\(helper exit (\\d+)\\)\\.$") to "iOS не добавил трек (код выхода $1).",
+        Regex("^(\\d+) tracks are in Music$") to "$1 треков в «Музыке»",
+        Regex("^(\\d+) photos are in Photos$") to "$1 фото в «Фото»",
         Regex("^The emulator stopped unexpectedly: (.+)\\nThe device's data is kept; press Start to run it again\\.\$") to "Эмулятор неожиданно остановился: \$1\nДанные устройства сохранены; нажмите «Запустить», чтобы продолжить.",
         Regex("^(.+) is larger than this screen at its real size, so it's fitted instead\\.\$") to "\$1 в реальном размере больше этого экрана, поэтому изображение вписано в экран.",
         Regex("^([0-9.]+) pixels per inch, measured\$") to "\$1 пикс./дюйм (измерено)",
@@ -1064,7 +1121,7 @@ internal object I18nRu {
         Regex("^The app crashed in (.+), called from (.+), using something that didn't exist\\. On a real device that is a bug in the app; here it can also mean the emulated iOS didn't provide something the app expected\\. The system log below may say which\\.\$") to "Приложение упало в \$1, вызов из \$2, использовано то, чего не существует. На реальном устройстве это ошибка приложения; здесь это также может означать, что эмулируемая iOS не предоставила то, что ожидало приложение. Системный журнал ниже может указать, что именно.",
         Regex("^Reusing the one from (.+)\$") to "Повторно используется экземпляр из \$1",
         Regex("^Last (.+)\$") to "Последние \$1",
-        Regex("^(Tested|Tested, slow|Experimental|Untested|Doesn't start yet): (.+)\$") to "\$1: \$2",
+        Regex("^(Tested|Tested, slow|Experimental|Untested): (.+)\$") to "\$1: \$2",
         Regex("^Guest start failed: (.+)\\. Writable state and private diagnostics retained\\.\$") to "Не удалось запустить гостевую систему: \$1. Записываемое состояние и приватная диагностика сохранены.",
         Regex("^Couldn't record the system log \\((.+)\\)\\.") to "Не удалось записать системный журнал (\$1).",
         Regex("^(.+) \\((.+)\\)\\. It is the same for every iOS version\\.\$") to "\$1 (\$2). Одинаково для всех версий iOS.",

@@ -1,6 +1,6 @@
 [package]
 name = "lighttouch"
-description = "LightTouch for Linux, Windows and macOS"
+description = "Chestnut for Linux, Windows and macOS"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

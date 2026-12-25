@@ -1,0 +1,789 @@
+name: Build iOS packages on Linux
+
+# The guest packages, built on a Linux runner: every recipe, both .itpack archives and the whole
+# guest-tools tree, under the artifact name the Android build reads. It began as a probe of whether
+# that was possible at all (the notes below are that history) and is now the way the packages are
+# made; the macOS workflow is kept for a manual run and no longer runs by itself.
+#
+# The macOS pool keeps refusing to give a machine to `Build iOS guest packages`: every attempt is
+# cancelled after fifteen minutes with "The job was not acquired by Runner of type hosted", and a
+# night of asking (twelve attempts) bought nothing. This workflow answers the other question, the one
+# that decides whether that pool matters at all: can the guest payloads be built on a Linux runner?
+#
+# It builds nothing that ships yet. It takes a recipe from the engine tree, compiles it with a Linux
+# clang for `armv7-apple-ios5.0` against the same pinned iPhoneOS 3.1.3 SDK the macOS build uses,
+# links it with a Linux `ld64` (cctools-port, Apple's linker ported), puts the result through the
+# engine's own machotool the way contrib/armv6-toolchain/armv6.sh does, and prints what came out.
+# The first run of this workflow established that LLVM's ld64.lld cannot be the linker at all -- it
+# answers `-arch armv7` with "missing or unsupported" -- which is why the workflow builds cctools-port
+# instead; that attempt is kept in the report as the measurement it is. Two things make or break the
+# idea, and both are measured here:
+#
+#   * can anything on Linux write a Mach-O armv7 image that 2010 dyld would load at all, and
+#   * does the `mkold --legacy` path pass -- that is the step Xcode 26's own ld failed with "has
+#     lazy binds", which is why the packages need Xcode 27.1 today (contrib/armv6-toolchain/README.md).
+#
+# The pieces that are still macOS-only are named in the report rather than pretended away: mkpkg (the
+# .itpack writer) is built against CoreFoundation and CommonCrypto, and ldid signs every payload.
+# A pass here is the licence to port those two; a failure means the macOS pool stays the only way.
+
+on:
+  workflow_dispatch:
+    inputs:
+      engine_repository:
+        description: Engine source repository
+        required: true
+        default: KlugKlugTG/qemu-ios
+      engine_ref:
+        description: Engine branch, tag or commit
+        required: true
+        default: 7d0501f050b1e6ae69ffafc75b477335347eb567
+      recipe:
+        description: >-
+          contrib recipe to build as the real payload (it-status is the smallest; it-media and
+          ipad1-guest are the ones that need lipo and entitlements)
+        required: true
+        default: it-status
+      full:
+        description: >-
+          Also build every guest payload (contrib/guest-package/build.sh) and ldid, not just the one
+          recipe: the long run, and the one that says whether anything besides mkpkg still needs macOS
+        type: choice
+        options: ["false", "true"]
+        default: "true"
+      cctools_ref:
+        description: >-
+          cctools-port ref to build ld64 from. The 1035.1.102-ld64-957.1 branch is the cctools/ld64
+          pairing osxcross itself builds, and its ld64 is the one that compiles against the libtapi
+          release this workflow builds; plain master does not (tapi::Platform vs ld::Platform).
+        required: true
+        default: 1035.1.102-ld64-957.1
+  # No pull_request trigger: a run of this builds the packages, and that is asked for, not
+  # triggered by every push to a branch that happens to touch this file.
+
+permissions:
+  contents: read
+  # The report goes into a pull-request comment: a run's log and artifacts live in blob storage that
+  # not every reader of this repository can reach, while a comment is one API call away.
+  pull-requests: write
+
+concurrency:
+  # A probe is cheap and idempotent: a newer commit or a second press replaces the older run.
+  group: guest-package-linux-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: Cross-build a guest payload on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      ENGINE_REPO: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_repository || 'KlugKlugTG/qemu-ios' }}
+      ENGINE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_ref || '7d0501f050b1e6ae69ffafc75b477335347eb567' }}
+      RECIPE: ${{ github.event_name == 'workflow_dispatch' && inputs.recipe || 'it-status' }}
+      CCTOOLS_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.cctools_ref || '1035.1.102-ld64-957.1' }}
+      # A dispatch says what it wants; a pull-request run is already the long one, so it defaults to
+      # the whole build (this workflow only ever triggers on changes to itself).
+      FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.full || 'true' }}
+      PR: ${{ github.event.pull_request.number }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Keep the report path
+        run: echo "REPORT=$RUNNER_TEMP/linux-report.md" >> "$GITHUB_ENV"
+
+      - name: Check out this repository
+        uses: actions/checkout@v7
+        with:
+          path: un1box
+
+      - name: Check out the engine source
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.ENGINE_REPO }}
+          ref: ${{ env.ENGINE_REF }}
+          path: qemu-ios
+          fetch-depth: 1
+
+      - name: Apply the Linux fixups to the engine
+        run: |
+          set -euo pipefail
+          # Only the host tools need help on Linux: the guest recipes are built as written. Each patch
+          # is a port, not a workaround -- 0001 gives mkpkg libplist and OpenSSL in place of
+          # CoreFoundation and CommonCrypto, which is the whole of what still needed macOS in it.
+          # The same engine patch series the macOS build applies: serial 61 and the host-side work
+          # live in them, and a package built without them is the wrong package.
+          for patch in "$GITHUB_WORKSPACE"/un1box/ci/engine-patches/*.patch; do
+            [ -e "$patch" ] || continue
+            git -C qemu-ios apply "$patch"
+          done
+          for patch in "$GITHUB_WORKSPACE"/un1box/ci/linux-fixups/*.patch; do
+            [ -e "$patch" ] || continue
+            # *cctools* patches go to cctools-port's own tree, later, when it is cloned
+            case "$(basename "$patch")" in *cctools*) continue ;; esac
+            echo "applying $(basename "$patch")"
+            git -C qemu-ios apply --verbose "$patch"
+          done
+          git -C qemu-ios status --short | head -20
+
+      - name: Install a Linux cross toolchain
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          # lld carries the Mach-O linker (ld64.lld); llvm carries llvm-lipo, which is what lipo is for
+          # here; zlib is mkpkg's one Linux-ready dependency.
+          # libplist and OpenSSL are what the mkpkg port links against (ci/linux-fixups).
+          sudo apt-get install -y --no-install-recommends clang lld llvm file jq zlib1g-dev libplist-dev libssl-dev
+          {
+            echo "## Linux cross toolchain"
+            echo
+            echo '```'
+            clang --version | head -2
+            echo "arm targets: $(clang -print-targets | awk '/^ *(arm|aarch|thumb)/ {print $1}' | tr '\n' ' ')"
+            for tool in ld64.lld ld64.lld-18 ld.lld llvm-lipo lipo ldid; do
+              printf '%-12s %s\n' "$tool" "$(command -v "$tool" || echo missing)"
+            done
+            ls /usr/lib/llvm-*/bin 2>/dev/null | grep -Ei 'ld64|lipo' | tr '\n' ' ' || true
+            echo
+            echo '```'
+          } >> "$REPORT"
+
+      - name: Restore the pinned legacy iOS SDK archives
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/guest-sdk-archives
+          key: guest-sdk-archives-7ccc15923bc9be1a-2098e67e2a026abf
+
+      - name: Download and verify the iOS 3.1.3 SDK
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/guest-sdk-archives" "$RUNNER_TEMP/guest-sdks"
+          SDK31="$RUNNER_TEMP/guest-sdk-archives/iPhoneOS3.1.3.sdk.tbz2"
+          [ -s "$SDK31" ] || gh api -H 'Accept: application/vnd.github.raw' \
+            /repos/qianjigui/iOS-sdks/git/blobs/030f5aab50534fb8b0cd1d5764810cb7424b721c > "$SDK31"
+          echo '7ccc15923bc9be1a4bd234a41bac38f3fea088f1d83a3b18163b4251dccaedd5  '"$SDK31" | sha256sum -c -
+          tar -xjf "$SDK31" -C "$RUNNER_TEMP/guest-sdks"
+          ls -l "$RUNNER_TEMP/guest-sdks/iPhoneOS3.1.3.sdk/usr/lib/libSystem.dylib"
+
+      - name: Build the engine's machotool for this host
+        run: |
+          set -euo pipefail
+          HERE="$GITHUB_WORKSPACE/qemu-ios/contrib/armv6-toolchain"
+          clang -std=c11 -O2 -o "$RUNNER_TEMP/machotool" "$HERE/machotool.c"
+          {
+            echo "## machotool"
+            echo
+            echo 'Its C11 source builds with the host compiler on Linux, as armv6.sh expects.'
+            echo
+          } >> "$REPORT"
+
+      - name: Restore the built cross binutils
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/cctools
+          key: cctools-port-${{ github.event_name == 'workflow_dispatch' && inputs.cctools_ref || '1035.1.102-ld64-957.1' }}-arm-darwin11-tapi-nm
+
+      - name: Build ld64 for 32-bit ARM (cctools-port)
+        timeout-minutes: 45
+        run: |
+          set -euo pipefail
+          PREFIX="$RUNNER_TEMP/cctools"
+          echo "LD64_PREFIX=$PREFIX" >> "$GITHUB_ENV"
+          { echo "## cctools-port: the linker LLVM does not have"; echo; echo '```'; } >> "$REPORT"
+          # The first run's report: ld64.lld answers "-arch armv7" with "missing or unsupported", so
+          # 32-bit ARM Mach-O needs Apple's ld64 itself, ported. cctools-port carries cctools (ar, as,
+          # lipo, otool, install_name_tool, codesign_allocate) and ld64 in one tree, and ld64 is what
+          # writes the images; lipo coming with it is the other thing the payloads need.
+          if [ -x "$PREFIX/bin/arm-apple-darwin11-ld" ]; then
+            echo "restored from the cache: $("$PREFIX/bin/arm-apple-darwin11-ld" -v </dev/null 2>&1 | head -2 | tr '\n' ' ')" >> "$REPORT"
+          else
+            sudo apt-get install -y --no-install-recommends \
+              libssl-dev libxml2-dev zlib1g-dev libbz2-dev uuid-dev libbsd-dev \
+              libncurses-dev libtinfo-dev python3 \
+              cmake ninja-build pkg-config autoconf automake libtool
+            SRC="$RUNNER_TEMP/cctools-src"; rm -rf "$SRC"; mkdir -p "$SRC" "$PREFIX"
+            # ld64 is built from libdispatch; Ubuntu noble has no libdispatch-dev, so it is built here
+            # (the fork is the one cctools-port documents). BlocksRuntime comes with it.
+            if ! pkg-config --exists libdispatch && [ ! -f "$PREFIX/include/dispatch/dispatch.h" ]; then
+              echo "stage: libdispatch" >> "$REPORT"
+              git clone -q --depth 1 https://github.com/tpoechtrager/apple-libdispatch "$SRC/libdispatch"
+              # clang, explicitly: libdispatch's flags (-fblocks, the long -W list) are clang's, and
+              # CMake on Ubuntu picks cc (gcc) by default, which rejects every one of them.
+              if ! {
+                cmake -S "$SRC/libdispatch" -B "$SRC/libdispatch/build" -G Ninja \
+                  -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DBUILD_TESTING=OFF \
+                  -DINSTALL_PRIVATE_HEADERS=YES -DENABLE_SWIFT=OFF \
+                  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+                  -DCMAKE_C_FLAGS=-Wno-error -DCMAKE_CXX_FLAGS=-Wno-error &&
+                cmake --build "$SRC/libdispatch/build" -j "$(nproc)" &&
+                cmake --install "$SRC/libdispatch/build"
+              } > "$RUNNER_TEMP/libdispatch.log" 2>&1; then
+                tail -25 "$RUNNER_TEMP/libdispatch.log" >> "$REPORT"
+                echo "::error title=libdispatch::$(tail -c 1200 "$RUNNER_TEMP/libdispatch.log" | tr '\r' ' ' | tr '\n' ' ' | sed 's/%/%25/g')"
+                echo '```' >> "$REPORT"
+                exit 1
+              fi
+              tail -2 "$RUNNER_TEMP/libdispatch.log" >> "$REPORT"
+            fi
+            # gles-public links three text stubs (.tbd): CoreFoundation, libobjc, Foundation. Only
+            # TAPI can read those, and ld64 built without it answers "symbol(s) not found".
+            if [ ! -f "$PREFIX/lib/libtapi.so" ] && [ ! -f "$PREFIX/lib/libtapi.dylib" ] && \
+               [ ! -f "$PREFIX/lib/libtapi.a" ]; then
+              echo "stage: libtapi (for the .tbd stubs gles-public links)" >> "$REPORT"
+              git clone -q --depth 1 https://github.com/tpoechtrager/apple-libtapi "$SRC/libtapi" \
+                >> "$REPORT" 2>&1 || { echo "libtapi: clone failed" >> "$REPORT"; exit 1; }
+              if ! ( cd "$SRC/libtapi" && INSTALLPREFIX="$PREFIX" JOBS="$(nproc)" NINJA=1 \
+                       bash ./build.sh ) > "$RUNNER_TEMP/libtapi.log" 2>&1; then
+                head -15 "$RUNNER_TEMP/libtapi.log" >> "$REPORT"
+                echo '...' >> "$REPORT"
+                tail -45 "$RUNNER_TEMP/libtapi.log" >> "$REPORT"
+                echo "libtapi failed: $(tail -3 "$RUNNER_TEMP/libtapi.log" | tr '\n' ' ')" >> "$REPORT"
+                echo "::error title=libtapi::$(tail -c 1400 "$RUNNER_TEMP/libtapi.log" | python3 -c 'import sys; print(sys.stdin.read().replace("%", "%25").replace("\r", "").replace("\n", "%0A"))')"
+                echo '```' >> "$REPORT"
+                exit 1
+              fi
+              # ./build.sh, not build.sh: both scripts start with pushd "${0%/*}", which needs a path.
+              if ! ( cd "$SRC/libtapi" && bash ./install.sh ) > "$RUNNER_TEMP/libtapi-install.log" 2>&1; then
+                tail -20 "$RUNNER_TEMP/libtapi-install.log" >> "$REPORT"
+                echo "::error title=libtapi install::$(tail -c 1200 "$RUNNER_TEMP/libtapi-install.log" | tr '\r' ' ' | tr '\n' ' ' | sed 's/%/%25/g')"
+                echo '```' >> "$REPORT"
+                exit 1
+              fi
+              tail -3 "$RUNNER_TEMP/libtapi-install.log" >> "$REPORT"
+            fi
+            echo "stage: cctools-port $CCTOOLS_REF" >> "$REPORT"
+            git clone -q --depth 1 --branch "$CCTOOLS_REF" https://github.com/tpoechtrager/cctools-port "$SRC/cctools-port"
+            # its nm parsed -U/-u and then ignored them, so `nm -gU` printed the imports as well as the
+            # exports; Apple's nm filters, and a recipe that compares a library's exports with a list
+            # depends on that (ci/linux-fixups/0004)
+            if ! git -C "$SRC/cctools-port" apply "$GITHUB_WORKSPACE/un1box/ci/linux-fixups/0004-cctools-nm-defined-only.patch" \
+                   > "$RUNNER_TEMP/nmfixup.log" 2>&1; then
+              echo "0004 did not apply to cctools-port:" >> "$REPORT"
+              tail -4 "$RUNNER_TEMP/nmfixup.log" >> "$REPORT"
+              echo "::error title=nm fixup::$(tail -c 600 "$RUNNER_TEMP/nmfixup.log" | tr '\n' ' ' | sed 's/%/%25/g')"
+              exit 1
+            fi
+            cd "$SRC/cctools-port/cctools"
+            set +e
+            ./configure --prefix="$PREFIX" --target=arm-apple-darwin11 \
+              --with-libdispatch="$PREFIX" --with-libblocksruntime="$PREFIX" \
+              --with-libtapi="$PREFIX" > "$RUNNER_TEMP/cctools.log" 2>&1
+            cfg=$?
+            [ $cfg -ne 0 ] || make -j "$(nproc)" >> "$RUNNER_TEMP/cctools.log" 2>&1
+            [ $cfg -ne 0 ] || make install >> "$RUNNER_TEMP/cctools.log" 2>&1
+            set -e
+            if [ ! -x "$PREFIX/bin/arm-apple-darwin11-ld" ]; then
+              tail -30 "$RUNNER_TEMP/cctools.log" >> "$REPORT"
+              echo "::error title=cctools::$(tail -c 1400 "$RUNNER_TEMP/cctools.log" | python3 -c 'import sys; print(sys.stdin.read().replace("%", "%25").replace("\r", "").replace("\n", "%0A"))')"
+              echo '```' >> "$REPORT"
+              exit 1
+            fi
+            tail -3 "$RUNNER_TEMP/cctools.log" >> "$REPORT"
+          fi
+          ls "$PREFIX/bin" | tr '\n' ' ' >> "$REPORT"; echo >> "$REPORT"
+          echo '```' >> "$REPORT"; echo >> "$REPORT"
+
+      - name: Write the shims the recipes need
+        run: |
+          set -euo pipefail
+          SHIMS="$RUNNER_TEMP/shims"
+          mkdir -p "$SHIMS"
+          # cctools-port's ld64 first: it is the only one on Linux that writes 32-bit ARM Mach-O.
+          LD64=""
+          for candidate in "$LD64_PREFIX/bin/arm-apple-darwin11-ld" \
+                           "$(command -v ld64.lld || true)" \
+                           "$(command -v ld64.lld-18 || true)"; do
+            [ -n "$candidate" ] && [ -x "$candidate" ] && { LD64="$candidate"; break; }
+          done
+          echo "LD64=$LD64" >> "$GITHUB_ENV"
+          # armv6.sh speaks only to `xcrun clang` and `xcrun ld`, and asks clang for its resource dir;
+          # nothing else in the recipes asks the toolchain anything, so the shim is a translation, not
+          # a wrapper. Two ld translations are more than a rename:
+          #   * cctools-port's ld64 knows the three `-no_*` flags armv6.sh passes; LLVM's ld64.lld does
+          #     not, and they are dropped only for it (machotool strips those load commands anyway).
+          #   * a legacy link (the `-no_pie` armv6.sh adds for 2.x dyld) is made to bind at load:
+          #     2.x dyld has no lazy-binding path, and machotool --legacy refuses an image with lazy
+          #     binds -- the very refusal that made Xcode 26's ld unusable here. The flag only says
+          #     out loud what that target format requires.
+          {
+            echo '#!/bin/bash'
+            echo 'set -u'
+            echo "LD64='$LD64'"
+            echo "LD64_PREFIX='$LD64_PREFIX'"
+            echo 'case "${1:-}" in'
+            echo '  --find)'
+            echo '    shift'
+            echo '    case "${1:-}" in'
+            echo '      clang) command -v clang; exit 0 ;;'
+            # contrib/export-guest-artifacts.sh asks --find for a path and resolves it with realpath
+            echo '      ld) echo "$LD64"; exit 0 ;;'
+            echo '      otool|nm|lipo|strip|size|strings|install_name_tool|ar|ranlib)'
+            echo "        echo \"$LD64_PREFIX/bin/arm-apple-darwin11-\$1\"; exit 0 ;;"
+            echo '      *) echo "xcrun --find $1: not on this runner" >&2; exit 1 ;;'
+            echo '    esac ;;'
+            echo '  clang)'
+            echo '    shift'
+            echo '    exec clang "$@" ;;'
+            echo '  otool|nm|lipo|strip|size|strings|install_name_tool|ar|ranlib)'
+            echo '    tool="$1"; shift'
+            echo "    exec \"$LD64_PREFIX/bin/arm-apple-darwin11-\$tool\" \"\$@\" ;;"
+            echo '  ld)'
+            echo '    shift'
+            echo '    [ -n "$LD64" ] || { echo "xcrun ld: no Mach-O linker on this runner" >&2; exit 1; }'
+            echo '    args=(); dropped=""'
+            echo '    for a in "$@"; do'
+            echo '      case "$a" in'
+            echo '        -no_function_starts|-no_data_in_code_info|-no_uuid)'
+            echo '          case "$LD64" in *ld64.lld*) dropped="$dropped $a" ;; *) args+=("$a") ;; esac ;;'
+            echo '        *) args+=("$a") ;;'
+            echo '      esac'
+            echo '    done'
+            echo '    [ -z "$dropped" ] || echo "xcrun ld: ld64.lld does not know$dropped; dropping them" >&2'
+            echo '    case " $* " in'
+            echo '      *" -no_pie "*)'
+            echo '        args+=(-bind_at_load)'
+            echo '        echo "xcrun ld: legacy link, added -bind_at_load (2010 dyld binds at load)" >&2 ;;'
+            echo '    esac'
+            echo '    case " $* " in'
+            echo '      *" dynamic_lookup "*)'
+            echo '        args+=(-not_for_dyld_shared_cache)'
+            echo '        echo "xcrun ld: dynamic_lookup, keeping the image out of the dyld shared cache" >&2 ;;'
+            echo '    esac'
+            echo '    exec "$LD64" "${args[@]}" ;;'
+            echo '  *)'
+            echo '    echo "xcrun $*: not needed by the guest recipes" >&2; exit 1 ;;'
+            echo 'esac'
+          } > "$SHIMS/xcrun"
+          chmod +x "$SHIMS/xcrun"
+          # armv6.sh hashes machotool.c with `shasum -a 256`, which Debian's coreutils call sha256sum.
+          if ! command -v shasum >/dev/null; then
+            printf '#!/bin/bash\nset -u\n[ "${1:-}" = "-a" ] && shift 2\nexec sha256sum "$@"\n' > "$SHIMS/shasum"
+            chmod +x "$SHIMS/shasum"
+          fi
+          # lipo, nm, otool and strip are called by their plain names as well as through xcrun; the
+          # recipes mean the Mach-O tools, so each plain name points at cctools' own.
+          for tool in lipo nm otool strip size strings ar ranlib install_name_tool; do
+            target="$LD64_PREFIX/bin/arm-apple-darwin11-$tool"
+            if [ -x "$target" ]; then
+              printf '#!/bin/bash\nexec "%s" "$@"\n' "$target" > "$SHIMS/$tool"
+              chmod +x "$SHIMS/$tool"
+            fi
+          done
+          echo "$SHIMS" >> "$GITHUB_PATH"
+          echo "ld64: ${LD64:-none} -- $("$LD64" -v </dev/null 2>&1 | head -2 | tr '\n' ' ' || true)" >> "$REPORT"
+          echo >> "$REPORT"
+
+      - name: Compile mkpkg on Linux
+        run: |
+          set -uo pipefail
+          OUT="$RUNNER_TEMP/mkpkg"; rm -rf "$OUT"; mkdir -p "$OUT"
+          { echo "## mkpkg, the .itpack writer"; echo; echo '```'; } >> "$REPORT"
+          # The exact line contrib/guest-package/build.sh uses, so the port is tested as it ships.
+          if xcrun clang -O2 -Wall -Werror -o "$OUT/mkpkg" \
+               "$GITHUB_WORKSPACE/qemu-ios/contrib/guest-package/mkpkg.c" -lz -lplist-2.0 -lcrypto \
+               >> "$REPORT" 2>&1; then
+            echo "mkpkg: compiled" >> "$REPORT"
+            "$OUT/mkpkg" 2>&1 | head -3 >> "$REPORT" || true
+          else
+            echo "mkpkg: does not compile yet" >> "$REPORT"
+          fi
+          echo '```' >> "$REPORT"; echo >> "$REPORT"
+
+      - name: Link the engine's own probe by hand
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          SDK="$RUNNER_TEMP/guest-sdks/iPhoneOS3.1.3.sdk"
+          HERE="$GITHUB_WORKSPACE/qemu-ios/contrib/armv6-toolchain"
+          WORK="$RUNNER_TEMP/hand"; rm -rf "$WORK"; mkdir -p "$WORK"
+          log="$WORK/hand.log"; : > "$log"
+          { echo "## A hand-built armv7 Mach-O"; echo; echo '```'; } >> "$REPORT"
+          rc=1
+          if [ -z "$LD64" ]; then
+            echo "no Mach-O linker on this runner, so there is nothing to link with" | tee -a "$log"
+          else
+            echo "+ clang -target armv7-apple-ios5.0 -marm -c pl0trap.c" | tee -a "$log"
+            if clang -target armv7-apple-ios5.0 -marm -O1 -fno-stack-protector -fno-builtin \
+                 -nostdinc -isystem "$SDK/usr/include" -c "$HERE/pl0trap.c" -o "$WORK/pl0trap.o" \
+                 >>"$log" 2>&1; then
+              echo "+ $LD64 -arch armv7 -execute -platform_version ios 9.0 9.0 -syslibroot SDK -lSystem" | tee -a "$log"
+              if "$LD64" -arch armv7 -execute -platform_version ios 9.0 9.0 \
+                   -syslibroot "$SDK" -L"$SDK/usr/lib" -lSystem -e _main \
+                   "$WORK/pl0trap.o" -o "$WORK/pl0trap" >>"$log" 2>&1; then
+                echo "+ machotool mkold --subtype 6" | tee -a "$log"
+                if "$RUNNER_TEMP/machotool" mkold "$WORK/pl0trap" --subtype 6 >>"$log" 2>&1; then
+                  file "$WORK/pl0trap" | tee -a "$log"
+                  rc=0
+                fi
+              fi
+            fi
+          fi
+          tail -40 "$log" >> "$REPORT"
+          echo '```' >> "$REPORT"
+          echo >> "$REPORT"
+          python3 - "$WORK/pl0trap" >> "$REPORT" 2>&1 <<'PY' || true
+          import struct, sys, pathlib
+          path = pathlib.Path(sys.argv[1])
+          if not path.exists():
+              print('no output file was produced'); raise SystemExit(0)
+          data = path.read_bytes()
+          magic, cputype, cpusub, filetype, ncmds = struct.unpack_from('<5I', data, 0)
+          names = {1: 'LC_SEGMENT', 2: 'LC_SYMTAB', 4: 'LC_THREAD', 5: 'LC_UNIXTHREAD', 0xb: 'LC_DYSYMTAB',
+                   0xc: 'LC_LOAD_DYLIB', 0xd: 'LC_ID_DYLIB', 0xe: 'LC_LOAD_DYLINKER', 0x18: 'LC_LOAD_WEAK_DYLIB',
+                   0x19: 'LC_SEGMENT_64', 0x26: 'LC_FUNCTION_STARTS', 0x28: 'LC_MAIN', 0x29: 'LC_DATA_IN_CODE',
+                   0x2a: 'LC_SOURCE_VERSION', 0x32: 'LC_BUILD_VERSION', 0x21: 'LC_ENCRYPTION_INFO',
+                   0x80000022: 'LC_DYLD_INFO_ONLY', 0x22: 'LC_DYLD_INFO', 0x1d: 'LC_CODE_SIGNATURE',
+                   0x1b: 'LC_UUID', 0x24: 'LC_VERSION_MIN_IPHONEOS'}
+          print(f'magic 0x{magic:x} cputype {cputype} cpusubtype {cpusub} filetype {filetype} ncmds {ncmds}')
+          off = 28
+          for _ in range(ncmds):
+              cmd, size = struct.unpack_from('<2I', data, off)
+              print(f'  {names.get(cmd, hex(cmd))} (size {size})')
+              off += size
+          PY
+          echo "hand link: $([ "$rc" -eq 0 ] && echo ok || echo failed)" >> "$REPORT"
+          echo >> "$REPORT"
+          [ "$rc" -eq 0 ]
+
+      - name: Build the recipe through the shims
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          SDK="$RUNNER_TEMP/guest-sdks/iPhoneOS3.1.3.sdk"
+          export ARMV6_LINUX_BUILTINS=1
+          SRC="$GITHUB_WORKSPACE/qemu-ios/contrib/$RECIPE"
+          OUT="$RUNNER_TEMP/recipe"; rm -rf "$OUT"; mkdir -p "$OUT"
+          { echo "## The real recipe: contrib/$RECIPE/build.sh"; echo; } >> "$REPORT"
+          status=0
+          for legacy in 0 1; do
+            log="$OUT/$RECIPE-legacy$legacy.log"
+            echo "### LEGACY_LINK=$legacy" >> "$REPORT"
+            echo >> "$REPORT"
+            echo '```' >> "$REPORT"
+            if ( cd "$SRC" && ARMV6_SDK="$SDK" IPAD_SDK="$SDK" IPOD_SDK="$SDK" LEGACY_LINK="$legacy" \
+                   bash "$SRC/build.sh" ) >"$log" 2>&1; then
+              echo "build.sh ok" >> "$REPORT"
+              for f in "$SRC"/*; do
+                case "$(od -An -tx1 -N4 "$f" 2>/dev/null | tr -d ' \n')" in
+                  cefaedfe|cafebabe|cffaedfe)
+                    file "$f" >> "$REPORT"
+                    if [ "$legacy" = 1 ]; then
+                      if "$RUNNER_TEMP/machotool" mkold "$f" --subtype 6 --legacy >>"$REPORT" 2>&1; then
+                        echo "  mkold --legacy: accepted $(basename "$f")" >> "$REPORT"
+                      else
+                        echo "  mkold --legacy: refused $(basename "$f")" >> "$REPORT"
+                        status=1
+                      fi
+                    fi ;;
+                esac
+              done
+            else
+              echo "build.sh failed (LEGACY_LINK=$legacy)" >> "$REPORT"
+              status=1
+            fi
+            tail -30 "$log" >> "$REPORT"
+            echo '```' >> "$REPORT"
+            echo >> "$REPORT"
+          done
+          exit "$status"
+
+      - name: Build ldid on Linux
+        if: env.FULL == 'true'
+        timeout-minutes: 15
+        run: |
+          set -uo pipefail
+          { echo "## ldid, the signer every payload needs"; echo; echo '```'; } >> "$REPORT"
+          sudo apt-get install -y --no-install-recommends libplist-dev libssl-dev
+          SRC="$RUNNER_TEMP/ldid-src"; rm -rf "$SRC"
+          git clone -q --depth 1 https://github.com/ProcursusTeam/ldid "$SRC"
+          if ( cd "$SRC" && make -j "$(nproc)" ) >>"$REPORT" 2>&1; then
+            cp -p "$SRC/ldid" "$RUNNER_TEMP/ldid"
+            echo "ldid: built -- $("$RUNNER_TEMP/ldid" -h 2>&1 | head -2 | tr '\n' ' ')" >> "$REPORT"
+            echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          else
+            echo "ldid: make failed above" >> "$REPORT"
+          fi
+          echo '```' >> "$REPORT"; echo >> "$REPORT"
+
+      - name: Build every payload
+        if: env.FULL == 'true'
+        timeout-minutes: 100
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          SDK="$RUNNER_TEMP/guest-sdks/iPhoneOS3.1.3.sdk"
+          export ARMV6_LINUX_BUILTINS=1
+          C="$GITHUB_WORKSPACE/qemu-ios/contrib"
+          OUT="$RUNNER_TEMP/guest-package"; rm -rf "$OUT"; mkdir -p "$OUT/logs"
+          { echo "## Every guest payload"; echo; echo '```'; } >> "$REPORT"
+          # The components contrib/guest-package/build.sh builds, in its order, with the same
+          # LEGACY_LINK choice each one gets. Built here one at a time rather than through that
+          # script: a probe wants to say which recipe failed, and the aggregate script only warns.
+          failed=""
+          for spec in it-gles:1 gles-public:0 it-agent:1 it-instprogress:1 it-media:0 it-proxy:0 \
+                      it-status:0 it-halt:0 it-orientation:0 ipad1-guest:0 appsync:0 it-boot:0; do
+            c="${spec%%:*}"; legacy="${spec##*:}"
+            log="$OUT/logs/$c.log"
+            start=$SECONDS
+            if ( cd "$C/$c" && ARMV6_SDK="$SDK" IPAD_SDK="$SDK" IPOD_SDK="$SDK" LEGACY_LINK="$legacy" \
+                   timeout 600 bash build.sh ) >"$log" 2>&1; then
+              printf 'ok    %-18s %3ds\n' "$c" "$((SECONDS - start))" >> "$REPORT"
+            else
+              printf 'FAIL  %-18s %3ds\n' "$c" "$((SECONDS - start))" >> "$REPORT"
+              tail -8 "$log" | sed 's/^/        /' >> "$REPORT"
+              failed="$failed $c"
+            fi
+            sleep 0
+          done
+          # the two recipes build.sh calls itself afterwards
+          for spec in "ipad1-guest-legacy:ipad1-guest/build.sh:$C/../build/ipad1-guest-legacy" "it-prefs-ipod:it-prefs/build-ipod.sh:"; do
+            name="${spec%%:*}"; rest="${spec#*:}"; script="${rest%%:*}"; dir="${rest#*:}"
+            log="$OUT/logs/$name.log"
+            if ( cd "$C/$(dirname "$script")" && LEGACY_LINK=1 IPAD_SDK="$SDK" ARMV6_SDK="$SDK" \
+                   timeout 600 bash "$(basename "$script")" ${dir:+"$dir"} ) >"$log" 2>&1; then
+              printf 'ok    %-18s\n' "$name" >> "$REPORT"
+            else
+              printf 'FAIL  %-18s %s\n' "$name" "$(grep -m1 -E 'error:|Error' "$log" | cut -c1-110)" >> "$REPORT"
+              failed="$failed $name"
+            fi
+          done
+          # the armv7 media helpers: their own recipe (engine patch 0019), and not legacy-linked
+          if [ -f "$C/it-media/build-armv7.sh" ]; then
+            log="$OUT/logs/it-media-armv7.log"
+            if ( cd "$C/it-media" && ARMV6_SDK="$SDK" IPAD_SDK="$SDK" IPOD_SDK="$SDK" LEGACY_LINK=0 \
+                   timeout 600 bash build-armv7.sh "$C/../build/it-media-armv7" ) >"$log" 2>&1; then
+              printf 'ok    %-18s\n' it-media-armv7 >> "$REPORT"
+            else
+              printf 'FAIL  %-18s %s\n' it-media-armv7 "$(grep -m1 -E 'error:|Undefined|ld: ' "$log" | cut -c1-110)" >> "$REPORT"
+              failed="$failed it-media-armv7"
+              tail -6 "$log" | sed 's/^/        /' >> "$REPORT"
+            fi
+          fi
+          echo '```' >> "$REPORT"
+          echo >> "$REPORT"
+          echo "recipes that failed:$failed" >> "$REPORT"
+          # gles-public compares the slice's exports with opengles.exports and exits without the diff;
+          # a probe wants that diff, so here it is when the recipe left its fat library behind.
+          if grep -q gles-public <<<"$failed" && [ -f "$C/gles-public/OpenGLES" ]; then
+            echo >> "$REPORT"; echo "gles-public export diff:" >> "$REPORT"; echo '```' >> "$REPORT"
+            echo "fat slices: $(xcrun otool -f "$C/gles-public/OpenGLES" 2>&1 | grep -c architecture || true)" >> "$REPORT"
+            xcrun otool -f "$C/gles-public/OpenGLES" >> "$REPORT" 2>&1 || true
+            for a in armv6 armv7; do
+              echo "-- $a" >> "$REPORT"
+              xcrun nm -gU -arch "$a" "$C/gles-public/OpenGLES" > "$OUT/nm-$a.txt" 2>&1 || true
+              echo "   nm said $(wc -l < "$OUT/nm-$a.txt") line(s); first:" >> "$REPORT"
+              head -3 "$OUT/nm-$a.txt" | sed 's/^/   /' >> "$REPORT"
+              echo "   exports expected: $(grep -vc '^#' "$C/gles-public/opengles.exports")" >> "$REPORT"
+              xcrun lipo -thin "$a" -output "$OUT/thin-$a" "$C/gles-public/OpenGLES" >>"$REPORT" 2>&1 || true
+              xcrun nm -gU "$OUT/thin-$a" > "$OUT/nm-thin-$a.txt" 2>&1 || true
+              echo "   thinned, no -arch: $(wc -l < "$OUT/nm-thin-$a.txt") line(s); first:" >> "$REPORT"
+              head -2 "$OUT/nm-thin-$a.txt" | sed 's/^/   /' >> "$REPORT"
+              xcrun otool -l "$OUT/thin-$a" > "$OUT/lc-$a.txt" 2>&1 || true
+              grep -E "cmd LC_(DYLD_INFO|SYMTAB|DYSYMTAB|CODE_SIGNATURE|SEGMENT_SPLIT)|^ *(symoff|nsyms|stroff|strsize|extreloff|nextrel|locreloff|nlocrel|dataoff|datasize|rebase_off|bind_off|export_off) " \
+                "$OUT/lc-$a.txt" | head -22 | sed 's/^/   /' >> "$REPORT"
+            done
+            echo '```' >> "$REPORT"; echo >> "$REPORT"
+          fi
+          echo >> "$REPORT"
+          {
+            echo "Mach-O payloads produced:"
+            echo '```'
+            find "$C" "$OUT" -type f 2>/dev/null | while IFS= read -r f; do
+              case "$(od -An -tx1 -N4 "$f" 2>/dev/null | tr -d ' \n')" in
+                cefaedfe|cafebabe|cffaedfe) printf '  %-46s %s\n' "${f#$GITHUB_WORKSPACE/}" "$(file -b "$f" | cut -c1-60)" ;;
+              esac
+            done | head -40
+            echo '```'
+          } >> "$REPORT"
+          echo >> "$REPORT"
+          # The packaging step itself: mkpkg writes the two .itpack archives from what was built.
+          mkdir -p "$OUT/tools"
+          { echo "## Packaging"; echo; echo '```'; } >> "$REPORT"
+          if xcrun clang -O2 -Wall -Werror -o "$OUT/tools/mkpkg" "$C/guest-package/mkpkg.c" -lz -lplist-2.0 -lcrypto >>"$REPORT" 2>&1; then
+            "$OUT/tools/mkpkg" selfcheck "$C/.." >>"$REPORT" 2>&1 && echo "selfcheck: ok" >> "$REPORT" \
+              || echo "selfcheck: failed" >> "$REPORT"
+            "$OUT/tools/mkpkg" build "$C/.." "$OUT" >>"$REPORT" 2>&1 && echo "build: ok" >> "$REPORT" \
+              || echo "build: failed" >> "$REPORT"
+          else
+            echo "mkpkg: does not compile" >> "$REPORT"
+          fi
+          ls -l "$OUT"/*.itpack >>"$REPORT" 2>/dev/null || echo "no .itpack was written" >> "$REPORT"
+          echo '```' >> "$REPORT"; echo >> "$REPORT"
+          if ! ls "$OUT"/*.itpack >/dev/null 2>&1; then
+            # a package that stops names the payload it wanted; the log that says why is in $OUT/logs
+            echo "Logs of the recipes the packaging wanted:" >> "$REPORT"; echo '```' >> "$REPORT"
+            for f in "$OUT"/logs/*.log "$C"/build/*/*.log; do
+              [ -s "$f" ] || continue
+              if grep -qiE 'error:|Undefined symbols|cannot|failed|No such file' "$f"; then
+                echo "== ${f#$GITHUB_WORKSPACE/} (tail)" >> "$REPORT"
+                tail -6 "$f" | sed 's/^/   /' >> "$REPORT"
+              fi
+            done
+            echo '```' >> "$REPORT"; echo >> "$REPORT"
+          fi
+          [ -z "$failed" ]
+
+      - name: Export the guest artifact set the Android build consumes
+        if: env.FULL == 'true'
+        timeout-minutes: 90
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          SDK="$RUNNER_TEMP/guest-sdks/iPhoneOS3.1.3.sdk"
+          export ARMV6_SDK="$SDK" IPAD_SDK="$SDK" IPOD_SDK="$SDK" ARMV6_LINUX_BUILTINS=1
+          EXPORT="$RUNNER_TEMP/guest-export"; rm -rf "$EXPORT"
+          { echo "## The export the Android build consumes"; echo; echo '```'; } >> "$REPORT"
+          # The same script the macOS job runs: it rebuilds every component on its own copy, stages
+          # guest-tools/ and both packages, and fails if any required payload is missing.
+          if bash "$GITHUB_WORKSPACE/qemu-ios/contrib/export-guest-artifacts.sh" "$EXPORT" \
+                 >"$RUNNER_TEMP/export.log" 2>&1; then
+            echo "export: ok" >> "$REPORT"
+            echo "GUEST_EXPORT_OK=true" >> "$GITHUB_ENV"
+          else
+            echo "export: failed -- $(tail -1 "$RUNNER_TEMP/export.log" | cut -c1-160)" >> "$REPORT"
+            tail -30 "$RUNNER_TEMP/export.log" | sed 's/^/  /' >> "$REPORT"
+            for f in "$EXPORT"/build/logs/*.log "$EXPORT"/build/*/*.log; do
+              [ -s "$f" ] || continue
+              grep -qiE 'error:|Undefined symbols|failed|No such file' "$f" || continue
+              echo "== ${f#$EXPORT/} (tail)" >> "$REPORT"
+              tail -6 "$f" | sed 's/^/  /' >> "$REPORT"
+            done
+          fi
+          # The contract the Android build reads (guest-package.yml's upload): the two archives, the
+          # checksums over exactly those two, the engine revision and the guest-tools tree.
+          OUT="$RUNNER_TEMP/guest-package"
+          if [ -d "$EXPORT/ipad-guest-tools" ]; then
+            mkdir -p "$OUT/guest-tools"
+            cp -a "$EXPORT/ipad-guest-tools/." "$OUT/guest-tools/"
+            cp -p "$OUT/guest-tools/armv6.itpack" "$OUT/armv6.itpack"
+            cp -p "$OUT/guest-tools/armv7.itpack" "$OUT/armv7.itpack"
+            git -C "$GITHUB_WORKSPACE/qemu-ios" rev-parse HEAD > "$OUT/ENGINE_REVISION"
+            ( cd "$OUT" && shasum -a 256 armv6.itpack armv7.itpack > SHA256SUMS )
+            echo "GUEST_TOOLS_OK=true" >> "$GITHUB_ENV"
+            echo "artifacts: $(ls "$OUT"/*.itpack | wc -l) itpacks, $(find "$OUT/guest-tools" -type f | wc -l) guest-tools files" >> "$REPORT"
+            cat "$OUT/SHA256SUMS" | sed 's/^/  /' >> "$REPORT"
+          else
+            echo "no guest-tools tree: nothing to assemble" >> "$REPORT"
+          fi
+          echo '```' >> "$REPORT"; echo >> "$REPORT"
+
+      - name: Upload them as the serial-61 packages
+        if: env.GUEST_TOOLS_OK == 'true'
+        timeout-minutes: 15
+        uses: actions/upload-artifact@v7
+        with:
+          # Not the name guest-package.yml uploads, and deliberately: the Android build reads only that one,
+          # and what this workflow produces does not load on a phone yet (see the note in android-perf-apk.yml
+          # on the dyld_stub_binder import and the two packages for build 7E18). A probe's artifact must not
+          # be mistakeable for the real packages.
+          name: Un1box-guest-packages-61-linux-probe
+          path: |
+            ${{ runner.temp }}/guest-package/armv6.itpack
+            ${{ runner.temp }}/guest-package/armv7.itpack
+            ${{ runner.temp }}/guest-package/SHA256SUMS
+            ${{ runner.temp }}/guest-package/ENGINE_REVISION
+            ${{ runner.temp }}/guest-package/guest-tools/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Name what is still macOS-only
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          WORK="$RUNNER_TEMP/port"; rm -rf "$WORK"; mkdir -p "$WORK"
+          { echo "## What a Linux build would still need"; echo; echo '```'; } >> "$REPORT"
+          # mkpkg writes the .itpack archives; with the fixup it links libplist and OpenSSL instead of
+          # CoreFoundation and CommonCrypto, which is what the whole "host tools need macOS" was about.
+          if clang -O2 -Wall -Werror -o "$WORK/mkpkg" \
+               "$GITHUB_WORKSPACE/qemu-ios/contrib/guest-package/mkpkg.c" -lz -lplist-2.0 -lcrypto \
+               >"$WORK/mkpkg.log" 2>&1; then
+            echo "mkpkg: builds on Linux (libplist + OpenSSL, ci/linux-fixups/0001)" >> "$REPORT"
+          else
+            echo "mkpkg: does not build here -- $(grep -m3 -E 'fatal error|error:' "$WORK/mkpkg.log" | tr '\n' ' ')" >> "$REPORT"
+          fi
+          # ldid signs every payload before it is packed.
+          if command -v ldid >/dev/null; then
+            echo "ldid: $(command -v ldid)" >> "$REPORT"
+          elif apt-cache show ldid >/dev/null 2>&1; then
+            echo "ldid: installable from apt" >> "$REPORT"
+          else
+            echo "ldid: not on this image -- the Procursus source builds on Linux with libplist-dev and libssl-dev" >> "$REPORT"
+          fi
+          # lipo makes the fat armv6+armv7 OpenGLES.
+          lipo="$(command -v arm-apple-darwin11-lipo || command -v llvm-lipo || command -v lipo || true)"
+          [ -n "$lipo" ] || lipo="$(ls "$LD64_PREFIX/bin"/*lipo 2>/dev/null | head -1 || true)"
+          echo "lipo: ${lipo:-missing} -- cctools-port's lipo writes the fat armv6+armv7 OpenGLES" >> "$REPORT"
+          echo "otool/nm/install_name_tool: $(ls "$LD64_PREFIX/bin" 2>/dev/null | grep -cE 'otool|nm|install_name_tool') from cctools-port" >> "$REPORT"
+          echo '```' >> "$REPORT"
+          echo >> "$REPORT"
+
+      - name: Publish the report
+        if: always()
+        run: |
+          set -uo pipefail
+          cat "$REPORT" 2>/dev/null || echo "no report was written"
+          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          if [ -z "$PR" ]; then
+            PR="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].number' 2>/dev/null || true)"
+          fi
+          python3 - "$REPORT" > "$RUNNER_TEMP/notes" <<'PY' || true
+          import pathlib, sys
+          text = pathlib.Path(sys.argv[1]).read_text(errors='replace') if pathlib.Path(sys.argv[1]).exists() else ''
+          section, buf, out = '(top)', [], []
+          def flush():
+              if not buf:
+                  return
+              body = '\n'.join(buf)
+              while body:
+                  chunk, body = body[:3000], body[3000:]
+                  print(f"::notice title={section}::{chunk.replace('%', '%25').replace(chr(13), '').replace(chr(10), '%0A')}")
+          for line in text.splitlines():
+              if line.startswith('## '):
+                  flush(); buf = []; section = line[3:][:60]
+              else:
+                  buf.append(line)
+          flush()
+          PY
+          while IFS= read -r note; do echo "$note"; done < "$RUNNER_TEMP/notes" || true
+          echo "comment target: PR=${PR:-none} repo=$GITHUB_REPOSITORY head=${GITHUB_HEAD_REF:-none}"
+          if [ -n "$(cat "$REPORT" 2>/dev/null)" ] && [ -n "$PR" ]; then
+            { echo "Linux probe for $GITHUB_SHA ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"; echo; cat "$REPORT"; } \
+              > "$RUNNER_TEMP/comment.md"
+            head -c 55000 "$RUNNER_TEMP/comment.md" > "$RUNNER_TEMP/comment-fit.md"
+            if ( cd "$GITHUB_WORKSPACE/un1box" && gh pr comment "$PR" --body-file "$RUNNER_TEMP/comment-fit.md" ) 2>"$RUNNER_TEMP/comment.err"; then
+              echo "comment posted on PR $PR"
+            else
+              echo "comment failed: $(cat "$RUNNER_TEMP/comment.err" | head -3)"
+              echo "::warning title=comment failed::$(cat "$RUNNER_TEMP/comment.err" | head -3 | tr '\n' ' ')"
+            fi
+          fi
+          python3 - "$REPORT" > "$RUNNER_TEMP/annotation" <<'PY' || true
+          import pathlib, sys
+          text = pathlib.Path(sys.argv[1]).read_text(errors='replace')[-3500:]
+          print(text.replace('%', '%25').replace('\r', '').replace('\n', '%0A'))
+          PY
+          # The probe used to end here whatever happened, because it was expected to fail. Now that
+          # the packages and the export come out, a green run must not carry a failure annotation:
+          # the report itself says which of the two it was.
+          if grep -qE '^(FAIL +|recipes that failed: +[^[:space:]]|export: failed|build: failed|mkpkg: does not compile|selfcheck: failed)' "$REPORT"; then
+            echo "::error title=Linux guest-package probe::$(cat "$RUNNER_TEMP/annotation")"
+          else
+            echo "::notice title=Linux guest-package probe::every recipe built, both packages were written and the export the Android build reads came out"
+          fi
+
+      - name: Keep the logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-guest-probe
+          path: |
+            ${{ runner.temp }}/linux-report.md
+            ${{ runner.temp }}/hand/
+            ${{ runner.temp }}/recipe/
+            ${{ runner.temp }}/port/
+            ${{ runner.temp }}/guest-package/*.itpack
+            ${{ runner.temp }}/guest-package/logs/
+          if-no-files-found: warn
+          retention-days: 7

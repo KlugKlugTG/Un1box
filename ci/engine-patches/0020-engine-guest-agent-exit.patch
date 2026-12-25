@@ -1,0 +1,88 @@
+diff --git a/contrib/guest-package/VERSION b/contrib/guest-package/VERSION
+index 8f3b789b4c..bb3930c5b2 100644
+--- a/contrib/guest-package/VERSION
++++ b/contrib/guest-package/VERSION
+@@ -1,2 +1,2 @@
+-serial 60
++serial 61
+ version 1.1.44
+diff --git a/contrib/it-agent/agent-ops.h b/contrib/it-agent/agent-ops.h
+index 73cce9e48a..2d65bf4c94 100644
+--- a/contrib/it-agent/agent-ops.h
++++ b/contrib/it-agent/agent-ops.h
+@@ -20,6 +20,7 @@ static unsigned ag_response_len;
+ static pid_t ag_child;
+ static int ag_output = -1;
+ static unsigned ag_ticks;
++static unsigned ag_drain;
+ static int ag_child_status;
+ static int ag_reaped;
+ 
+@@ -94,7 +95,7 @@ static int agent_start(char *const argv[], const char *body, unsigned len)
+     close(input); close(fds[1]);
+     if (error) { close(fds[0]); ag_child = 0; return error; }
+     ag_output = fds[0];
+-    ag_ticks = 0; ag_reaped = 0; ag_child_status = 0;
++    ag_ticks = 0; ag_drain = 0; ag_reaped = 0; ag_child_status = 0;
+     return 0;
+ }
+ 
+@@ -143,6 +144,11 @@ static void agent_child_tick(void)
+         if (pid == ag_child) ag_reaped = 1;
+         else if (pid < 0 && errno != EINTR) error = errno;
+     }
++    /* A descendant that inherits stdout keeps the pipe open after the child itself is gone:
++     * itmedia's post-processing leaves helpers running on 4.x, EOF then never comes, and a finished
++     * import was reported as a 60 s ETIMEDOUT instead of its exit status. The child's own exit
++     * decides; the pipe only gets a few more ticks to hand over what it still holds. */
++    if (ag_reaped && !eof && ++ag_drain >= 8) eof = 1;
+     if (++ag_ticks >= 240) error = ETIMEDOUT;
+     if (error || (eof && ag_reaped)) {
+         int status = error ? -error : WIFEXITED(ag_child_status) ?
+diff --git a/contrib/it-media/itmedia.c b/contrib/it-media/itmedia.c
+index f24397ab56..6e7b07cc7e 100644
+--- a/contrib/it-media/itmedia.c
++++ b/contrib/it-media/itmedia.c
+@@ -44,6 +44,12 @@ static void sync_end(void) {
+     if (sync_started) notify_post("com.apple.itunes-mobdev.syncDidFinish");
+     sync_started = 0;
+ }
++/* The step reached, on stderr: the agent hands the helper's output back to the host, so an import
++ * that never finishes says which call it is sitting in instead of only timing out. */
++static void stage(const char *what) {
++    fprintf(stderr,"itmedia: stage %s\n",what);
++    fflush(stderr);
++}
+ static void fail(const char *reason) {
+     fprintf(stderr,"itmedia: %s\n",reason);
+     sync_end();
+@@ -536,6 +542,7 @@ int main(int argc, char **argv) {
+      * library the queries below read; 5.x on have ML3's importer over MediaLibrary.sqlitedb instead. 4.3 has
+      * the importer but writes the itlp library (itlp_upgrade, README.md). */
+     int purchase = library && CALL(int,(ID,ID,ID))(library,selector("respondsToSelector:"),selector(insert));
++    stage(purchase ? "purchase-folder" : "ml3");
+     if (!purchase) {
+         ml3 = getclass("ML3TrackImporter") && getclass("MLTrackImport") && getclass("ML3MusicLibrary");
+         if (!ml3) fail("unsupported firmware: no MusicLibrary import service");
+@@ -597,8 +604,10 @@ int main(int argc, char **argv) {
+     }
+     if (!was_present) {
+         sync_start();
++        stage("insert");
+         ID result = CALL(ID,(ID,ID,ID,ID))(library,selector(insert),string(folder),props);
+         if (!result) fail("MusicLibrary declined import; retain staged media for reconciliation");
++        stage("commit");
+         m0(getclass("MusicLibrary"),"commitAllDeferredWork");
+         m0(getclass("MusicLibrary"),"flush");
+         if (!(pid = existing(folder,filename,&artwork_id))) fail("import not visible; retain staged media for reconciliation");
+@@ -609,8 +618,10 @@ int main(int argc, char **argv) {
+      * terminateWithSuccess when the sync phase ends (7E18: 0x57bc4). */
+     void *sync = dlopen("/System/Library/PrivateFrameworks/ITSync.framework/ITSync",RTLD_NOW);
+     int (*postprocess)(ID,int) = sync ? dlsym(sync,"ITDBPrepServerPostProcessRun") : NULL;
++    stage("postprocess");
+     if (!postprocess || !postprocess(NULL,1))
+         fail("music post-processing did not finish; retain staging for reconciliation");
++    stage("imported");
+     sleep(2);
+     if (!existing(folder,filename,&artwork_id)) fail("the music library dropped the import");
+     sync_end();

@@ -29,7 +29,7 @@ class TLSContextTests(unittest.TestCase):
                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=20)
             for name in ("trusted", "other"):
                 openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                        "-subj", "/CN=LightTouch synthetic {} CA".format(name),
+                        "-subj", "/CN=Chestnut synthetic {} CA".format(name),
                         "-addext", "basicConstraints=critical,CA:TRUE",
                         "-keyout", cls.root / (name + ".key"), "-out", cls.root / (name + ".pem"))
             openssl("req", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=localhost",

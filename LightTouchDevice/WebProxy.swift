@@ -453,7 +453,7 @@ final class WebProxy: @unchecked Sendable {
         url.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
         guard let requestURL = url.url else { return nil }
         var request = URLRequest(url: requestURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
-        request.setValue("LightTouch/1.0 (Weather)", forHTTPHeaderField: "User-Agent")
+        request.setValue("Chestnut/1.0 (Weather)", forHTTPHeaderField: "User-Agent")
         guard let (response, body) = fetch(request, limit: 1 << 20), response.statusCode == 200 else { return nil }
         return try? JSONSerialization.jsonObject(with: body)
     }
@@ -484,7 +484,7 @@ final class WebProxy: @unchecked Sendable {
             var request = URLRequest(url: address, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
             request.httpMethod = head ? "HEAD" : "GET"
             request.httpShouldHandleCookies = false
-            request.setValue("LightTouch/1.0 (archive replay)", forHTTPHeaderField: "User-Agent")
+            request.setValue("Chestnut/1.0 (archive replay)", forHTTPHeaderField: "User-Agent")
             guard let (response, fetched) = fetch(request, limit: Self.archiveBodyMax) else {
                 throw Reply(502, "The archive could not be reached or its response was too large")
             }
@@ -554,7 +554,7 @@ final class WebProxy: @unchecked Sendable {
         )
             + Data(
                 ("<html><head><title>Archive temporarily busy</title></head><body><h2>Wayback Machine is temporarily limiting requests</h2>"
-                    + "<p>Light Touch has paused archive requests. Please wait \(seconds) seconds, then reload this page.</p></body></html>")
+                    + "<p>Chestnut has paused archive requests. Please wait \(seconds) seconds, then reload this page.</p></body></html>")
                     .utf8
             )
     }

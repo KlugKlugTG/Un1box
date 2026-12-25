@@ -207,6 +207,47 @@ def duplicate_icon_names(path):
     return None
 
 
+BRUSH_BUILDERS = ("Brush.verticalGradient(", "Brush.radialGradient(", "Brush.linearGradient(",
+                  "Brush.sweepGradient(", "Brush.horizontalGradient(")
+DRAW_LAYERS = ("drawBehind {", "drawWithContent {")
+
+
+def brushes_per_draw(path):
+    """A Brush built inside drawBehind: a gradient per frame of every ripple, scroll and animation.
+
+    The device page redraws its own chrome, the bars redraw under every scroll and transition, and
+    each of those redraws rebuilt the same colour stops. `drawWithCache { onDrawBehind { ... } }`
+    builds them with the layer instead, which is where they belong: they depend on the theme and
+    the size, not on the frame. `drawWithCache` itself is not searched, so a brush referenced from
+    an `onDrawBehind` block is fine -- only a constructor call inside a per-draw lambda is not.
+    """
+    code, _ = read_code(path)
+    position = 0
+    while True:
+        found = None
+        for layer in DRAW_LAYERS:
+            index = code.find(layer, position)
+            if index >= 0 and (found is None or index < found[0]):
+                found = (index, layer)
+        if found is None:
+            return None
+        index, layer = found
+        depth, cursor = 1, index + len(layer)
+        while depth and cursor < len(code):
+            if code[cursor] == "{":
+                depth += 1
+            elif code[cursor] == "}":
+                depth -= 1
+            cursor += 1
+        body = code[index: cursor]
+        for builder in BRUSH_BUILDERS:
+            if builder in body:
+                line = code[: body.index(builder) + index].count("\n") + 1
+                raise Failure(f"{path.relative_to(ROOT)}:{line}: a {builder[:-1]} built on every draw; "
+                              "hoist it with drawWithCache { onDrawBehind { ... } }")
+        position = cursor
+
+
 def balanced(path):
     code, _ = read_code(path)
     for opening, closing in (("{", "}"), ("(", ")"), ("[", "]")):
@@ -223,6 +264,7 @@ CHECKS = [
     ("no '/*' inside a comment", nested_comments),
     ("no icon declared twice", duplicate_icon_names),
     ("braces and brackets balance", balanced),
+    ("no brush built per draw", brushes_per_draw),
 ]
 
 

@@ -15,7 +15,7 @@ import hashlib, json, pathlib, shutil, subprocess, sys, zipfile
 R, VERSION, W, HELPER = pathlib.Path(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3]), pathlib.Path(sys.argv[4])
 app, qemu, cross = R / 'app', R / 'engine', R / 'win-cross'
 out_root = R / 'wbuild/package'
-NAME = 'LightTouch-' + VERSION + '-Windows-x86_64'
+NAME = 'Chestnut-' + VERSION + '-Windows-x86_64'
 (R / 'evidence-win').mkdir(exist_ok=True)
 
 
@@ -61,10 +61,10 @@ run([sys.executable, app / 'Windows/tools/stage-shared.py', '--source', app, '--
 (out / 'docs').mkdir()
 shutil.copy2(app / 'docs/ASSETS.md', out / 'docs/ASSETS.md')
 
-# Licenses and notices: LightTouch, QEMU, FFmpeg and every bundled native provider's own texts.
+# Licenses and notices: Chestnut, QEMU, FFmpeg and every bundled native provider's own texts.
 lic = out / 'licenses'
 lic.mkdir()
-shutil.copy2(app / 'LICENSE', lic / 'LightTouch-LICENSE.txt')
+shutil.copy2(app / 'LICENSE', lic / 'Chestnut-LICENSE.txt')
 for name in ('LICENSE', 'COPYING', 'COPYING.LIB'):
     if (qemu / name).is_file():
         shutil.copy2(qemu / name, lic / ('qemu-ios-' + name + '.txt'))
@@ -77,8 +77,8 @@ shutil.copy2(W / 'services-mobile01/libimobiledevice-1.4.0/COPYING.LESSER', lic 
 shutil.copy2(python_runtime / 'LICENSE.txt', lic / 'Python-LICENSE.txt')
 app_rev, qemu_rev = rev(app), rev(qemu)
 (lic / 'SOURCE.txt').write_text(
-    'LightTouch ' + VERSION + ' Windows x86_64 package. No firmware, guest assets or saves are included.\r\n'
-    'LightTouch source: https://github.com/blake-lucas/LightTouch commit ' + app_rev + '\r\n'
+    'Chestnut ' + VERSION + ' Windows x86_64 package. No firmware, guest assets or saves are included.\r\n'
+    'Chestnut source: https://github.com/blake-lucas/Chestnut commit ' + app_rev + '\r\n'
     'qemu-ios engine source: https://github.com/blake-lucas/qemu-ios commit ' + qemu_rev + ' \r\n'
     'FFmpeg 9.0.1 (LGPL-2.1, decoders aac/mp3/alac/h264 only) built with qemu-ios contrib/ffmpeg patches.\r\n'
     'Other native DLLs are MinGW-w64/MSYS2 package builds; their license texts are under mingw-runtime/ and app-services/.\r\n'
@@ -87,7 +87,7 @@ app_rev, qemu_rev = rev(app), rev(qemu)
 
 with (out / 'README.txt').open('a', encoding='utf-8') as f:
     f.write('\r\n' + VERSION + ' build (' + app_rev[:10] + ' app, ' + qemu_rev[:10] + ' engine). '
-            'Extract the whole ZIP into a fresh folder and run LightTouch.cmd. Engine, FFmpeg and SDL worker built from those revisions; '
+            'Extract the whole ZIP into a fresh folder and run Chestnut.cmd. Engine, FFmpeg and SDL worker built from those revisions; '
             'the Windows CPython/Tk runtime, app-service DLLs and helper are prebuilt inputs.\r\n')
 
 prov = out / 'provenance'

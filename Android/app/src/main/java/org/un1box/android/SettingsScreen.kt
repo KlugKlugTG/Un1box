@@ -138,6 +138,9 @@ internal fun SettingsScreen(host: GuestHost, onBack: () -> Unit) {
                         if (host.logsBusy) "Collecting logs…" else "Device logs, engine logs and the last crash, as one zip file",
                         enabled = !host.logsBusy, tag = "export_logs") { host.exportLogs() }
                 }
+                SettingsGroup("Files") {
+                    SendFilesAction(host)
+                }
                 SettingsGroup("Device") {
                     if (host.selected != null && !host.active) ActionRow(LtIcons.History, "Recover retained state",
                         "Start ${host.selected?.name} from its saved data after an unclean shutdown, keeping diagnostics", enabled = !host.busy, tag = "recover_guest") { host.recover(); onBack() }

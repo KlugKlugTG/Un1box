@@ -1,6 +1,6 @@
-//! The logs LightTouch keeps for problem reports (docs/LOGS.md): each is written as it happens, keeps the start of a
+//! The logs Chestnut keeps for problem reports (docs/LOGS.md): each is written as it happens, keeps the start of a
 //! run (its head) and its newest output (two tail segments), and keeps the run before it as its previous generation,
-//! so reopening LightTouch or restarting a device after a crash doesn't erase the crash.
+//! so reopening Chestnut or restarting a device after a crash doesn't erase the crash.
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -16,7 +16,7 @@ pub struct Spec {
     pub segment: u64,
 }
 
-/// LightTouch itself, from when it opens.
+/// Chestnut itself, from when it opens.
 pub const APP: Spec = Spec { name: "app", head: 256 << 10, segment: 256 << 10 };
 /// The device worker and the engine inside it, from a device start.
 pub const ENGINE: Spec = Spec { name: "engine", head: 1 << 20, segment: 1 << 20 };
@@ -345,8 +345,8 @@ mod tests {
     #[test]
     fn scrubbing_hides_the_home_and_data_folders() {
         let paths =
-            [(PathBuf::from("/home/someone/.local/share/LightTouch"), "<data>"), (PathBuf::from("/home/someone"), "~")];
-        let text = "staged '/home/someone/.local/share/LightTouch/library/x' from /home/someone/Downloads/a.ipsw";
+            [(PathBuf::from("/home/someone/.local/share/Chestnut"), "<data>"), (PathBuf::from("/home/someone"), "~")];
+        let text = "staged '/home/someone/.local/share/Chestnut/library/x' from /home/someone/Downloads/a.ipsw";
         assert_eq!(scrub(text, &paths), "staged '<data>/library/x' from ~/Downloads/a.ipsw");
         let windows = [(PathBuf::from(r"C:\Users\someone"), "~")];
         assert_eq!(scrub(r"C:\Users\someone\a and C:/Users/someone/b", &windows), r"~\a and ~/b");

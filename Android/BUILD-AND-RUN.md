@@ -18,7 +18,7 @@ All62 tracked native/JNI/CActivation files at the two app revisions were checked
 For an archived Android build, export the catalog explicitly alongside Android:
 
 ```sh
-LT_PROJECT_REPO=/path/to/verified-LightTouch-checkout
+LT_PROJECT_REPO=/path/to/verified-Chestnut-checkout
 LT_ENGINE_REPO=/path/to/verified-QEMU-checkout
 LT_APP_REVISION=3409cce3b21d9617723c80ac88665944f51553c3
 LT_NATIVE_REVISION=53ea530954411460d915aace69249398801c4101

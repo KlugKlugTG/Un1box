@@ -122,12 +122,12 @@ def run(args, *, storage=None, cancelled=None):
         try:
             _remove_stage(stage)
         except OSError as error:
-            print("LightTouch: Incomplete import retained at %s; cleanup failed: %s" %
+            print("Chestnut: Incomplete import retained at %s; cleanup failed: %s" %
                   (stage, error), file=sys.stderr, flush=True)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="LightTouch shared prepared-system importer")
+    parser = argparse.ArgumentParser(description="Chestnut shared prepared-system importer")
     parser.add_argument("--platform", required=True, choices=("linux", "windows", "macos"))
     for key in ("source", "destination", "sha256", "frontend"):
         parser.add_argument("--" + key, required=True)
@@ -166,7 +166,7 @@ def main():
     try:
         return run(args, storage=storage, cancelled=cancelled)
     except Exception as error:
-        print("LightTouch: " + str(error), file=sys.stderr, flush=True)
+        print("Chestnut: " + str(error), file=sys.stderr, flush=True)
         return 1
 
 

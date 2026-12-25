@@ -41,8 +41,8 @@ D=$HOME/Documents/LightTouch-Development
 : "${LT_MAC_PYTHON:=/opt/homebrew/bin/python3.13}"
 : "${LT_MAC_OPENSSL:=/opt/homebrew/opt/openssl@3}"
 : "${LT_MAC_SDL3:=/opt/homebrew/Cellar/sdl3/3.4.18/lib/libSDL3.0.dylib}"
-: "${LT_MAC_VENDOR:=/Applications/Light Touch.app/Contents}"         # LightTouchMac app: firmwarekit, vendor files
-: "${LT_MAC_PYTHON_RUNTIME:=\$HOME/Documents/LightTouch-Python-ActualInterpreter12/runtime}"
+: "${LT_MAC_VENDOR:=/Applications/Chestnut.app/Contents}"         # LightTouchMac app: firmwarekit, vendor files
+: "${LT_MAC_PYTHON_RUNTIME:=\$HOME/Documents/Chestnut-Python-ActualInterpreter12/runtime}"
 : "${LT_PRERELEASE:=true}"
 : "${ANDROID_HOME:=$HOME/Android/Sdk}"
 export QEMU_IOS LT_INPUTS ANDROID_HOME LT_PRERELEASE
@@ -52,7 +52,7 @@ case "$1" in -h|--help) sed -n 2,22p "$0"; exit 0 ;; esac
 VER=${1#v}; V=v$VER; shift
 R=$LT_RELEASE_ROOT/release-$VER
 OUTD=$R/out
-GH_APP=https://github.com/blake-lucas/LightTouch.git
+GH_APP=https://github.com/blake-lucas/Chestnut.git
 GH_ENGINE=https://github.com/blake-lucas/qemu-ios.git
 # Subprojects meson would download; copied in from $QEMU_IOS (git ignores them).
 SUBPROJECTS="berkeley-softfloat-3 berkeley-testfloat-3 keycodemapdb dtc slirp"
@@ -91,10 +91,10 @@ step_android() {
         LT_GUEST_TOOLS=$R/app/build/firmware-tools
     fi
     for f in armv6.itpack armv7.itpack it_seal; do need "$LT_GUEST_TOOLS/$f" "guest tools"; done
-    QEMU_IOS="$R/engine" LT_GUEST_TOOLS="$LT_GUEST_TOOLS" LT_DEBUGGABLE=false \
-        LT_SOURCE_REFERENCE="https://github.com/blake-lucas/LightTouch/tree/$V" \
+    QEMU_IOS="$R/engine" LT_GUEST_TOOLS="$LT_GUEST_TOOLS" LT_DEBUGGABLE=false LT_APP_VERSION="$VER" \
+        LT_SOURCE_REFERENCE="https://github.com/blake-lucas/Chestnut/tree/$V" \
         bash "$R/app/scripts/build.sh" --clean android
-    local apk=$OUTD/LightTouch-$V-android-arm64.apk aapt
+    local apk=$OUTD/Chestnut-$V-android-arm64.apk aapt
     cp "$R/app/build/android/Un1box-debug.apk" "$apk"
     aapt=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt | tail -1)
     if "$aapt" dump xmltree "$apk" AndroidManifest.xml | grep -q 'android:debuggable.*0xffffffff'; then
@@ -126,8 +126,8 @@ step_windows() {
         > "$R/windows-engine.log" 2>&1 || { tail -30 "$R/windows-engine.log" >&2; exit 1; }
     python3 "$R/app/scripts/release/package-windows.py" "$R" "$V" "$LT_WIN_INPUTS" "$LT_WIN_HELPER" \
         > "$R/windows-package.log" 2>&1 || { tail -30 "$R/windows-package.log" >&2; exit 1; }
-    cp "$R/wbuild/package/LightTouch-$V-Windows-x86_64.zip" "$OUTD/"
-    echo "$OUTD/LightTouch-$V-Windows-x86_64.zip"
+    cp "$R/wbuild/package/Chestnut-$V-Windows-x86_64.zip" "$OUTD/"
+    echo "$OUTD/Chestnut-$V-Windows-x86_64.zip"
 }
 
 step_linux() {
@@ -158,16 +158,16 @@ step_linux() {
         "$LT_LINUX_IMAGE" /bin/sh /src/app/scripts/release/linux-inner.sh > "$R/linux.log" 2>&1 ||
         { tail -30 "$R/linux.log" >&2; exit 1; }
     rm -rf "$R/evidence-seal"
-    python3 "$R/app/Linux/packaging/seal-appimage.py" --appdir "$b/runtime/LightTouch.AppDir" \
+    python3 "$R/app/Linux/packaging/seal-appimage.py" --appdir "$b/runtime/Chestnut.AppDir" \
         --tool "$LT_APPIMAGE_TOOLS/appimagetool-x86_64.AppImage" --runtime "$LT_APPIMAGE_TOOLS/runtime-x86_64" \
-        --output "$OUTD/LightTouch-$V-Linux-x86_64.AppImage" --evidence "$R/evidence-seal" > "$R/linux-seal.log" 2>&1 ||
+        --output "$OUTD/Chestnut-$V-Linux-x86_64.AppImage" --evidence "$R/evidence-seal" > "$R/linux-seal.log" 2>&1 ||
         { tail -30 "$R/linux-seal.log" >&2; exit 1; }
-    echo "$OUTD/LightTouch-$V-Linux-x86_64.AppImage"
+    echo "$OUTD/Chestnut-$V-Linux-x86_64.AppImage"
 }
 
 step_macos() {
     [ -n "$LT_MAC" ] || { echo "the macOS build runs on a Mac: set LT_MAC=user@host" >&2; exit 1; }
-    local m="$LT_MAC_ROOT/LightTouch-Release-$VER" app_rev engine_rev zip=LightTouch-$V-macOS-arm64.zip
+    local m="$LT_MAC_ROOT/Chestnut-Release-$VER" app_rev engine_rev zip=Chestnut-$V-macOS-arm64.zip
     app_rev=$(rev "$R/app"); engine_rev=$(rev "$R/engine")
     # Caffeinate only this remote command; its assertions end on success or failure and do not change saved settings.
     ssh "$LT_MAC" "/usr/bin/caffeinate -i -s /bin/bash -se" <<REMOTE
@@ -180,15 +180,15 @@ REMOTE
         export PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin; cd "$m"
         "$LT_MAC_PYTHON" app/macOS/build-engine.py --qemu-source "\$PWD/qemu" --output "\$PWD/engine" --python "$LT_MAC_PYTHON" \
             --openssl-prefix "$LT_MAC_OPENSSL" --jobs 2 > engine.log 2>&1 || { tail -30 engine.log; exit 1; }
-        /usr/bin/python3 -B app/macOS/build-shared.py --output "\$PWD/LightTouch Shared Desktop.app" --scratch "\$PWD/scratch" \
+        /usr/bin/python3 -B app/macOS/build-shared.py --output "\$PWD/Chestnut Shared Desktop.app" --scratch "\$PWD/scratch" \
             --engine "\$PWD/engine/libqemu-arm.dylib" --engine-revision "$engine_rev" \
             --firmwarekit "$LT_MAC_VENDOR/MacOS/firmwarekit" --python-runtime "$LT_MAC_PYTHON_RUNTIME" \
             --vendor-contents "$LT_MAC_VENDOR" --sdl3-runtime "$LT_MAC_SDL3" > shared.log 2>&1 || { tail -30 shared.log; exit 1; }
-        codesign --verify --deep --strict 'LightTouch Shared Desktop.app'
-        ditto -c -k --keepParent 'LightTouch Shared Desktop.app' "$zip"
+        codesign --verify --deep --strict 'Chestnut Shared Desktop.app'
+        ditto -c -k --keepParent 'Chestnut Shared Desktop.app' "$zip"
 REMOTE
-    scp -q "$LT_MAC:$m/$zip" "$LT_MAC:$m/LightTouch Shared Desktop.build-receipt.json" "$OUTD/"
-    mv "$OUTD/LightTouch Shared Desktop.build-receipt.json" "$R/macOS-build-receipt.json"
+    scp -q "$LT_MAC:$m/$zip" "$LT_MAC:$m/Chestnut Shared Desktop.build-receipt.json" "$OUTD/"
+    mv "$OUTD/Chestnut Shared Desktop.build-receipt.json" "$R/macOS-build-receipt.json"
     echo "$OUTD/$zip"
 }
 
@@ -204,8 +204,8 @@ step_publish() {
     need "$notes" "release notes"
     grep -q CHECKSUMS "$notes" && { echo "run finish first: NOTES.md has no checksums" >&2; exit 1; }
     title=$(head -1 "$notes" | sed 's/^# *//')
-    for f in LightTouch-$V-android-arm64.apk LightTouch-$V-Linux-x86_64.AppImage LightTouch-$V-Windows-x86_64.zip \
-             LightTouch-$V-macOS-arm64.zip armv6.itpack armv7.itpack LightTouch-$V-source.tar.gz qemu-ios-$V-source.tar.gz \
+    for f in Chestnut-$V-android-arm64.apk Chestnut-$V-Linux-x86_64.AppImage Chestnut-$V-Windows-x86_64.zip \
+             Chestnut-$V-macOS-arm64.zip armv6.itpack armv7.itpack Chestnut-$V-source.tar.gz qemu-ios-$V-source.tar.gz \
              SHA256SUMS RELEASE-MANIFEST.json LICENSE.txt; do need "$OUTD/$f" "package"; assets+=("$OUTD/$f"); done
     (cd "$OUTD" && sha256sum -c --quiet SHA256SUMS)
     git -C "$REPO" push -q origin "$V"

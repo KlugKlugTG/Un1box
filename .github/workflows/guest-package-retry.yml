@@ -1,0 +1,61 @@
+name: Retry the guest build while the macOS pool is short
+
+# The arm64 macOS images are capacity constrained. GitHub says so on the jobs themselves ("Due to
+# capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times") and,
+# when it cannot find a machine, cancels the job after fifteen minutes with "The job was not acquired
+# by Runner of type hosted even after multiple attempts". That job never ran a single step, so asking
+# for another machine costs nothing but queue position -- which is exactly what this workflow does.
+# A run that failed inside the build is left alone.
+on:
+  workflow_run:
+    workflows: ["Build iOS guest packages"]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Guest-package run to retry (empty = none, for a dry look at the annotations)
+        required: false
+        default: ''
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: guest-package-retry-${{ github.event.workflow_run.id || inputs.run_id || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: Ask for another macOS machine
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 10)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Re-run only when the job never got a machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt || '' }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RUN_ID" ]; then
+            echo "nothing to retry"
+            exit 0
+          fi
+          repo="$GITHUB_REPOSITORY"
+          echo "run $RUN_ID, attempt ${ATTEMPT:-unknown}"
+          gh api "repos/$repo/actions/runs/$RUN_ID" --jq '"conclusion: \(.conclusion), attempt \(.run_attempt)"'
+          notes="$(gh api "repos/$repo/actions/runs/$RUN_ID/jobs" --jq '
+            .jobs[] | select(.conclusion == "cancelled" or .conclusion == "failure") | .id' |
+            while read -r job; do gh api "repos/$repo/check-runs/$job/annotations" --jq '.[].message'; done || true)"
+          echo "$notes"
+          if printf '%s' "$notes" | grep -q "not acquired by Runner of type hosted"; then
+            echo "no machine was ever given to this run; asking again"
+            gh api -X POST "repos/$repo/actions/runs/$RUN_ID/rerun"
+            echo "re-run requested (it becomes attempt $(( ${ATTEMPT:-1} + 1 )) of at most 10)"
+          else
+            echo "the failure is not about acquiring a runner; leaving it alone"
+          fi

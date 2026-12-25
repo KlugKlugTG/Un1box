@@ -401,7 +401,7 @@ fn create(args: &[String]) -> ExitCode {
         eprintln!("firmwarekit: {}", e.message);
         // An IPSW used anyway: say so first, in words, with what went wrong after it.
         if unchecked && e.code != lighttouch_firmware::error::Code::DiskFull {
-            e.message = format!("LightTouch couldn't prepare this IPSW, so it may not support it. ({})", e.message);
+            e.message = format!("Chestnut couldn't prepare this IPSW, so it may not support it. ({})", e.message);
         }
         emit(Event::error(&e));
         ExitCode::from(1)
@@ -498,7 +498,7 @@ fn seed_data(args: &[String]) -> Result<(), String> {
     let mut ed = Editor::open(&image).map_err(e)?;
     if let Some(dir) = option(args, "--jailbreak") {
         let bootstrap = cydia::bootstrap(&PathBuf::from(dir), &|l| eprintln!("{l}")).map_err(e)?;
-        let jb = cydia::install_jailbreak(&mut ed, &bootstrap, false).map_err(e)?;
+        let jb = cydia::install_jailbreak(&mut ed, &bootstrap, false, "").map_err(e)?;
         eprintln!("{}\n{}", jb.afc2, jb.cydia);
         eprintln!("root {} paths, mobile {}, modes {:?}", jb.root.len(), jb.mobile.len(), jb.modes);
     }

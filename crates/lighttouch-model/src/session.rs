@@ -131,7 +131,7 @@ impl Session {
     pub fn start(options: StartOptions, waker: Waker) -> Result<Self, String> {
         if !options.engine.is_file() {
             return Err(format!(
-                "The emulator engine is missing ({}). Reinstall LightTouch or set LIGHTTOUCH_ENGINE.",
+                "The emulator engine is missing ({}). Reinstall Chestnut or set LIGHTTOUCH_ENGINE.",
                 options.engine.display()
             ));
         }
@@ -154,7 +154,7 @@ impl Session {
         let t = lighttouch_core::local_time();
         let _ = log.line(
             format!(
-                "LightTouch {} ({}): {} {} ({}) at {:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+                "Chestnut {} ({}): {} {} ({}) at {:04}-{:02}-{:02} {:02}:{:02}:{:02}",
                 env!("CARGO_PKG_VERSION"),
                 lighttouch_core::COMMIT,
                 if options.recover { "recovering" } else { "starting" },

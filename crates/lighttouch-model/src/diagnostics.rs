@@ -1,4 +1,4 @@
-//! Settings › Diagnostics › Export logs, and the preparation pages' Save logs: LightTouch's logs (docs/LOGS.md) and
+//! Settings › Diagnostics › Export logs, and the preparation pages' Save logs: Chestnut's logs (docs/LOGS.md) and
 //! a summary of this computer and its devices in one zip for a problem report, with private paths taken out.
 use crate::Device;
 use crate::settings::Settings;
@@ -18,7 +18,7 @@ pub struct ExportRequest {
     /// The running device's id and what it is doing ("Running", "Paused").
     pub running: Option<(String, String)>,
     pub settings: Settings,
-    /// The GPU LightTouch's own window draws with.
+    /// The GPU Chestnut's own window draws with.
     pub gpu: Option<String>,
     /// The running device's guest tools socket, for its newest crash report.
     pub guest_socket: Option<PathBuf>,
@@ -31,10 +31,10 @@ const OTHER_TAIL: u64 = 1 << 20;
 /// How long the guest tools get to hand over the newest crash report.
 const CRASH_WAIT: Duration = Duration::from_secs(8);
 
-/// "LightTouch-logs-20261120-140322.zip", in local time.
+/// "Chestnut-logs-20261120-140322.zip", in local time.
 pub fn file_name() -> String {
     let t = lighttouch_core::local_time();
-    format!("LightTouch-logs-{:04}{:02}{:02}-{:02}{:02}{:02}.zip", t.year, t.month, t.day, t.hour, t.minute, t.second)
+    format!("Chestnut-logs-{:04}{:02}{:02}-{:02}{:02}{:02}.zip", t.year, t.month, t.day, t.hour, t.minute, t.second)
 }
 
 /// Write the zip to `dest`. Slow parts (asking iOS for its crash report) are bounded; call it off the UI thread.
@@ -47,7 +47,7 @@ pub fn export(request: &ExportRequest, dest: &Path) -> Result<(), String> {
     };
 
     for (spec, none, one) in [
-        (logs::APP, "LightTouch's log couldn't be opened", "LightTouch has opened once since logs began"),
+        (logs::APP, "Chestnut's log couldn't be opened", "Chestnut has opened once since logs began"),
         (logs::ENGINE, "no device has started since logs began", "a device has started once since logs began"),
         (logs::PREPARE, "no device has been prepared since logs began", "one preparation since logs began"),
     ] {
@@ -125,7 +125,7 @@ pub fn export(request: &ExportRequest, dest: &Path) -> Result<(), String> {
         &mut c,
         "controllers.log",
         logs::read_tail(&logs_dir.join("controllers.log"), OTHER_TAIL),
-        "LightTouch hasn't looked for controllers this run",
+        "Chestnut hasn't looked for controllers this run",
     );
 
     // Paths with the user's name: the devices' folder (Settings → Storage) and the data folder first (they are
@@ -229,7 +229,7 @@ fn summary(request: &ExportRequest, entries: &[(String, Vec<u8>)], missing: &[St
     use std::fmt::Write as _;
     let mut out = String::new();
     let t = lighttouch_core::local_time();
-    let _ = writeln!(out, "LightTouch logs");
+    let _ = writeln!(out, "Chestnut logs");
     let _ = writeln!(
         out,
         "Saved {:04}-{:02}-{:02} {:02}:{:02}:{:02} (local time)\n",
@@ -237,7 +237,7 @@ fn summary(request: &ExportRequest, entries: &[(String, Vec<u8>)], missing: &[St
     );
     let _ = writeln!(
         out,
-        "LightTouch: {} (commit {}), desktop, {}",
+        "Chestnut: {} (commit {}), desktop, {}",
         env!("CARGO_PKG_VERSION"),
         lighttouch_core::COMMIT,
         std::env::consts::OS
@@ -246,7 +246,7 @@ fn summary(request: &ExportRequest, entries: &[(String, Vec<u8>)], missing: &[St
         let _ = writeln!(out, "{label}: {value}");
     }
     if let Some(gpu) = &request.gpu {
-        let _ = writeln!(out, "GPU (LightTouch's window): {gpu}");
+        let _ = writeln!(out, "GPU (Chestnut's window): {gpu}");
     }
     let engine = entries.iter().find(|(n, _)| n == "engine.log").map(|(_, b)| String::from_utf8_lossy(b));
     if let Some(line) = engine.as_deref().and_then(|t| t.lines().find(|l| l.contains("[gles] host GL up:"))) {
@@ -329,7 +329,7 @@ fn summary(request: &ExportRequest, entries: &[(String, Vec<u8>)], missing: &[St
     }
     let _ = writeln!(
         out,
-        "\nLeft out on purpose: your home folder is shown as ~ and LightTouch's data folder as <data>; network settings, \
+        "\nLeft out on purpose: your home folder is shown as ~ and Chestnut's data folder as <data>; network settings, \
          proxy identities, USB pairing records, IPSWs, firmware, device storage and apps are never included."
     );
     out
@@ -378,9 +378,9 @@ mod tests {
         assert!(!engine.contains(&root.display().to_string()));
         let summary = read(&mut zip, "summary.txt");
         assert!(summary.contains("GPU (the engine): 4.6 / Some GPU"), "{summary}");
-        assert!(summary.contains("GPU (LightTouch's window): Test renderer"));
+        assert!(summary.contains("GPU (Chestnut's window): Test renderer"));
         assert!(summary.contains("engine-previous.log: a device has started once"), "{summary}");
-        assert!(file_name().starts_with("LightTouch-logs-") && file_name().ends_with(".zip"));
+        assert!(file_name().starts_with("Chestnut-logs-") && file_name().ends_with(".zip"));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

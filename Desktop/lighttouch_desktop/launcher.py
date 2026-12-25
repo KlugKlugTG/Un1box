@@ -101,7 +101,7 @@ class Launcher:
         self.window.after(200, self.tick)
 
     def _build(self):
-        self.window.title("LightTouch")
+        self.window.title("Chestnut")
         # Leave room for desktop panels and window decorations on 768px displays.
         available_width = max(320, self.window.winfo_screenwidth() - 64)
         available_height = max(240, self.window.winfo_screenheight() - 96)
@@ -122,7 +122,7 @@ class Launcher:
         shell.pack(fill="both", expand=True)
         top = ttk.Frame(shell)
         top.pack(fill="x", pady=(0, 22))
-        ttk.Label(top, text="LightTouch", style="Title.TLabel").pack(side="left")
+        ttk.Label(top, text="Chestnut", style="Title.TLabel").pack(side="left")
         ttk.Label(top, text="Run a classic iOS device", style="Muted.TLabel").pack(side="left", padx=18, pady=(8, 0))
         body = ttk.Frame(shell)
         body.pack(fill="both", expand=True)
@@ -384,7 +384,7 @@ class Launcher:
     def error(self, error):
         self.session.record_error("launcher", error)
         self.message.set(str(error))
-        messagebox.showerror("LightTouch", str(error), parent=self.window)
+        messagebox.showerror("Chestnut", str(error), parent=self.window)
 
     def save(self):
         try:
@@ -397,7 +397,7 @@ class Launcher:
             self.error(error)
 
     def import_profile(self):
-        name = filedialog.askopenfilename(parent=self.window, title="Import LightTouch configuration", filetypes=[("LightTouch configuration", "*.json"), ("All files", "*")])
+        name = filedialog.askopenfilename(parent=self.window, title="Import Chestnut configuration", filetypes=[("Chestnut configuration", "*.json"), ("All files", "*")])
         if not name:
             return
         try:
@@ -563,7 +563,7 @@ class Launcher:
             self.cancel_setup()
             return
         if self.session.active:
-            if messagebox.askyesno("Stop guest and close?", "LightTouch will request a safe shutdown and wait for its result. Your writable state will be retained.", parent=self.window):
+            if messagebox.askyesno("Stop guest and close?", "Chestnut will request a safe shutdown and wait for its result. Your writable state will be retained.", parent=self.window):
                 self.closing = True
                 self.stop()
         else:

@@ -5,8 +5,8 @@ body:
   - type: input
     id: version
     attributes:
-      label: Light Touch version
-      description: From About Light Touch (version and build).
+      label: Chestnut version
+      description: From About Chestnut (version and build).
     validations:
       required: true
   - type: input
@@ -26,8 +26,8 @@ body:
   - type: textarea
     id: info
     attributes:
-      label: Light Touch info
-      description: Choose Help ▸ Copy Bug Report Info in Light Touch, then paste here. It names the build, your Mac and the device's setup, with no personal details.
+      label: Chestnut info
+      description: Choose Help ▸ Copy Bug Report Info in Chestnut, then paste here. It names the build, your Mac and the device's setup, with no personal details.
       placeholder: Paste the block here.
   - type: textarea
     id: what

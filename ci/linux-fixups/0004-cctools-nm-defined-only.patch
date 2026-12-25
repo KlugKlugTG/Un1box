@@ -1,0 +1,38 @@
+diff --git a/cctools/misc/nm.c b/cctools/misc/nm.c
+index 0f977c9..07a65d7 100644
+--- a/cctools/misc/nm.c
++++ b/cctools/misc/nm.c
+@@ -1593,6 +1593,16 @@ char *arch_name)
+     const char* const dashes = is32 ? "--------" : "----------------";
+ 
+ 	for(i = 0; i < nsymbols; i++){
++	    /*
++	     * -U and -u were parsed here but never applied, so `nm -gU` printed the undefined imports as
++	     * well as the defined globals. Apple's nm filters, and a build that compares a library's
++	     * exports with a list ("nm -gU ... | awk '{print $3}'") depends on it: without the filter the
++	     * comparison sees every symbol the image imports and can never match.
++	     */
++	    if(cmd_flags->U == TRUE && (symbols[i].nl.n_type & N_TYPE) == N_UNDF)
++		continue;
++	    if(cmd_flags->u == TRUE && (symbols[i].nl.n_type & N_TYPE) != N_UNDF)
++		continue;
+ 	    if(cmd_flags->x == TRUE){
+ 		printf("%0*llx", is32 ? 8 : 16, symbols[i].nl.n_value);
+ 		printf(" %02x %02x %04x ",
+@@ -1877,6 +1887,16 @@ struct value_diff *value_diffs)
+     const char* const dashes = is32 ? "--------" : "----------------";
+ 
+ 	for(i = 0; i < nsymbols; i++){
++	    /*
++	     * -U and -u were parsed here but never applied, so `nm -gU` printed the undefined imports as
++	     * well as the defined globals. Apple's nm filters, and a build that compares a library's
++	     * exports with a list ("nm -gU ... | awk '{print $3}'") depends on it: without the filter the
++	     * comparison sees every symbol the image imports and can never match.
++	     */
++	    if(cmd_flags->U == TRUE && (symbols[i].nl.n_type & N_TYPE) == N_UNDF)
++		continue;
++	    if(cmd_flags->u == TRUE && (symbols[i].nl.n_type & N_TYPE) != N_UNDF)
++		continue;
+ 	    if(cmd_flags->x == TRUE){
+ 		printf("%0*llx", is32 ? 8 : 16, symbols[i].nl.n_value);
+ 		printf(" %02x %02x %04x ",

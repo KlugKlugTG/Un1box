@@ -6,7 +6,7 @@
 NAME is lighttouch-firmware (firmwarekit, the default: the APK's assets/licenses/firmwarekit and the desktop's
 resources/licenses/firmware) or lighttouch (the desktop app: resources/licenses/frontend). OUT gets the licence and
 notice files of every crate the binary links for TRIPLE (normal dependencies, from `cargo metadata`) as
-<crate>-<version>-<file>, LightTouch's licence, a NOTICE.txt naming what is compiled in from C, and manifest.json in
+<crate>-<version>-<file>, Chestnut's licence, a NOTICE.txt naming what is compiled in from C, and manifest.json in
 the schema the licence screens read ({"schema": 1, "source_reference", "files": [{"path", "sha256"}]}).
 
 A few crates publish no licence file (egui's, objc2's). For those the declared licence's standard text comes from
@@ -25,18 +25,18 @@ PREFERRED = ["MIT", "Zlib", "Apache-2.0", "BSL-1.0"]  # the text used for "A OR 
 COMPILED_IN = {"openssl-src"}  # build dependencies whose output is linked (vendored OpenSSL)
 
 NOTICES = {
-    "lighttouch-firmware": """firmwarekit (crates/lighttouch-firmware in LightTouch's source) prepares an emulated device from an IPSW. It is written in Rust and links, statically:
+    "lighttouch-firmware": """firmwarekit (crates/lighttouch-firmware in Chestnut's source) prepares an emulated device from an IPSW. It is written in Rust and links, statically:
 
 - the Rust standard library (MIT or Apache-2.0);
 - the crates whose licences follow, as <crate>-<version>-<file>; rusqlite's libsqlite3-sys compiles in SQLite (public domain, https://sqlite.org/copyright.html);
-- iBoot32Patcher (LukeZGD's fork, GPL-3.0-or-later: iBoot32Patcher-LICENSE), which patches the iPad's iBoot. With it, firmwarekit as distributed is a combined work under the GNU GPL version 3 or later; LightTouch's own code in it is GPL-2.0-or-later (LightTouch-LICENSE). The source is at the reference in manifest.json;
-- LightTouch's activation.c (GPL-2.0-or-later).
+- iBoot32Patcher (LukeZGD's fork, GPL-3.0-or-later: iBoot32Patcher-LICENSE), which patches the iPad's iBoot. With it, firmwarekit as distributed is a combined work under the GNU GPL version 3 or later; Chestnut's own code in it is GPL-2.0-or-later (Chestnut-LICENSE). The source is at the reference in manifest.json;
+- Chestnut's activation.c (GPL-2.0-or-later).
 """,
-    "lighttouch": """The LightTouch desktop app (crates/lighttouch in LightTouch's source) is written in Rust and is GPL-2.0-or-later (LightTouch-LICENSE). It links, statically:
+    "lighttouch": """The Chestnut desktop app (crates/lighttouch in Chestnut's source) is written in Rust and is GPL-2.0-or-later (Chestnut-LICENSE). It links, statically:
 
 - the Rust standard library (MIT or Apache-2.0);
 - the crates whose licences follow, as <crate>-<version>-<file>; on Windows the openssl-src crate compiles in OpenSSL (Apache-2.0);
-- LightTouch's shared C++ core (Portable/, GPL-2.0-or-later).
+- Chestnut's shared C++ core (Portable/, GPL-2.0-or-later).
 
 The source is at the reference in manifest.json. The engine, firmwarekit and the USB helper have their own notices.
 """,
@@ -89,7 +89,7 @@ def main():
     if args.out.exists():
         shutil.rmtree(args.out)
     args.out.mkdir(parents=True)
-    staged = {"NOTICE.txt": NOTICES[args.package].encode(), "LightTouch-LICENSE": (REPO / "LICENSE").read_bytes()}
+    staged = {"NOTICE.txt": NOTICES[args.package].encode(), "Chestnut-LICENSE": (REPO / "LICENSE").read_bytes()}
     if args.package == "lighttouch-firmware":
         staged["iBoot32Patcher-LICENSE"] = (HERE / "vendor/iBoot32Patcher/LICENSE").read_bytes()
     for p in linked(args.package, args.target, args.features):

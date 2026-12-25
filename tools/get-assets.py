@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Get the iPod touch 2G / iOS 3.1.3 (n72ap-7E18) files LightTouch needs.
+"""Get the iPod touch 2G / iOS 3.1.3 (n72ap-7E18) files Chestnut needs.
 
 Downloads the public upstream LightTouchMac app ZIP (or uses one you already
 have), checks its SHA-256, and writes into OUT:
@@ -21,7 +21,7 @@ import argparse, hashlib, json, os, struct, sys, urllib.request, zipfile
 
 RELEASE = 'https://github.com/samhenrigold/LightTouchMac/releases/download/v1.0-2026.10.15b/LightTouchMac-universal.zip'
 RELEASE_SHA256 = 'adaad2d2f78d343c2ed28150fde159386230aedb5d1e6290d521a702dc673201'  # upstream SHA256SUMS
-RES = 'Light Touch.app/Contents/Resources/'
+RES = 'Chestnut.app/Contents/Resources/'
 
 
 # --- LZFSE (the 'bvx1'/'bvx2'/'bvx-' block format of Apple's reference lzfse) ---
@@ -305,7 +305,7 @@ def download(url, dest):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--zip', help='an already downloaded LightTouchMac-universal.zip')
-    ap.add_argument('--out', default='LightTouch-assets', help='output folder (default: %(default)s)')
+    ap.add_argument('--out', default='Chestnut-assets', help='output folder (default: %(default)s)')
     ap.add_argument('--armv7', action='store_true', help='also write armv7.itpack (iPod touch 4G guest tools)')
     ap.add_argument('--verified-tools', action='store_true',
                     help='also unpack all of guest.aar into OUT/verified-tools with an inventory.json, '
@@ -378,7 +378,7 @@ def main():
         with open(os.path.join(tools, 'inventory.json'), 'w') as o:
             json.dump({'schema': 1, 'entries': inventory}, o, indent=1)
         print('Wrote the preparation tools folder ' + tools)
-    print('\nDone. In LightTouch, choose these files from %s:\n'
+    print('\nDone. In Chestnut, choose these files from %s:\n'
           '  1 iOS system   n72ap-7E18.itbase\n  2 Guest tools  armv6.itpack\n  3 Boot file    bootrom.bin'
           % os.path.abspath(a.out))
     return 0

@@ -1,4 +1,4 @@
-//! The commit LightTouch is built from (`lighttouch_core::COMMIT`), for logs and problem reports. A source archive
+//! The commit Chestnut is built from (`lighttouch_core::COMMIT`), for logs and problem reports. A source archive
 //! without git can set LIGHTTOUCH_COMMIT; otherwise it is "unknown".
 use std::process::Command;
 

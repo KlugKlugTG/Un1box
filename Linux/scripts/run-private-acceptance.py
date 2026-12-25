@@ -17,7 +17,7 @@ for name in ('binary', 'base', 'state', 'output-dir'):
 for name in ('engine', 'rom', 'package', 'import-source'):
     p.add_argument('--' + name, type=pathlib.Path)
 p.add_argument('--source-sha256')
-p.add_argument('--marker', default='LightTouch Linux persistence 2026-10-14')
+p.add_argument('--marker', default='Chestnut Linux persistence 2026-10-14')
 p.add_argument('--reopen', nargs=2, type=float, help='Notes row coordinates measured from saved-list pixels')
 p.add_argument('--previous-write', type=pathlib.Path, help='read mode links actual prior clean write receipt')
 p.add_argument('--recover', action='store_true', help='explicit dirty recovery for first write only')

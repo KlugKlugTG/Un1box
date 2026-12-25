@@ -4,7 +4,7 @@
 set -euo pipefail
 [ "$#" = 1 ] || { echo 'usage: enable.sh INSTANCE-UUID' >&2; exit 2; }
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-STATE="${LTM_DEVELOPER_STATE_DIR:-$HOME/Library/Application Support/Light Touch/DeveloperSSH}"
+STATE="${LTM_DEVELOPER_STATE_DIR:-$HOME/Library/Application Support/Chestnut/DeveloperSSH}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/ltm-developer-enable.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 swift build -c release -q --package-path "$ROOT/tools/device-access"
