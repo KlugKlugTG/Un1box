@@ -223,7 +223,7 @@ jobs:
               git clone -q --depth 1 https://github.com/tpoechtrager/apple-libtapi "$SRC/libtapi" \
                 >> "$REPORT" 2>&1 || { echo "libtapi: clone failed" >> "$REPORT"; exit 1; }
               if ! ( cd "$SRC/libtapi" && INSTALLPREFIX="$PREFIX" JOBS="$(nproc)" NINJA=1 \
-                       bash build.sh ) > "$RUNNER_TEMP/libtapi.log" 2>&1; then
+                       bash ./build.sh ) > "$RUNNER_TEMP/libtapi.log" 2>&1; then
                 head -15 "$RUNNER_TEMP/libtapi.log" >> "$REPORT"
                 echo '...' >> "$REPORT"
                 tail -45 "$RUNNER_TEMP/libtapi.log" >> "$REPORT"
@@ -232,7 +232,8 @@ jobs:
                 echo '```' >> "$REPORT"
                 exit 1
               fi
-              if ! ( cd "$SRC/libtapi" && bash install.sh ) > "$RUNNER_TEMP/libtapi-install.log" 2>&1; then
+              # ./build.sh, not build.sh: both scripts start with pushd "${0%/*}", which needs a path.
+              if ! ( cd "$SRC/libtapi" && bash ./install.sh ) > "$RUNNER_TEMP/libtapi-install.log" 2>&1; then
                 tail -20 "$RUNNER_TEMP/libtapi-install.log" >> "$REPORT"
                 echo "::error title=libtapi install::$(tail -c 1200 "$RUNNER_TEMP/libtapi-install.log" | tr '\r' ' ' | tr '\n' ' ' | sed 's/%/%25/g')"
                 echo '```' >> "$REPORT"
