@@ -189,6 +189,7 @@ jobs:
           else
             sudo apt-get install -y --no-install-recommends \
               libssl-dev libxml2-dev zlib1g-dev libbz2-dev uuid-dev libbsd-dev \
+              libncurses-dev libtinfo-dev python3 \
               cmake ninja-build pkg-config autoconf automake libtool
             SRC="$RUNNER_TEMP/cctools-src"; rm -rf "$SRC"; mkdir -p "$SRC" "$PREFIX"
             # ld64 is built from libdispatch; Ubuntu noble has no libdispatch-dev, so it is built here
@@ -198,13 +199,21 @@ jobs:
               git clone -q --depth 1 https://github.com/tpoechtrager/apple-libdispatch "$SRC/libdispatch"
               # clang, explicitly: libdispatch's flags (-fblocks, the long -W list) are clang's, and
               # CMake on Ubuntu picks cc (gcc) by default, which rejects every one of them.
-              cmake -S "$SRC/libdispatch" -B "$SRC/libdispatch/build" -G Ninja \
-                -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DBUILD_TESTING=OFF \
-                -DINSTALL_PRIVATE_HEADERS=YES -DENABLE_SWIFT=OFF \
-                -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
-                -DCMAKE_C_FLAGS=-Wno-error -DCMAKE_CXX_FLAGS=-Wno-error >> "$REPORT" 2>&1
-              cmake --build "$SRC/libdispatch/build" -j "$(nproc)" >> "$REPORT" 2>&1
-              cmake --install "$SRC/libdispatch/build" >> "$REPORT" 2>&1
+              if ! {
+                cmake -S "$SRC/libdispatch" -B "$SRC/libdispatch/build" -G Ninja \
+                  -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DBUILD_TESTING=OFF \
+                  -DINSTALL_PRIVATE_HEADERS=YES -DENABLE_SWIFT=OFF \
+                  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+                  -DCMAKE_C_FLAGS=-Wno-error -DCMAKE_CXX_FLAGS=-Wno-error &&
+                cmake --build "$SRC/libdispatch/build" -j "$(nproc)" &&
+                cmake --install "$SRC/libdispatch/build"
+              } > "$RUNNER_TEMP/libdispatch.log" 2>&1; then
+                tail -25 "$RUNNER_TEMP/libdispatch.log" >> "$REPORT"
+                echo "::error title=libdispatch::$(tail -c 1200 "$RUNNER_TEMP/libdispatch.log" | tr '\r' ' ' | tr '\n' ' ' | sed 's/%/%25/g')"
+                echo '```' >> "$REPORT"
+                exit 1
+              fi
+              tail -2 "$RUNNER_TEMP/libdispatch.log" >> "$REPORT"
             fi
             # gles-public links three text stubs (.tbd): CoreFoundation, libobjc, Foundation. Only
             # TAPI can read those, and ld64 built without it answers "symbol(s) not found".
@@ -215,15 +224,20 @@ jobs:
                 >> "$REPORT" 2>&1 || { echo "libtapi: clone failed" >> "$REPORT"; exit 1; }
               if ! ( cd "$SRC/libtapi" && INSTALLPREFIX="$PREFIX" JOBS="$(nproc)" NINJA=1 \
                        bash build.sh ) > "$RUNNER_TEMP/libtapi.log" 2>&1; then
-                head -20 "$RUNNER_TEMP/libtapi.log" >> "$REPORT"
+                head -15 "$RUNNER_TEMP/libtapi.log" >> "$REPORT"
                 echo '...' >> "$REPORT"
-                tail -25 "$RUNNER_TEMP/libtapi.log" >> "$REPORT"
+                tail -45 "$RUNNER_TEMP/libtapi.log" >> "$REPORT"
                 echo "libtapi failed: $(tail -3 "$RUNNER_TEMP/libtapi.log" | tr '\n' ' ')" >> "$REPORT"
                 echo "::error title=libtapi::$(tail -c 1400 "$RUNNER_TEMP/libtapi.log" | python3 -c 'import sys; print(sys.stdin.read().replace("%", "%25").replace("\r", "").replace("\n", "%0A"))')"
                 echo '```' >> "$REPORT"
                 exit 1
               fi
-              ( cd "$SRC/libtapi" && bash install.sh ) > "$RUNNER_TEMP/libtapi-install.log" 2>&1
+              if ! ( cd "$SRC/libtapi" && bash install.sh ) > "$RUNNER_TEMP/libtapi-install.log" 2>&1; then
+                tail -20 "$RUNNER_TEMP/libtapi-install.log" >> "$REPORT"
+                echo "::error title=libtapi install::$(tail -c 1200 "$RUNNER_TEMP/libtapi-install.log" | tr '\r' ' ' | tr '\n' ' ' | sed 's/%/%25/g')"
+                echo '```' >> "$REPORT"
+                exit 1
+              fi
               tail -3 "$RUNNER_TEMP/libtapi-install.log" >> "$REPORT"
             fi
             echo "stage: cctools-port $CCTOOLS_REF" >> "$REPORT"
