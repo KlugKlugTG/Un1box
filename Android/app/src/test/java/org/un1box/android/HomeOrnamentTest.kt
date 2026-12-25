@@ -14,8 +14,8 @@ import kotlin.math.abs
 class HomeOrnamentTest {
     private val cases get() = CaseColour.entries.filter { it != CaseColour.ORIGINAL }
 
-    private val skins get() = listOf(DeviceSkin.ipodTouch2, DeviceSkin.ipodTouch4, DeviceSkin.iphone,
-        DeviceSkin.iphone5, DeviceSkin.ipad)
+    private val skins get() = listOf(DeviceSkin.ipodTouch2, DeviceSkin.ipodTouch4, DeviceSkin.iphone2g,
+        DeviceSkin.iphone3g, DeviceSkin.iphone4, DeviceSkin.iphone5, DeviceSkin.ipad)
 
     @Test fun theOriginalSkinKeepsTheButtonItWasDrawnWith() {
         val o = homeOrnament(CaseColour.ORIGINAL)
@@ -92,6 +92,20 @@ class HomeOrnamentTest {
         }
     }
 
+    @Test fun everyBoardIsDrawnAsTheDeviceItIs() {
+        // One skin for "an iPhone" drew a 3G body around an iPhone 4's panel and a 2G's chrome band around both.
+        assertEquals(DeviceSkin.iphone2g, DeviceSkin.forBoard("m68ap"))
+        assertEquals(DeviceSkin.iphone2g, DeviceSkin.forBoard("n45ap"))
+        assertEquals(DeviceSkin.iphone3g, DeviceSkin.forBoard("n82ap"))
+        assertEquals(DeviceSkin.iphone3g, DeviceSkin.forBoard("n88ap"))
+        assertEquals(DeviceSkin.iphone4, DeviceSkin.forBoard("n90ap"))
+        assertEquals(DeviceSkin.iphone5, DeviceSkin.forBoard("n42ap"))
+        assertEquals(DeviceSkin.ipad, DeviceSkin.forBoard("k48ap"))
+        assertEquals(DeviceSkin.ipodTouch4, DeviceSkin.forBoard("n81ap"))
+        assertEquals(DeviceSkin.ipodTouch2, DeviceSkin.forBoard("n72ap"))
+        assertEquals(DeviceSkin.ipodTouch2, DeviceSkin.forBoard("n18ap"))
+    }
+
     @Test fun aColourReachesTheSkinTheFrameDraws() {
         val drawn = DeviceSkin.iphone5.withCase(CaseColour.RED)
         assertEquals(CaseColour.RED, drawn.case)
@@ -99,6 +113,7 @@ class HomeOrnamentTest {
         // The phone's own measurements and its panel are not the case's to change.
         assertEquals(DeviceSkin.iphone5.width, drawn.width, 0f)
         assertEquals(DeviceSkin.iphone5.screenWidth, drawn.screenWidth, 0f)
+        assertEquals(DeviceSkin.iphone5.bezel, drawn.bezel, 0f)
         assertEquals(CaseColour.ORIGINAL, DeviceSkin.iphone5.withCase(CaseColour.ORIGINAL).case)
     }
 }
