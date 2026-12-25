@@ -666,12 +666,14 @@ jobs:
           fi
           echo '```' >> "$REPORT"; echo >> "$REPORT"
 
-      - name: Upload them under a Linux name
+      - name: Upload them as the serial-61 packages
         if: env.GUEST_TOOLS_OK == 'true'
         timeout-minutes: 15
         uses: actions/upload-artifact@v4
         with:
-          name: Un1box-guest-packages-61-linux
+          # The same name guest-package.yml uploads, so the Android build can take this artifact:
+          # `gh workflow run android-perf-apk.yml -f guest_package_run_id=<this run>`.
+          name: Un1box-guest-packages-61
           path: |
             ${{ runner.temp }}/guest-package/armv6.itpack
             ${{ runner.temp }}/guest-package/armv7.itpack
