@@ -194,7 +194,7 @@ jobs:
             # ld64 is built from libdispatch; Ubuntu noble has no libdispatch-dev, so it is built here
             # (the fork is the one cctools-port documents). BlocksRuntime comes with it.
             if ! pkg-config --exists libdispatch && [ ! -f "$PREFIX/include/dispatch/dispatch.h" ]; then
-              echo "+ apple-libdispatch" >> "$REPORT"
+              echo "stage: libdispatch" >> "$REPORT"
               git clone -q --depth 1 https://github.com/tpoechtrager/apple-libdispatch "$SRC/libdispatch"
               # clang, explicitly: libdispatch's flags (-fblocks, the long -W list) are clang's, and
               # CMake on Ubuntu picks cc (gcc) by default, which rejects every one of them.
@@ -210,10 +210,13 @@ jobs:
             # TAPI can read those, and ld64 built without it answers "symbol(s) not found".
             if [ ! -f "$PREFIX/lib/libtapi.so" ] && [ ! -f "$PREFIX/lib/libtapi.dylib" ] && \
                [ ! -f "$PREFIX/lib/libtapi.a" ]; then
-              echo "+ apple-libtapi" >> "$REPORT"
-              git clone -q --depth 1 https://github.com/tpoechtrager/apple-libtapi "$SRC/libtapi"
+              echo "stage: libtapi (for the .tbd stubs gles-public links)" >> "$REPORT"
+              git clone -q --depth 1 https://github.com/tpoechtrager/apple-libtapi "$SRC/libtapi" \
+                >> "$REPORT" 2>&1 || { echo "libtapi: clone failed" >> "$REPORT"; exit 1; }
               if ! ( cd "$SRC/libtapi" && INSTALLPREFIX="$PREFIX" JOBS="$(nproc)" NINJA=1 \
                        bash build.sh ) > "$RUNNER_TEMP/libtapi.log" 2>&1; then
+                head -20 "$RUNNER_TEMP/libtapi.log" >> "$REPORT"
+                echo '...' >> "$REPORT"
                 tail -25 "$RUNNER_TEMP/libtapi.log" >> "$REPORT"
                 echo "libtapi failed: $(tail -3 "$RUNNER_TEMP/libtapi.log" | tr '\n' ' ')" >> "$REPORT"
                 echo "::error title=libtapi::$(tail -c 1400 "$RUNNER_TEMP/libtapi.log" | python3 -c 'import sys; print(sys.stdin.read().replace("%", "%25").replace("\r", "").replace("\n", "%0A"))')"
@@ -223,7 +226,7 @@ jobs:
               ( cd "$SRC/libtapi" && bash install.sh ) > "$RUNNER_TEMP/libtapi-install.log" 2>&1
               tail -3 "$RUNNER_TEMP/libtapi-install.log" >> "$REPORT"
             fi
-            echo "+ cctools-port $CCTOOLS_REF" >> "$REPORT"
+            echo "stage: cctools-port $CCTOOLS_REF" >> "$REPORT"
             git clone -q --depth 1 --branch "$CCTOOLS_REF" https://github.com/tpoechtrager/cctools-port "$SRC/cctools-port"
             cd "$SRC/cctools-port/cctools"
             set +e
@@ -591,7 +594,7 @@ jobs:
             { echo "Linux probe for $GITHUB_SHA ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"; echo; cat "$REPORT"; } \
               > "$RUNNER_TEMP/comment.md"
             head -c 55000 "$RUNNER_TEMP/comment.md" > "$RUNNER_TEMP/comment-fit.md"
-            if gh pr comment "$PR" --body-file "$RUNNER_TEMP/comment-fit.md" 2>"$RUNNER_TEMP/comment.err"; then
+            if ( cd "$GITHUB_WORKSPACE/un1box" && gh pr comment "$PR" --body-file "$RUNNER_TEMP/comment-fit.md" ) 2>"$RUNNER_TEMP/comment.err"; then
               echo "comment posted on PR $PR"
             else
               echo "comment failed: $(cat "$RUNNER_TEMP/comment.err" | head -3)"
