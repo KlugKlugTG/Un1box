@@ -532,6 +532,18 @@ jobs:
           echo '```' >> "$REPORT"
           echo >> "$REPORT"
           echo "recipes that failed:$failed" >> "$REPORT"
+          # gles-public compares the slice's exports with opengles.exports and exits without the diff;
+          # a probe wants that diff, so here it is when the recipe left its fat library behind.
+          if grep -q gles-public <<<"$failed" && [ -f "$C/gles-public/OpenGLES" ]; then
+            echo >> "$REPORT"; echo "gles-public export diff:" >> "$REPORT"; echo '```' >> "$REPORT"
+            for a in armv6 armv7; do
+              echo "-- $a" >> "$REPORT"
+              diff <(grep -v '^#' "$C/gles-public/opengles.exports" | sed 's/^/_/' | sort) \
+                   <(nm -gU -arch "$a" "$C/gles-public/OpenGLES" 2>/dev/null | awk '{print $3}' | sort) \
+                   >> "$REPORT" 2>&1 || true
+            done
+            echo '```' >> "$REPORT"; echo >> "$REPORT"
+          fi
           echo >> "$REPORT"
           {
             echo "Mach-O payloads produced:"

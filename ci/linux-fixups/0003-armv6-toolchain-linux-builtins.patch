@@ -46,11 +46,13 @@ index 0000000..cefb0e4
 + * (unlike the Xcode linker the packages are normally built with) will not bind a strong reference to
 + * a weak definition out of a dylib, so the link fails with "Undefined symbols: ___udivsi3".
 + *
-+ * These definitions are weak as well, so anything the guest provides still wins, and none of them
-+ * uses `/` or `%`: a compiler-generated division here would call the very function being defined.
++ * They are strong definitions, not weak ones: a weak definition puts weak binds into the image, and
++ * machotool --legacy refuses those (2.x dyld has no weak-binding path) -- which is how a "fix" for one
++ * link broke every other one. None of them uses `/` or `%`: a compiler-generated division here would
++ * call the very function being defined.
 + * Shared but not shipped on macOS: armv6.sh compiles this in only when ARMV6_LINUX_BUILTINS is set.
 + */
-+__attribute__((weak)) unsigned __udivsi3(unsigned n, unsigned d)
++unsigned __udivsi3(unsigned n, unsigned d)
 +{
 +    unsigned q = 0, r = 0;
 +    if (!d)
@@ -65,7 +67,7 @@ index 0000000..cefb0e4
 +    return q;
 +}
 +
-+__attribute__((weak)) unsigned __umodsi3(unsigned n, unsigned d)
++unsigned __umodsi3(unsigned n, unsigned d)
 +{
 +    unsigned r = 0;
 +    if (!d)
@@ -78,7 +80,7 @@ index 0000000..cefb0e4
 +    return r;
 +}
 +
-+__attribute__((weak)) int __divsi3(int n, int d)
++int __divsi3(int n, int d)
 +{
 +    unsigned un = n < 0 ? 0u - (unsigned)n : (unsigned)n;
 +    unsigned ud = d < 0 ? 0u - (unsigned)d : (unsigned)d;
@@ -86,7 +88,7 @@ index 0000000..cefb0e4
 +    return (n < 0) != (d < 0) ? -(int)q : (int)q;
 +}
 +
-+__attribute__((weak)) int __modsi3(int n, int d)
++int __modsi3(int n, int d)
 +{
 +    unsigned un = n < 0 ? 0u - (unsigned)n : (unsigned)n;
 +    unsigned ud = d < 0 ? 0u - (unsigned)d : (unsigned)d;
