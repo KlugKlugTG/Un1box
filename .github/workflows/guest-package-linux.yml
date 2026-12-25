@@ -545,7 +545,7 @@ jobs:
           if [ -f "$C/it-media/build-armv7.sh" ]; then
             log="$OUT/logs/it-media-armv7.log"
             if ( cd "$C/it-media" && ARMV6_SDK="$SDK" IPAD_SDK="$SDK" IPOD_SDK="$SDK" LEGACY_LINK=0 \
-                   timeout 600 bash build-armv7.sh "$C/build/it-media-armv7" ) >"$log" 2>&1; then
+                   timeout 600 bash build-armv7.sh "$C/../build/it-media-armv7" ) >"$log" 2>&1; then
               printf 'ok    %-18s\n' it-media-armv7 >> "$REPORT"
             else
               printf 'FAIL  %-18s %s\n' it-media-armv7 "$(grep -m1 -E 'error:|Undefined|ld: ' "$log" | cut -c1-110)" >> "$REPORT"
@@ -560,11 +560,14 @@ jobs:
           # a probe wants that diff, so here it is when the recipe left its fat library behind.
           if grep -q gles-public <<<"$failed" && [ -f "$C/gles-public/OpenGLES" ]; then
             echo >> "$REPORT"; echo "gles-public export diff:" >> "$REPORT"; echo '```' >> "$REPORT"
+            echo "fat slices: $(xcrun otool -f "$C/gles-public/OpenGLES" 2>&1 | grep -c architecture || true)" >> "$REPORT"
+            xcrun otool -f "$C/gles-public/OpenGLES" >> "$REPORT" 2>&1 || true
             for a in armv6 armv7; do
               echo "-- $a" >> "$REPORT"
-              diff <(grep -v '^#' "$C/gles-public/opengles.exports" | sed 's/^/_/' | sort) \
-                   <(xcrun nm -gU -arch "$a" "$C/gles-public/OpenGLES" 2>&1 | awk '{print $3}' | sort) \
-                   >> "$REPORT" 2>&1 || true
+              xcrun nm -gU -arch "$a" "$C/gles-public/OpenGLES" > "$OUT/nm-$a.txt" 2>&1 || true
+              echo "   nm said $(wc -l < "$OUT/nm-$a.txt") line(s); first:" >> "$REPORT"
+              head -3 "$OUT/nm-$a.txt" | sed 's/^/   /' >> "$REPORT"
+              echo "   exports expected: $(grep -vc '^#' "$C/gles-public/opengles.exports")" >> "$REPORT"
             done
             echo '```' >> "$REPORT"; echo >> "$REPORT"
           fi
