@@ -90,12 +90,12 @@ jobs:
         run: echo "REPORT=$RUNNER_TEMP/linux-report.md" >> "$GITHUB_ENV"
 
       - name: Check out this repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: un1box
 
       - name: Check out the engine source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: ${{ env.ENGINE_REPO }}
           ref: ${{ env.ENGINE_REF }}
@@ -147,7 +147,7 @@ jobs:
           } >> "$REPORT"
 
       - name: Restore the pinned legacy iOS SDK archives
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/guest-sdk-archives
           key: guest-sdk-archives-7ccc15923bc9be1a-2098e67e2a026abf
@@ -177,7 +177,7 @@ jobs:
           } >> "$REPORT"
 
       - name: Restore the built cross binutils
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/cctools
           key: cctools-port-${{ github.event_name == 'workflow_dispatch' && inputs.cctools_ref || '1035.1.102-ld64-957.1' }}-arm-darwin11-tapi-nm
@@ -669,7 +669,7 @@ jobs:
       - name: Upload them as the serial-61 packages
         if: env.GUEST_TOOLS_OK == 'true'
         timeout-minutes: 15
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           # The same name guest-package.yml uploads, so the Android build can take this artifact:
           # `gh workflow run android-perf-apk.yml -f guest_package_run_id=<this run>`.
@@ -759,11 +759,18 @@ jobs:
           text = pathlib.Path(sys.argv[1]).read_text(errors='replace')[-3500:]
           print(text.replace('%', '%25').replace('\r', '').replace('\n', '%0A'))
           PY
-          echo "::error title=Linux guest-package probe::$(cat "$RUNNER_TEMP/annotation")"
+          # The probe used to end here whatever happened, because it was expected to fail. Now that
+          # the packages and the export come out, a green run must not carry a failure annotation:
+          # the report itself says which of the two it was.
+          if grep -qE '^(FAIL +|recipes that failed: +[^[:space:]]|export: failed|build: failed|mkpkg: does not compile|selfcheck: failed)' "$REPORT"; then
+            echo "::error title=Linux guest-package probe::$(cat "$RUNNER_TEMP/annotation")"
+          else
+            echo "::notice title=Linux guest-package probe::every recipe built, both packages were written and the export the Android build reads came out"
+          fi
 
       - name: Keep the logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: linux-guest-probe
           path: |
