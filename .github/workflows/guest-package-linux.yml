@@ -617,6 +617,65 @@ jobs:
           fi
           [ -z "$failed" ]
 
+      - name: Export the guest artifact set the Android build consumes
+        if: env.FULL == 'true'
+        timeout-minutes: 90
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          SDK="$RUNNER_TEMP/guest-sdks/iPhoneOS3.1.3.sdk"
+          export ARMV6_SDK="$SDK" IPAD_SDK="$SDK" IPOD_SDK="$SDK" ARMV6_LINUX_BUILTINS=1
+          EXPORT="$RUNNER_TEMP/guest-export"; rm -rf "$EXPORT"
+          { echo "## The export the Android build consumes"; echo; echo '```'; } >> "$REPORT"
+          # The same script the macOS job runs: it rebuilds every component on its own copy, stages
+          # guest-tools/ and both packages, and fails if any required payload is missing.
+          if bash "$GITHUB_WORKSPACE/qemu-ios/contrib/export-guest-artifacts.sh" "$EXPORT" \
+                 >"$RUNNER_TEMP/export.log" 2>&1; then
+            echo "export: ok" >> "$REPORT"
+            echo "GUEST_EXPORT_OK=true" >> "$GITHUB_ENV"
+          else
+            echo "export: failed -- $(tail -1 "$RUNNER_TEMP/export.log" | cut -c1-160)" >> "$REPORT"
+            tail -30 "$RUNNER_TEMP/export.log" | sed 's/^/  /' >> "$REPORT"
+            for f in "$EXPORT"/build/logs/*.log "$EXPORT"/build/*/*.log; do
+              [ -s "$f" ] || continue
+              grep -qiE 'error:|Undefined symbols|failed|No such file' "$f" || continue
+              echo "== ${f#$EXPORT/} (tail)" >> "$REPORT"
+              tail -6 "$f" | sed 's/^/  /' >> "$REPORT"
+            done
+          fi
+          # The contract the Android build reads (guest-package.yml's upload): the two archives, the
+          # checksums over exactly those two, the engine revision and the guest-tools tree.
+          OUT="$RUNNER_TEMP/guest-package"
+          if [ -d "$EXPORT/ipad-guest-tools" ]; then
+            mkdir -p "$OUT/guest-tools"
+            cp -a "$EXPORT/ipad-guest-tools/." "$OUT/guest-tools/"
+            cp -p "$OUT/guest-tools/armv6.itpack" "$OUT/armv6.itpack"
+            cp -p "$OUT/guest-tools/armv7.itpack" "$OUT/armv7.itpack"
+            git -C "$GITHUB_WORKSPACE/qemu-ios" rev-parse HEAD > "$OUT/ENGINE_REVISION"
+            ( cd "$OUT" && shasum -a 256 armv6.itpack armv7.itpack > SHA256SUMS )
+            echo "GUEST_TOOLS_OK=true" >> "$GITHUB_ENV"
+            echo "artifacts: $(ls "$OUT"/*.itpack | wc -l) itpacks, $(find "$OUT/guest-tools" -type f | wc -l) guest-tools files" >> "$REPORT"
+            cat "$OUT/SHA256SUMS" | sed 's/^/  /' >> "$REPORT"
+          else
+            echo "no guest-tools tree: nothing to assemble" >> "$REPORT"
+          fi
+          echo '```' >> "$REPORT"; echo >> "$REPORT"
+
+      - name: Upload them under a Linux name
+        if: env.GUEST_TOOLS_OK == 'true'
+        timeout-minutes: 15
+        uses: actions/upload-artifact@v4
+        with:
+          name: Un1box-guest-packages-61-linux
+          path: |
+            ${{ runner.temp }}/guest-package/armv6.itpack
+            ${{ runner.temp }}/guest-package/armv7.itpack
+            ${{ runner.temp }}/guest-package/SHA256SUMS
+            ${{ runner.temp }}/guest-package/ENGINE_REVISION
+            ${{ runner.temp }}/guest-package/guest-tools/
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Name what is still macOS-only
         continue-on-error: true
         run: |
