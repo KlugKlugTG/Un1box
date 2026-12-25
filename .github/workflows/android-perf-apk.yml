@@ -933,19 +933,23 @@ jobs:
       # OpenSSL for the ABI has to exist first. The checksum is the one OpenSSL publishes beside the release: read here
       # so the tree carries no hand-copied digest, and the script refuses to unpack anything it cannot verify.
       - name: Build OpenSSL for the proxy
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           PREFIX="$GITHUB_WORKSPACE/Android/build/openssl/$OPENSSL_VERSION/arm64-v8a"
           if [ -f "$PREFIX/lib/libssl.a" ] && [ -f "$PREFIX/lib/libcrypto.a" ]; then
             echo "OpenSSL $OPENSSL_VERSION already at $PREFIX"
           else
-            set -euo pipefail
+            # No -e: each way of reading the digest falls through to the next, and the guard below decides. gh needs
+            # GH_TOKEN here (exit code 4 without it); the curl is the way in when the API is not.
+            set -uo pipefail
             RELEASE="repos/openssl/openssl/releases/tags/openssl-$OPENSSL_VERSION"
             # The digest OpenSSL publishes beside the release, read as a whole: the asset is 66 bytes, so a line
             # ending sits beside the digest, and cutting on the first space once matched 65 characters with the CR in
             # it. The first 64-hex run of the file is the digest whatever shape the file has.
             SHA="${OPENSSL_SHA256:-}"
             if [ -z "$SHA" ]; then
-              ASSET=$(gh api "$RELEASE" --jq '[.assets[] | select(.name | test("tar\\.gz\\.sha256$")) | .url] | first // ""')
+              ASSET=$(gh api "$RELEASE" --jq '[.assets[] | select(.name | test("tar\\.gz\\.sha256$")) | .url] | first // ""' 2>/dev/null || true)
               if [ -n "$ASSET" ]; then
                 SHA=$(gh api "$ASSET" -H "Accept: application/octet-stream" | grep -oE -m1 '[0-9a-f]{64}' || true)
               fi
@@ -953,7 +957,10 @@ jobs:
             if [ -z "$SHA" ]; then
               SHA=$(curl -fsSL "https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_VERSION/openssl-$OPENSSL_VERSION.tar.gz.sha256" | grep -oE -m1 '[0-9a-f]{64}' || true)
             fi
-            [ ${#SHA} -eq 64 ] || { echo "::error::could not read the published sha256 for OpenSSL $OPENSSL_VERSION"; exit 1; }
+            if [ ${#SHA} -ne 64 ]; then
+              echo "::error::could not read the published sha256 for OpenSSL $OPENSSL_VERSION"
+              exit 1
+            fi
             echo "OpenSSL $OPENSSL_VERSION sha256 $SHA"
             OPENSSL_SHA256="$SHA" ANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
               ./Android/scripts/build-openssl-android.sh arm64-v8a
