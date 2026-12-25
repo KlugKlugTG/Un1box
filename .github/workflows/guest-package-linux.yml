@@ -96,6 +96,19 @@ jobs:
           path: qemu-ios
           fetch-depth: 1
 
+      - name: Apply the Linux fixups to the engine
+        run: |
+          set -euo pipefail
+          # Only the host tools need help on Linux: the guest recipes are built as written. Each patch
+          # is a port, not a workaround -- 0001 gives mkpkg libplist and OpenSSL in place of
+          # CoreFoundation and CommonCrypto, which is the whole of what still needed macOS in it.
+          for patch in "$GITHUB_WORKSPACE"/ci/linux-fixups/*.patch; do
+            [ -e "$patch" ] || continue
+            echo "applying $(basename "$patch")"
+            git -C qemu-ios apply --verbose "$patch"
+          done
+          git -C qemu-ios status --short | head -20
+
       - name: Install a Linux cross toolchain
         timeout-minutes: 10
         run: |
@@ -103,7 +116,8 @@ jobs:
           sudo apt-get update
           # lld carries the Mach-O linker (ld64.lld); llvm carries llvm-lipo, which is what lipo is for
           # here; zlib is mkpkg's one Linux-ready dependency.
-          sudo apt-get install -y --no-install-recommends clang lld llvm file jq zlib1g-dev
+          # libplist and OpenSSL are what the mkpkg port links against (ci/linux-fixups).
+          sudo apt-get install -y --no-install-recommends clang lld llvm file jq zlib1g-dev libplist-dev libssl-dev
           {
             echo "## Linux cross toolchain"
             echo
@@ -266,6 +280,22 @@ jobs:
           echo "ld64: ${LD64:-none} -- $("$LD64" -v </dev/null 2>&1 | head -2 | tr '\n' ' ' || true)" >> "$REPORT"
           echo >> "$REPORT"
 
+      - name: Compile mkpkg on Linux
+        run: |
+          set -uo pipefail
+          OUT="$RUNNER_TEMP/mkpkg"; rm -rf "$OUT"; mkdir -p "$OUT"
+          { echo "## mkpkg, the .itpack writer"; echo; echo '```'; } >> "$REPORT"
+          # The exact line contrib/guest-package/build.sh uses, so the port is tested as it ships.
+          if xcrun clang -O2 -Wall -Werror -o "$OUT/mkpkg" \
+               "$GITHUB_WORKSPACE/qemu-ios/contrib/guest-package/mkpkg.c" -lz -lplist-2.0 -lcrypto \
+               >> "$REPORT" 2>&1; then
+            echo "mkpkg: compiled" >> "$REPORT"
+            "$OUT/mkpkg" 2>&1 | head -3 >> "$REPORT" || true
+          else
+            echo "mkpkg: does not compile yet" >> "$REPORT"
+          fi
+          echo '```' >> "$REPORT"; echo >> "$REPORT"
+
       - name: Link the engine's own probe by hand
         continue-on-error: true
         run: |
@@ -394,10 +424,11 @@ jobs:
           log="$RUNNER_TEMP/guest-package.log"
           { echo "## Every guest payload (contrib/guest-package/build.sh)"; echo; } >> "$REPORT"
           # LDID is what each recipe signs its payload with; the recipes ask for it by name.
+          echo "starting build.sh (log: guest-package.log)" >> "$REPORT"
           LDID="$RUNNER_TEMP/ldid" ARMV6_SDK="$SDK" IPAD_SDK="$SDK" IPOD_SDK="$SDK" \
             bash qemu-ios/contrib/guest-package/build.sh "$OUT" >"$log" 2>&1
           rc=$?
-          echo "build.sh exited $rc" >> "$REPORT"; echo >> "$REPORT"
+          echo "build.sh exited $rc; log has $(wc -l < "$log") lines" >> "$REPORT"; echo >> "$REPORT"
           {
             echo '```'
             echo "component logs:"
@@ -418,8 +449,10 @@ jobs:
             echo '```'
           } >> "$REPORT"
           echo >> "$REPORT"
-          # mkpkg is the last hard stop: it writes the .itpack archives and needs CoreFoundation.
-          tail -5 "$log" >> "$REPORT"
+          # mkpkg is the last hard stop: it writes the .itpack archives.
+          echo >> "$REPORT"; echo "last lines of the build log:" >> "$REPORT"
+          tail -8 "$log" >> "$REPORT"
+          exit "$rc"
 
       - name: Name what is still macOS-only
         continue-on-error: true
@@ -458,6 +491,28 @@ jobs:
           set -uo pipefail
           cat "$REPORT" 2>/dev/null || echo "no report was written"
           cat "$REPORT" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          if [ -z "$PR" ]; then
+            PR="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0].number' 2>/dev/null || true)"
+          fi
+          python3 - "$REPORT" > "$RUNNER_TEMP/notes" <<'PY' || true
+          import pathlib, sys
+          text = pathlib.Path(sys.argv[1]).read_text(errors='replace') if pathlib.Path(sys.argv[1]).exists() else ''
+          section, buf, out = '(top)', [], []
+          def flush():
+              if not buf:
+                  return
+              body = '\n'.join(buf)
+              while body:
+                  chunk, body = body[:3000], body[3000:]
+                  print(f"::notice title={section}::{chunk.replace('%', '%25').replace(chr(13), '').replace(chr(10), '%0A')}")
+          for line in text.splitlines():
+              if line.startswith('## '):
+                  flush(); buf = []; section = line[3:][:60]
+              else:
+                  buf.append(line)
+          flush()
+          PY
+          while IFS= read -r note; do echo "$note"; done < "$RUNNER_TEMP/notes" || true
           if [ -n "$(cat "$REPORT" 2>/dev/null)" ] && [ -n "$PR" ]; then
             { echo "Linux probe for $GITHUB_SHA ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"; echo; cat "$REPORT"; } \
               > "$RUNNER_TEMP/comment.md"
