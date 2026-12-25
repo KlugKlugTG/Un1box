@@ -234,6 +234,8 @@ jobs:
       # A pull request run has no inputs: these are the workflow_dispatch defaults. They live here, not inside
       # the steps, so no ${{ }} can end up inside a shell expansion (a missing brace there swallows the script).
       LT_JOBS: ${{ inputs.jobs || '4' }}
+      # The proxy's own dependency: a static OpenSSL 3 per ABI (Android/scripts/build-openssl-android.sh).
+      OPENSSL_VERSION: '3.0.15'
       ENGINE_REPO: ${{ inputs.engine_repository || 'KlugKlugTG/qemu-ios' }}
       ENGINE_REF: ${{ inputs.engine_ref || '7d0501f050b1e6ae69ffafc75b477335347eb567' }}
       DECLARED_BASE_RELEASE_REPO: ${{ inputs.base_release_repository || 'blake-lucas/Chestnut' }}
@@ -921,6 +923,28 @@ jobs:
           restore-keys: |
             lt-gradle-
 
+      - name: Cache the proxy's OpenSSL
+        uses: actions/cache@v4
+        with:
+          path: Android/build/openssl
+          key: lt-openssl-${{ env.OPENSSL_VERSION }}-${{ hashFiles('Android/scripts/build-openssl-android.sh') }}
+
+      # The guest's proxy (Portable/network) is C++17 over OpenSSL 3, and the APK compiles it natively, so an exact
+      # OpenSSL for the ABI has to exist first. The checksum is the one OpenSSL publishes beside the release: read here
+      # so the tree carries no hand-copied digest, and the script refuses to unpack anything it cannot verify.
+      - name: Build OpenSSL for the proxy
+        run: |
+          PREFIX="$GITHUB_WORKSPACE/Android/build/openssl/$OPENSSL_VERSION/arm64-v8a"
+          if [ -f "$PREFIX/lib/libssl.a" ] && [ -f "$PREFIX/lib/libcrypto.a" ]; then
+            echo "OpenSSL $OPENSSL_VERSION already at $PREFIX"
+          else
+            SHA=$(curl -fsSL "https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_VERSION/openssl-$OPENSSL_VERSION.tar.gz.sha256" | cut -d' ' -f1)
+            [ ${#SHA} -eq 64 ] || { echo "::error::no published checksum for OpenSSL $OPENSSL_VERSION"; exit 1; }
+            OPENSSL_SHA256="$SHA" ANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" \
+              ./Android/scripts/build-openssl-android.sh arm64-v8a
+          fi
+          echo "LT_NETWORK_DEPS=$PREFIX" >> "$GITHUB_ENV"
+
       - name: Preflight the Gradle build
         working-directory: Android
         run: |
@@ -934,11 +958,14 @@ jobs:
               -PangleArm64ManifestSha256="$ANGLE_ARM64_MANIFEST_SHA256" \
               -PangleArm64NoticesSha256="$ANGLE_ARM64_NOTICES_SHA256")
           fi
+          # With a prefix the app compiles the guest's proxy into the APK; without one it builds exactly as before.
+          deps_args=()
+          [ -n "${LT_NETWORK_DEPS:-}" ] && deps_args=(-PnetworkDeps="$LT_NETWORK_DEPS")
           gradlew() {
             ./gradlew --no-daemon --max-workers="$LT_JOBS" \
               '-Dorg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m' \
               --dependency-verification="$DECLARED_DEPENDENCY_VERIFICATION" \
-              -Pdebuggable="$DECLARED_DEBUGGABLE" "${angle_args[@]}" "$@"
+              -Pdebuggable="$DECLARED_DEBUGGABLE" "${deps_args[@]}" "${angle_args[@]}" "$@"
           }
           VARIANT_CAP="${DECLARED_VARIANT^}"
           # Resolving the runtime classpath checks the pinned dependency verification; the dry
@@ -1188,6 +1215,9 @@ jobs:
               -PangleArm64ManifestSha256="$ANGLE_ARM64_MANIFEST_SHA256" \
               -PangleArm64NoticesSha256="$ANGLE_ARM64_NOTICES_SHA256")
           fi
+          # The proxy's OpenSSL prefix, when this run built or restored one: without it the APK has no proxy.
+          deps_args=()
+          [ -n "${LT_NETWORK_DEPS:-}" ] && deps_args=(-PnetworkDeps="$LT_NETWORK_DEPS")
           ./gradlew --no-daemon --max-workers="$LT_JOBS" \
             '-Dorg.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=512m' \
             --dependency-verification="$DECLARED_DEPENDENCY_VERIFICATION" \
@@ -1204,6 +1234,7 @@ jobs:
             -Pdebuggable="$DECLARED_DEBUGGABLE" \
             -Pjailbreak="$DECLARED_JAILBREAK" \
             -PappVersion="$DECLARED_APP_VERSION" \
+            "${deps_args[@]}" \
             "${angle_args[@]}" \
             ":app:assemble${DECLARED_VARIANT^}"
 

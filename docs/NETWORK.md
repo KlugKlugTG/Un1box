@@ -52,18 +52,21 @@ Binder thread.
 - The engine's forward, on every machine: `Portable/src/Storage.cpp` passes `-netdev user,id=wifi0,lan=off` -- plus
   `guestfwd=tcp:10.0.2.100:3128-unix:$LT_GUESTFWD` when the app set it -- and the machines take that backend instead
   of making a NAT one of their own. One line decides the guest's egress, and it is the same line on every platform.
-- Android: **wired end to end except the guest's trust.** `NetworkSession` puts the socket path where the engine reads
-  it before the device starts, creates the proxy lazily on the first start that has networking on, serves the socket
-  through `NetworkNative` (JNI over the same C ABI), and stops it with the device. Settings → Network chooses Off,
-  Direct or Archive plus the local-network opt-in, Off by default, and `-PnetworkDeps` is what puts the proxy in the
-  APK at all (`build.gradle.kts` has no cargo step, so the worker's crate is not part of the app; JNI is how the app
-  reaches the same backend).
+- Android: **wired end to end.** The APK workflow builds the proxy's OpenSSL for the ABI (the checksum read from the
+  release page, since the tree carries no copy) and hands the prefix to Gradle as `-PnetworkDeps`, so the published APK
+  carries the proxy; the app serves the guest's socket through `NetworkNative` (JNI over the same C ABI the desktop
+  worker binds, because `build.gradle.kts` has no cargo step and the worker's crate is not part of the app). Settings →
+  Network chooses Off, Direct or Archive, the archive's date (a real day, 1996 to today) and the local-network opt-in,
+  Off by default; a change applies at once -- the proxy keeps serving the session's socket and takes the new mode for
+  connections not yet made -- and coming back from Off re-teaches the guest first.
 - The guest itself, on both: `GuestNetworkSetup` (Android) and `configure_guest` (desktop worker) send the guest agent
   the same three typed operations -- the public certificate, its trust, and the Wi-Fi proxy -- and check the same two
   answers (`Guest trust add: 0`, `Proxy enabled`). The helpers (`ittrust`, `itproxy`) are part of the prepared
   firmware, so the app uploads nothing; only the public leaf reaches the guest, and the key stays on the host.
-- Android, still missing: the archive date picker (the date is read from the preferences but nothing writes it yet),
-  changing the mode inside a running session, and the engine's DNS policy (below).
+- A forward is made only to a socket that is really there: `Storage.cpp` stats the path. A guest forward to nothing is
+  worse than none -- every connection the guest makes to it waits and fails, and a guest whose remembered Wi-Fi proxy
+  points at it has no internet at all -- so without a socket the guest keeps the plain NAT every machine gets.
+- Android, still missing: the engine's DNS policy (below), and nothing else on the app side.
 
 ## Building it for Android
 
@@ -78,6 +81,10 @@ ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/28.2.13676358" OPENSSL_SHA256=<published> \
 ./gradlew :app:assembleDebug -PnetworkDeps=Android/build/openssl/3.0.15/arm64-v8a
 ```
 
+The APK workflow does this itself -- "Build OpenSSL for the proxy" in `.github/workflows/android-perf-apk.yml` reads
+the checksum from `openssl-<version>.tar.gz.sha256` beside the release, builds the `arm64-v8a` prefix, caches it, and
+passes `-PnetworkDeps` to every Gradle step that compiles native code -- so the APK it publishes carries the proxy.
+
 `-PnetworkDeps` is optional and inert until given: without it `Android/app/src/main/cpp/CMakeLists.txt` does not
 turn `LIGHTTOUCH_ENABLE_NETWORK` on, nothing links `lighttouch_network`, and the APK is built exactly as before.
 With it the app compiles the same C ABI the desktop worker uses (`crates/lighttouch-sys/src/network.cpp`) and
@@ -85,11 +92,11 @@ defines `LT_ANDROID_NETWORK` for the JNI session that drives it.
 
 ## Next, in order
 
-1. Android, done: one `Proxy` per boot, created lazily on the first enable, listening on a socket under the device's
-   private directory; the engine forwards to it; the guest is taught the certificate and the proxy through its own
-   tools; `Settings -> Network` chooses Off / Direct / Archive and the local-network opt-in.
-2. Android, next: the archive date picker (Archive currently runs the default date), and switching the mode inside a
-   running session -- the desktop does that through `lt_runtime_network_policy`, which the app has no JNI face for yet.
+1. Android, done: the proxy is in the APK, serves one private socket per device, the engine forwards the guest's proxy
+   address to it, the guest is taught the certificate and the proxy through its own tools, and Settings chooses the
+   mode (applied live) and the archive's date.
+2. A live mode change does not touch the engine's own NAT policy (`lt_runtime_network_policy`); the guest reaches the
+   internet through the proxy, so that only matters for a guest configured to bypass it.
 3. Guest-side policy: DNS. Today the guest's DNS goes through the engine's slirp, whose policy is ours but is not an
    egress policy: off and archive boots should answer NXDOMAIN immediately rather than resolve and then be refused.
 4. Tests: `Portable/tests/network/NetworkTests.cpp` and `LiveConfiguration.cpp` cover the backend on the

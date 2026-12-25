@@ -114,7 +114,16 @@ def the_android_build_can_take_a_prefix():
             "the OpenSSL builder no longer verifies what it fetches: the proxy would be linked against unknown bytes")
     require("no-shared no-tests no-apps" in body,
             "the OpenSSL builder no longer asks for a static build, which is the only kind an APK can carry")
-    return "opt-in, and only from a verified static prefix"
+    # The APK workflow builds that prefix, reading the checksum OpenSSL publishes (the tree carries no copy), and hands
+    # it to Gradle: the APK it publishes serves the guest instead of merely having the code for it.
+    workflow = read(ROOT / ".github" / "workflows" / "android-perf-apk.yml")
+    require("Build OpenSSL for the proxy" in workflow, "the APK workflow never builds the proxy's OpenSSL")
+    require("build-openssl-android.sh arm64-v8a" in workflow, "the APK workflow builds no prefix for its ABI")
+    require(".tar.gz.sha256" in workflow,
+            "the workflow does not read the checksum OpenSSL publishes, so it cannot verify what it unpacks")
+    require('deps_args=(-PnetworkDeps="$LT_NETWORK_DEPS")' in workflow,
+            "the workflow builds a prefix it never hands to Gradle")
+    return "built by the APK workflow from a verified static prefix"
 
 
 def the_guest_is_forwarded_to_the_app_s_socket():
@@ -139,13 +148,21 @@ def the_app_serves_that_socket():
     require('Os.setenv("LT_GUESTFWD"' in session,
             "the app never tells the engine where the socket is: nothing would be forwarded")
     require("NetworkNative.listen(handle" in session, "the app creates a proxy it never listens with")
-    require("GuestNetworkMode.OFF" in session and "NetworkNative.destroy(handle)" in session,
-            "off mode does not stop the proxy: an offline device would still serve the guest")
+    require('announce(socket.path)' in session,
+            "the engine is told about the socket before it listens: a forward to nothing")
+    require('fun stop() {\n        announce("")' in session or 'announce("")' in session,
+            "the socket path is never taken away: the engine would keep forwarding to a dead socket")
+    require("NetworkNative.destroy(handle)" in session, "the listener is never stopped")
+    # Only a socket that is really there is forwarded. A forward to nothing makes every guest connection fail, which is
+    # what a device with the guest's remembered proxy pointed at it sees as 'the internet does not work at all'.
+    storage = read(ROOT / "Portable" / "src" / "Storage.cpp")
+    require("S_ISSOCK(details.st_mode)" in storage,
+            "the runtime forwards to a path it never checked is a socket")
     service = read(ROOT / "Android" / "app" / "src" / "main" / "java" / "org" / "un1box" / "android" / "EngineService.kt")
-    announce = service.find("NetworkSession.announce(")
+    begin = service.find("NetworkSession.begin(")
     started = service.find("Native.start(libraryRoot")
-    require(announce >= 0 and started >= 0 and announce < started,
-            "the socket is announced after the engine starts: the forward would point at nothing")
+    require(begin >= 0 and started >= 0 and begin < started,
+            "the proxy is served after the engine starts: the forward would point at nothing")
     require("NetworkSession.stop()" in service, "the proxy is never stopped: the socket outlives the device")
     native = read(ROOT / "Android" / "app" / "src" / "main" / "java" / "org" / "un1box" / "android" / "NetworkNative.kt")
     for call in ("present", "create", "configure", "listen", "certificate", "activity", "destroy"):
@@ -158,7 +175,35 @@ def the_app_serves_that_socket():
     cmake = read(ROOT / "Android" / "app" / "src" / "main" / "cpp" / "CMakeLists.txt")
     require("network_jni.cpp" in cmake,
             "the JNI file is not compiled: NetworkNative would fail to link")
-    return "announced before the engine starts, served lazily, stopped with the device"
+    return "served before the engine starts, only for a socket that is there, stopped with the device"
+
+
+def the_mode_changes_without_a_restart():
+    # The proxy keeps serving the session's socket whatever the mode is, so a mode is a policy it takes at once; the
+    # guest is only re-taught when it comes back from off.
+    session = read(ROOT / "Android" / "app" / "src" / "main" / "java" / "org" / "un1box" / "android" / "NetworkSession.kt")
+    require("fun apply(context: Context" in session and "NetworkNative.configure(handle, network.mode.ordinal" in session,
+            "a mode change has no path to the running proxy")
+    require("GuestNetworkMode.OFF.ordinal" in session,
+            "an off boot is not served by a proxy that refuses, so the guest would sit on a dead proxy")
+    service = read(ROOT / "Android" / "app" / "src" / "main" / "java" / "org" / "un1box" / "android" / "EngineService.kt")
+    require("ACTION_NETWORK" in service and "NetworkSession.apply(this, network)" in service,
+            "the running session never hears about a settings change")
+    require("fun applyNetwork(" in service, "the UI has no way to tell the session")
+    settings = read(ROOT / "Android" / "app" / "src" / "main" / "java" / "org" / "un1box" / "android" / "SettingsScreen.kt")
+    require("EngineService.applyNetwork(context)" in settings, "the mode row does not apply the change")
+    require('"network_date"' in settings, "Archive has no date to choose")
+    return "applied through the running proxy, and the date is chosen in Settings"
+
+
+def an_archive_date_is_a_real_day():
+    session = read(ROOT / "Android" / "app" / "src" / "main" / "java" / "org" / "un1box" / "android" / "NetworkSession.kt")
+    require("fun validDate(text: String): Boolean" in session, "nothing checks the date before it is saved")
+    require("LocalDate.parse(text)" in session, "the date is not parsed as a calendar day: 2026-02-30 would pass")
+    require("LocalDate.of(1996, 1, 1)" in session and "LocalDate.now()" in session,
+            "the date is not bounded by the archive's own range")
+    require('DEFAULT_DATE = "2007-06-29"' in session, "Archive opens on no particular day")
+    return "a real calendar day, from 1996 to today"
 
 
 def the_mode_is_a_setting():
@@ -213,6 +258,8 @@ CHECKS = [
     ("the Android build can take a prefix", the_android_build_can_take_a_prefix),
     ("the guest is forwarded to the app's socket", the_guest_is_forwarded_to_the_app_s_socket),
     ("the app serves that socket", the_app_serves_that_socket),
+    ("the mode changes without a restart", the_mode_changes_without_a_restart),
+    ("an archive date is a real day", an_archive_date_is_a_real_day),
     ("the mode is a setting", the_mode_is_a_setting),
     ("the guest is taught the proxy", the_guest_is_taught_the_proxy),
     ("off mode still answers the guest", off_mode_still_answers_the_guest),

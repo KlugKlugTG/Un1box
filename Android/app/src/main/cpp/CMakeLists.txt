@@ -55,6 +55,11 @@ if(LT_NETWORK_DEPS)
     target_include_directories(un1box_jni PRIVATE "${LT_PORTABLE_DIR}/network")
     target_compile_definitions(un1box_jni PRIVATE LT_ANDROID_NETWORK=1)
     target_link_libraries(un1box_jni PRIVATE lighttouch_network)
+    if(TARGET lighttouch_network)
+        # OpenSSL 3 deprecates parts of its own API that the backend still uses on old guests' behalf (legacy TLS for
+        # the iPhone 2G's Safari). Those warnings are not this project's to fix, and -Werror would stop the APK.
+        target_compile_options(lighttouch_network PRIVATE -Wno-deprecated-declarations)
+    endif()
 endif()
 target_link_options(un1box_jni PRIVATE "-Wl,-z,max-page-size=16384")
 # -DLT_ANGLE_PROVIDER=ON comes from the Gradle build when it was given the ANGLE

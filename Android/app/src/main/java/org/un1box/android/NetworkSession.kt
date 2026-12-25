@@ -3,6 +3,8 @@ package org.un1box.android
 import android.content.Context
 import android.system.Os
 import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
 
 /**
  * How the guest reaches the network. The guest itself only ever sees an HTTP proxy: the engine forwards
@@ -11,7 +13,7 @@ import java.io.File
  * Public because `AppSettings` holds one, and a public property cannot expose an internal type.
  */
 enum class GuestNetworkMode(val label: String) {
-    /** Nothing listens on the guest's socket: it has nowhere to go. */
+    /** Nothing leaves the guest: every request through the proxy is refused at once. */
     OFF("Off"),
     /** The live internet, through this phone. */
     DIRECT("Direct"),
@@ -29,21 +31,39 @@ internal data class GuestNetwork(val mode: GuestNetworkMode, val archiveDate: St
             return GuestNetwork(mode, prefs.getString("networkArchiveDate", "") ?: "",
                 prefs.getBoolean("networkLocalNetwork", false))
         }
+
+        /** The date an archive starts on when none was chosen: the day the first iPhone went on sale. */
+        const val DEFAULT_DATE = "2007-06-29"
+
+        /**
+         * Whether [text] is a date the archive can serve: `YYYY-MM-DD`, a real calendar day, from 1996 (the first
+         * Wayback captures) to today. The proxy's own rule, checked here so a typo is refused before it is saved.
+         */
+        fun validDate(text: String): Boolean {
+            if (!Regex("""\d{4}-\d{2}-\d{2}""").matches(text)) return false
+            val day = try {
+                LocalDate.parse(text)
+            } catch (_: DateTimeParseException) {
+                return false
+            }
+            return !day.isBefore(LocalDate.of(1996, 1, 1)) && !day.isAfter(LocalDate.now())
+        }
     }
 }
 
 /**
  * The guest's egress for one boot.
  *
- * The socket path is handed to the engine on every boot whatever the mode is, so networking can be turned on later in
- * the session without a restart. The proxy itself is created lazily, on the first boot that has networking on: with
- * the mode off nothing listens on the socket, and a guest that tries anyway is refused rather than left hanging.
+ * The proxy is created the first time a boot has one in its build ([present]) and then serves this device's private
+ * socket for the whole session: a mode is a policy of the proxy, not whether it exists. That is what makes switching
+ * modes live possible, and it keeps the guest's remembered proxy from ever pointing at a socket nobody answers on --
+ * a forward to nothing is worse than no forward at all, and the engine is told about the socket only once it listens.
  *
- * The proxy is created in the device's own private folder -- the CA's key never leaves it, and only the public
- * certificate goes to the guest.
+ * The proxy lives in the device's own private folder: the CA's key never leaves it, and only the public certificate
+ * goes to the guest.
  */
 internal object NetworkSession {
-    /** Whether this build carries the proxy at all. */
+    /** Whether this build carries the proxy at all (it needs OpenSSL for the APK's ABI: `-PnetworkDeps`). */
     val present: Boolean by lazy { runCatching { NetworkNative.present() }.getOrDefault(false) }
 
     private var handle = 0L
@@ -51,52 +71,63 @@ internal object NetworkSession {
     /** The private folder this device's proxy lives in. */
     fun directory(context: Context, recordId: String) = File(context.filesDir, "library/records/$recordId/network")
 
-    /** The socket the engine forwards the guest's proxy address to: one path per device, replaced when it listens. */
+    /** The socket the engine forwards the guest's proxy address to: one path per device. */
     fun socket(context: Context, recordId: String) = File(directory(context, recordId), "proxy.sock")
 
     /**
-     * Puts the socket path where the engine reads it (`LT_GUESTFWD`, Portable/src/Storage.cpp), before the engine is
-     * started. Done for every mode: the forward has to exist before a mode can be switched on live.
+     * Starts the proxy for this boot's settings and puts its socket where the engine reads it. Called before the engine
+     * starts. Returns "" when there is nothing to report, else why the proxy is not serving.
      */
-    fun announce(context: Context, recordId: String): File {
-        val socket = socket(context, recordId)
-        socket.parentFile?.mkdirs()
-        Os.setenv("LT_GUESTFWD", socket.absolutePath, true)
-        return socket
-    }
-
-    /** Starts the proxy for this boot's settings, or re-applies them. Returns "" when it runs, else why it does not. */
-    fun start(context: Context, recordId: String): String {
+    fun begin(context: Context, recordId: String): String {
         val network = GuestNetwork.read(context)
-        if (network.mode == GuestNetworkMode.OFF) {
+        if (!present) {
+            // No proxy in this build: the guest keeps the plain NAT the engine makes for it.
+            announce("")
+            return ""
+        }
+        if (handle != 0L) return apply(context, network)
+        val directory = directory(context, recordId).apply { mkdirs() }
+        val socket = socket(context, recordId).absoluteFile
+        // Creating a proxy in off mode is not a thing (it has no identity to serve), so it is made in the mode it
+        // would serve and told to be off before it listens: nothing can reach it in between.
+        val createMode = if (network.mode == GuestNetworkMode.OFF) GuestNetworkMode.DIRECT.ordinal else network.mode.ordinal
+        val created = runCatching {
+            NetworkNative.create(directory.absolutePath, createMode, network.archiveDate, network.localNetwork)
+        }.getOrElse { arrayOf(it.message ?: "The proxy could not be created", "0") }
+        val error = created.getOrElse(0) { "" }
+        val made = created.getOrElse(1) { "0" }
+        if (made == "0") {
+            announce("")
+            return error.ifEmpty { "The proxy could not be created" }
+        }
+        handle = made.toLong()
+        if (network.mode == GuestNetworkMode.OFF) NetworkNative.configure(handle, GuestNetworkMode.OFF.ordinal,
+            network.archiveDate, network.localNetwork)
+        val listening = runCatching { NetworkNative.listen(handle, socket.path) }
+            .getOrElse { it.message ?: "The proxy could not listen for the guest" }
+        if (listening.isNotEmpty()) {
             stop()
-            return ""
+            return listening
         }
-        if (!present) return "This build has no proxy"
-        val mode = if (network.mode == GuestNetworkMode.DIRECT) 1 else 2
-        if (handle == 0L) {
-            val directory = directory(context, recordId).apply { mkdirs() }
-            val created = runCatching {
-                NetworkNative.create(directory.absolutePath, mode, network.archiveDate, network.localNetwork)
-            }.getOrElse { arrayOf(it.message ?: "The proxy could not be created", "0") }
-            val error = created.getOrElse(0) { "" }
-            val made = created.getOrElse(1) { "0" }
-            if (made == "0") return error.ifEmpty { "The proxy could not be created" }
-            handle = made.toLong()
-            val listening = runCatching { NetworkNative.listen(handle, socket(context, recordId).absolutePath) }
-                .getOrElse { it.message ?: "The proxy could not listen for the guest" }
-            if (listening.isNotEmpty()) {
-                stop()
-                return listening
-            }
-            return ""
-        }
-        return runCatching { NetworkNative.configure(handle, mode, network.archiveDate, network.localNetwork) }
-            .getOrElse { it.message ?: "The proxy refused the settings" }
+        announce(socket.path)
+        return ""
     }
 
-    /** Stops the listener and removes the socket: the guest has nowhere to go again. */
+    /**
+     * Applies settings to the proxy already serving the guest: connections not yet made take them, the socket stays, and
+     * the guest needs no new setup. "" when it worked.
+     */
+    fun apply(context: Context, network: GuestNetwork = GuestNetwork.read(context)): String {
+        if (!present) return ""
+        if (handle == 0L) return "the proxy is not running"
+        return runCatching {
+            NetworkNative.configure(handle, network.mode.ordinal, network.archiveDate, network.localNetwork)
+        }.getOrElse { it.message ?: "The proxy refused the settings" }
+    }
+
+    /** Stops the listener and takes the socket away from the engine: the guest has nowhere to go again. */
     fun stop() {
+        announce("")
         if (handle == 0L) return
         runCatching { NetworkNative.destroy(handle) }
         handle = 0L
@@ -109,4 +140,9 @@ internal object NetworkSession {
     /** [connections, active, completed, failed, last_result_error], for the page that shows what the guest is doing. */
     fun activity(): LongArray =
         if (handle == 0L) LongArray(5) else runCatching { NetworkNative.activity(handle) }.getOrDefault(LongArray(5))
+
+    /** The engine reads `LT_GUESTFWD` when it builds its machine (`Portable/src/Storage.cpp`): a path, or nothing. */
+    private fun announce(path: String) {
+        Os.setenv("LT_GUESTFWD", path, true)
+    }
 }

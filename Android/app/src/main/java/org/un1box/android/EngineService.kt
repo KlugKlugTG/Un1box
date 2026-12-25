@@ -254,14 +254,13 @@ class EngineService : Service() {
             cameraWanted = false
             cameraError = ""
             android.system.Os.setenv("IT_CAMERA", if (cameraWanted) "1" else "0", true)
-            // The guest's egress (docs/NETWORK.md): the engine forwards 10.0.2.100:3128 to this device's private socket
-            // on every boot, whatever the mode, so networking can be turned on in the session without a restart. With
-            // the mode off nothing listens on it and the guest has nowhere to go.
-            NetworkSession.announce(this@EngineService, recordId)
-            val networkError = NetworkSession.start(this@EngineService, recordId)
+            // The guest's egress (docs/NETWORK.md): the proxy serves this device's private socket for the whole session,
+            // and the engine is told the path once it listens (it forwards 10.0.2.100:3128 there). A build without the
+            // proxy leaves the guest the plain NAT the engine makes; a socket nobody answers on would be worse.
+            val networkError = NetworkSession.begin(this@EngineService, recordId)
             AppLog.i("Guest network: " + GuestNetwork.read(this@EngineService).mode.name.lowercase() +
-                (if (NetworkSession.present) "" else " (no proxy in this build)") +
-                (if (networkError.isEmpty()) "" else ", not started: $networkError"))
+                (if (NetworkSession.present) "" else " (no proxy in this build, the guest keeps NAT)") +
+                (if (networkError.isEmpty()) "" else ", not serving: $networkError"))
             error = if (coldRecovery) Native.recoverStart(libraryRoot, recordId, headphones) else Native.start(libraryRoot, recordId, headphones)
             if (error.isEmpty()) {
                 File(filesDir, "worker-stop-error.txt").delete()
@@ -551,7 +550,19 @@ class EngineService : Service() {
             catch (_: java.io.IOException) { /* Retained state markers stay authoritative. */ }
         }, terminate = { Process.killProcess(Process.myPid()) })
     }
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int { foreground(); return START_NOT_STICKY }
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        foreground()
+        // A settings change, sent while the device runs: the proxy takes it for connections not yet made, and the guest
+        // needs no restart. Coming back from off, the guest still has to be taught the proxy first.
+        if (intent?.action == ACTION_NETWORK) {
+            val network = GuestNetwork.read(this)
+            val error = NetworkSession.apply(this, network)
+            AppLog.i("Guest network: " + network.mode.name.lowercase() + (if (error.isEmpty()) ", applied" else
+                ", not applied: $error"))
+            if (error.isEmpty() && network.mode != GuestNetworkMode.OFF && !GuestNetworkSetup.ready) startGuestNetwork()
+        }
+        return START_NOT_STICKY
+    }
     override fun onBind(intent: Intent): IBinder = binder
     override fun onCreate() {
         super.onCreate()
@@ -658,6 +669,14 @@ class EngineService : Service() {
         audio?.let { audioObservations.observeTrack(it.playbackHeadPosition, it.underrunCount); it.pause(); it.flush(); audioObservations.flushed() }
     }
     companion object {
+        /** The intent the UI sends when the guest's network settings change (Settings > Network). */
+        const val ACTION_NETWORK = "org.un1box.android.action.NETWORK"
+
+        /** Tells the running session the settings the preferences now hold; a stopped device reads them at its start. */
+        fun applyNetwork(context: android.content.Context) {
+            runCatching { context.startService(Intent(context, EngineService::class.java).setAction(ACTION_NETWORK)) }
+        }
+
         /** The pull loop's wait while the guest is silent: its floor, and how far it backs off. */
         private const val AUDIO_IDLE_MIN_MS = 10
         private const val AUDIO_IDLE_MAX_MS = 60
