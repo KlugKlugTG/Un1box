@@ -178,7 +178,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/cctools
-          key: cctools-port-${{ github.event_name == 'workflow_dispatch' && inputs.cctools_ref || '1035.1.102-ld64-957.1' }}-arm-darwin11-tapi
+          key: cctools-port-${{ github.event_name == 'workflow_dispatch' && inputs.cctools_ref || '1035.1.102-ld64-957.1' }}-arm-darwin11-tapi-nm
 
       - name: Build ld64 for 32-bit ARM (cctools-port)
         timeout-minutes: 45
@@ -250,6 +250,10 @@ jobs:
             fi
             echo "stage: cctools-port $CCTOOLS_REF" >> "$REPORT"
             git clone -q --depth 1 --branch "$CCTOOLS_REF" https://github.com/tpoechtrager/cctools-port "$SRC/cctools-port"
+            # its nm parsed -U/-u and then ignored them, so `nm -gU` printed the imports as well as the
+            # exports; Apple's nm filters, and a recipe that compares a library's exports with a list
+            # depends on that (ci/linux-fixups/0004)
+            git -C "$SRC/cctools-port" apply "$GITHUB_WORKSPACE/ci/linux-fixups/0004-cctools-nm-defined-only.patch"
             cd "$SRC/cctools-port/cctools"
             set +e
             ./configure --prefix="$PREFIX" --target=arm-apple-darwin11 \
@@ -529,6 +533,18 @@ jobs:
               failed="$failed $name"
             fi
           done
+          # the armv7 media helpers: their own recipe (engine patch 0019), and not legacy-linked
+          if [ -f "$C/it-media/build-armv7.sh" ]; then
+            log="$OUT/logs/it-media-armv7.log"
+            if ( cd "$C/it-media" && ARMV6_SDK="$SDK" IPAD_SDK="$SDK" IPOD_SDK="$SDK" LEGACY_LINK=0 \
+                   timeout 600 bash build-armv7.sh "$C/build/it-media-armv7" ) >"$log" 2>&1; then
+              printf 'ok    %-18s\n' it-media-armv7 >> "$REPORT"
+            else
+              printf 'FAIL  %-18s %s\n' it-media-armv7 "$(grep -m1 -E 'error:|Undefined|ld: ' "$log" | cut -c1-110)" >> "$REPORT"
+              failed="$failed it-media-armv7"
+              tail -6 "$log" | sed 's/^/        /' >> "$REPORT"
+            fi
+          fi
           echo '```' >> "$REPORT"
           echo >> "$REPORT"
           echo "recipes that failed:$failed" >> "$REPORT"
@@ -539,7 +555,7 @@ jobs:
             for a in armv6 armv7; do
               echo "-- $a" >> "$REPORT"
               diff <(grep -v '^#' "$C/gles-public/opengles.exports" | sed 's/^/_/' | sort) \
-                   <(nm -gU -arch "$a" "$C/gles-public/OpenGLES" 2>/dev/null | awk '{print $3}' | sort) \
+                   <(xcrun nm -gU -arch "$a" "$C/gles-public/OpenGLES" 2>&1 | awk '{print $3}' | sort) \
                    >> "$REPORT" 2>&1 || true
             done
             echo '```' >> "$REPORT"; echo >> "$REPORT"
@@ -569,6 +585,18 @@ jobs:
           fi
           ls -l "$OUT"/*.itpack >>"$REPORT" 2>/dev/null || echo "no .itpack was written" >> "$REPORT"
           echo '```' >> "$REPORT"; echo >> "$REPORT"
+          if ! ls "$OUT"/*.itpack >/dev/null 2>&1; then
+            # a package that stops names the payload it wanted; the log that says why is in $OUT/logs
+            echo "Logs of the recipes the packaging wanted:" >> "$REPORT"; echo '```' >> "$REPORT"
+            for f in "$OUT"/logs/*.log "$C"/build/*/*.log; do
+              [ -s "$f" ] || continue
+              if grep -qiE 'error:|Undefined symbols|cannot|failed|No such file' "$f"; then
+                echo "== ${f#$GITHUB_WORKSPACE/} (tail)" >> "$REPORT"
+                tail -6 "$f" | sed 's/^/   /' >> "$REPORT"
+              fi
+            done
+            echo '```' >> "$REPORT"; echo >> "$REPORT"
+          fi
           [ -z "$failed" ]
 
       - name: Name what is still macOS-only
