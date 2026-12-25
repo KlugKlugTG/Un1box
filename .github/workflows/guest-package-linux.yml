@@ -39,6 +39,13 @@ on:
           ipad1-guest are the ones that need lipo and entitlements)
         required: true
         default: it-status
+      full:
+        description: >-
+          Also build every guest payload (contrib/guest-package/build.sh) and ldid, not just the one
+          recipe: the long run, and the one that says whether anything besides mkpkg still needs macOS
+        type: choice
+        options: ["false", "true"]
+        default: "false"
       cctools_ref:
         description: >-
           cctools-port branch, tag or commit to build ld64 from (it is the only linker that writes
@@ -62,12 +69,13 @@ jobs:
   probe:
     name: Cross-build a guest payload on Linux
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 150
     env:
       ENGINE_REPO: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_repository || 'KlugKlugTG/qemu-ios' }}
       ENGINE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_ref || '7d0501f050b1e6ae69ffafc75b477335347eb567' }}
       RECIPE: ${{ github.event_name == 'workflow_dispatch' && inputs.recipe || 'it-status' }}
       CCTOOLS_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.cctools_ref || 'master' }}
+      FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.full || 'false' }}
       GH_TOKEN: ${{ github.token }}
 
     steps:
@@ -350,6 +358,62 @@ jobs:
           # The recipe writes its payload next to its sources; leave the checkout as it was found.
           git -C "$GITHUB_WORKSPACE/qemu-ios" checkout -- contrib >/dev/null 2>&1 || true
           exit "$status"
+
+      - name: Build ldid on Linux
+        if: env.FULL == 'true'
+        timeout-minutes: 15
+        run: |
+          set -uo pipefail
+          { echo "## ldid, the signer every payload needs"; echo; echo '```'; } >> "$REPORT"
+          sudo apt-get install -y --no-install-recommends libplist-dev libssl-dev
+          SRC="$RUNNER_TEMP/ldid-src"; rm -rf "$SRC"
+          git clone -q --depth 1 https://github.com/ProcursusTeam/ldid "$SRC"
+          if ( cd "$SRC" && make -j "$(nproc)" ) >>"$REPORT" 2>&1; then
+            cp -p "$SRC/ldid" "$RUNNER_TEMP/ldid"
+            echo "ldid: built -- $("$RUNNER_TEMP/ldid" -h 2>&1 | head -2 | tr '\n' ' ')" >> "$REPORT"
+            echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          else
+            echo "ldid: make failed above" >> "$REPORT"
+          fi
+          echo '```' >> "$REPORT"; echo >> "$REPORT"
+
+      - name: Build every payload
+        if: env.FULL == 'true'
+        timeout-minutes: 100
+        continue-on-error: true
+        run: |
+          set -uo pipefail
+          SDK="$RUNNER_TEMP/guest-sdks/iPhoneOS3.1.3.sdk"
+          OUT="$RUNNER_TEMP/guest-package"; rm -rf "$OUT"
+          log="$RUNNER_TEMP/guest-package.log"
+          { echo "## Every guest payload (contrib/guest-package/build.sh)"; echo; } >> "$REPORT"
+          # LDID is what each recipe signs its payload with; the recipes ask for it by name.
+          LDID="$RUNNER_TEMP/ldid" ARMV6_SDK="$SDK" IPAD_SDK="$SDK" IPOD_SDK="$SDK" \
+            bash qemu-ios/contrib/guest-package/build.sh "$OUT" >"$log" 2>&1
+          rc=$?
+          echo "build.sh exited $rc" >> "$REPORT"; echo >> "$REPORT"
+          {
+            echo '```'
+            echo "component logs:"
+            for f in "$OUT"/logs/*.log; do
+              [ -e "$f" ] || continue
+              printf '  %-22s %s\n' "$(basename "$f" .log)" "$(tail -1 "$f" | cut -c1-90)"
+            done
+            echo
+            echo "recipes that failed (build.sh warns and keeps going):"
+            grep 'guest-package: warning' "$log" || echo '  none'
+            echo
+            echo "Mach-O payloads produced:"
+            find "$OUT/src/contrib" "$OUT/src/build" -maxdepth 3 -type f 2>/dev/null | while IFS= read -r f; do
+              case "$(od -An -tx1 -N4 "$f" 2>/dev/null | tr -d ' \n')" in
+                cefaedfe|cafebabe|cffaedfe) file -b "$f" | sed "s|^|  ${f#$OUT/src/}|" ;;
+              esac
+            done | head -40
+            echo '```'
+          } >> "$REPORT"
+          echo >> "$REPORT"
+          # mkpkg is the last hard stop: it writes the .itpack archives and needs CoreFoundation.
+          tail -5 "$log" >> "$REPORT"
 
       - name: Name what is still macOS-only
         continue-on-error: true
