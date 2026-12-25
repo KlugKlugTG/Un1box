@@ -1,0 +1,25 @@
+diff --git a/contrib/guest-package/build-inputs.sh b/contrib/guest-package/build-inputs.sh
+index 44b1a0d..7c844cf 100755
+--- a/contrib/guest-package/build-inputs.sh
++++ b/contrib/guest-package/build-inputs.sh
+@@ -43,6 +43,11 @@ sources() {
+     } | sort -zu | hashes "$root"
+ }
+ 
++# BSD stat formats a file mode with -f '%Lp'; GNU stat (a Linux host) uses -c '%a'. Same octal digits.
++modes() {
++    if stat -c '%a' / >/dev/null 2>&1; then xargs -0 stat -L -c '%a' --; else xargs -0 stat -L -f '%Lp' --; fi
++}
++
+ # A directory's contents (name, sha256, executable bits) and inventory, without embedding thousands of paths.
+ # Files and symlinks to files count; symlinked directories are not followed.
+ tree() {
+@@ -52,7 +57,7 @@ tree() {
+     list="$(cd "$dir" && find . \( -type f -o \( -type l -exec test -f {} \; \) \) -print | sed 's|^\./||' | sort)"
+     [ -n "$list" ] || { echo "build-inputs: empty build input: $1" >&2; exit 1; }
+     paste <(cd "$dir" && tr '\n' '\0' <<<"$list" | xargs -0 shasum -a 256 -- | cut -c1-64) \
+-          <(cd "$dir" && tr '\n' '\0' <<<"$list" | xargs -0 stat -L -f '%Lp' --) <(printf '%s\n' "$list") |
++          <(cd "$dir" && tr '\n' '\0' <<<"$list" | modes) <(printf '%s\n' "$list") |
+         awk -F'\t' '{ m = substr("000" $2, length($2) + 1); x = 0
+                       for (i = 1; i <= 3; i++) x = x * 8 + substr(m, i, 1) % 2
+                       printf "%s\t%s\t%d\n", $3, $1, x * 1 }' |
