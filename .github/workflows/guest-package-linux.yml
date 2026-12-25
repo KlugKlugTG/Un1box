@@ -108,6 +108,12 @@ jobs:
           # Only the host tools need help on Linux: the guest recipes are built as written. Each patch
           # is a port, not a workaround -- 0001 gives mkpkg libplist and OpenSSL in place of
           # CoreFoundation and CommonCrypto, which is the whole of what still needed macOS in it.
+          # The same engine patch series the macOS build applies: serial 61 and the host-side work
+          # live in them, and a package built without them is the wrong package.
+          for patch in "$GITHUB_WORKSPACE"/un1box/ci/engine-patches/*.patch; do
+            [ -e "$patch" ] || continue
+            git -C qemu-ios apply "$patch"
+          done
           for patch in "$GITHUB_WORKSPACE"/un1box/ci/linux-fixups/*.patch; do
             [ -e "$patch" ] || continue
             echo "applying $(basename "$patch")"
@@ -498,8 +504,8 @@ jobs:
                    timeout 600 bash build.sh ) >"$log" 2>&1; then
               printf 'ok    %-18s %3ds\n' "$c" "$((SECONDS - start))" >> "$REPORT"
             else
-              printf 'FAIL  %-18s %3ds  %s\n' "$c" "$((SECONDS - start))" \
-                "$(grep -m1 -E 'error:|Error|No such file|not found' "$log" | cut -c1-110)" >> "$REPORT"
+              printf 'FAIL  %-18s %3ds\n' "$c" "$((SECONDS - start))" >> "$REPORT"
+              tail -8 "$log" | sed 's/^/        /' >> "$REPORT"
               failed="$failed $c"
             fi
             sleep 0
@@ -552,14 +558,14 @@ jobs:
           set -uo pipefail
           WORK="$RUNNER_TEMP/port"; rm -rf "$WORK"; mkdir -p "$WORK"
           { echo "## What a Linux build would still need"; echo; echo '```'; } >> "$REPORT"
-          # mkpkg writes the .itpack archives: CoreFoundation for plists, CommonCrypto for digests.
+          # mkpkg writes the .itpack archives; with the fixup it links libplist and OpenSSL instead of
+          # CoreFoundation and CommonCrypto, which is what the whole "host tools need macOS" was about.
           if clang -O2 -Wall -Werror -o "$WORK/mkpkg" \
-               "$GITHUB_WORKSPACE/qemu-ios/contrib/guest-package/mkpkg.c" -lz >"$WORK/mkpkg.log" 2>&1; then
-            echo "mkpkg: builds on Linux as it is" >> "$REPORT"
+               "$GITHUB_WORKSPACE/qemu-ios/contrib/guest-package/mkpkg.c" -lz -lplist-2.0 -lcrypto \
+               >"$WORK/mkpkg.log" 2>&1; then
+            echo "mkpkg: builds on Linux (libplist + OpenSSL, ci/linux-fixups/0001)" >> "$REPORT"
           else
             echo "mkpkg: does not build here -- $(grep -m3 -E 'fatal error|error:' "$WORK/mkpkg.log" | tr '\n' ' ')" >> "$REPORT"
-            echo "  (it reads and writes plists through CoreFoundation and hashes through CommonCrypto;" >> "$REPORT"
-            echo "   a port needs libplist and OpenSSL's SHA-1, or swift-corelibs-foundation)" >> "$REPORT"
           fi
           # ldid signs every payload before it is packed.
           if command -v ldid >/dev/null; then
@@ -634,5 +640,7 @@ jobs:
             ${{ runner.temp }}/hand/
             ${{ runner.temp }}/recipe/
             ${{ runner.temp }}/port/
+            ${{ runner.temp }}/guest-package/*.itpack
+            ${{ runner.temp }}/guest-package/logs/
           if-no-files-found: warn
           retention-days: 7
