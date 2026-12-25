@@ -163,9 +163,13 @@ jobs:
             if ! pkg-config --exists libdispatch && [ ! -f "$PREFIX/include/dispatch/dispatch.h" ]; then
               echo "+ apple-libdispatch" >> "$REPORT"
               git clone -q --depth 1 https://github.com/tpoechtrager/apple-libdispatch "$SRC/libdispatch"
+              # clang, explicitly: libdispatch's flags (-fblocks, the long -W list) are clang's, and
+              # CMake on Ubuntu picks cc (gcc) by default, which rejects every one of them.
               cmake -S "$SRC/libdispatch" -B "$SRC/libdispatch/build" -G Ninja \
                 -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DBUILD_TESTING=OFF \
-                -DINSTALL_PRIVATE_HEADERS=YES >> "$REPORT" 2>&1
+                -DINSTALL_PRIVATE_HEADERS=YES -DENABLE_SWIFT=OFF \
+                -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+                -DCMAKE_C_FLAGS=-Wno-error -DCMAKE_CXX_FLAGS=-Wno-error >> "$REPORT" 2>&1
               cmake --build "$SRC/libdispatch/build" -j "$(nproc)" >> "$REPORT" 2>&1
               cmake --install "$SRC/libdispatch/build" >> "$REPORT" 2>&1
             fi
