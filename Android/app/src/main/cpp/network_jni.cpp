@@ -15,9 +15,8 @@
 
 namespace {
 
-#ifdef LT_ANDROID_NETWORK
-
-std::string text(JNIEnv *env, jstring value) {
+// Strings cross in and out in every build: the refusal paths below answer even when the proxy is not compiled in.
+[[maybe_unused]] std::string text(JNIEnv *env, jstring value) {
     if (!value)
         return {};
     const char *chars = env->GetStringUTFChars(value, nullptr);
@@ -28,6 +27,8 @@ std::string text(JNIEnv *env, jstring value) {
 }
 
 jstring string(JNIEnv *env, const std::string &value) { return env->NewStringUTF(value.c_str()); }
+
+#ifdef LT_ANDROID_NETWORK
 
 lt_net_proxy *proxy(jlong handle) { return reinterpret_cast<lt_net_proxy *>(static_cast<intptr_t>(handle)); }
 
