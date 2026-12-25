@@ -3,6 +3,7 @@
 // connection Unix socket forward; on Windows (AF_UNIX since Windows 10 1803) this file supplies the listener and
 // hands each accepted socket to Proxy::serve, as Network.hpp intends for Windows frontends.
 #include "Network.hpp"
+#include "network_abi.h"
 #include <openssl/pem.h>
 #include <openssl/x509.h>
 #include <cstdint>
@@ -70,13 +71,6 @@ struct lt_net_proxy {
 #ifdef _WIN32
     Listener listener;
 #endif
-};
-
-struct lt_net_activity {
-    uint64_t connections, active, completed, failed;
-    uint32_t last_result_error;
-    char summary[160];
-    char last_result[512];
 };
 
 extern "C" {

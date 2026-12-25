@@ -99,6 +99,14 @@ internal fun SettingsScreen(host: GuestHost, onBack: () -> Unit) {
                     ActionRow(LtIcons.Layers, "Screen scaling", scalingSummary, tag = "screen_scaling") { host.navigate(Screen.SCREEN_SCALING) }
                     SwitchRow(LtIcons.Play, "Unpause when you return", "iOS pauses while Un1box is in the background, unless apps are installing. On, it carries on when you come back; off, it waits for you to tap Resume", s.autoResume) { s.autoResume = it }
                 }
+                SettingsGroup("Network") {
+                    // The guest never sees a NAT: its only way out is the app's proxy on a private socket, so the mode
+                    // decides everything the guest can reach (docs/NETWORK.md). Read when the device starts.
+                    ChoiceRow(LtIcons.Signal, "Internet", GuestNetworkMode.entries, s.networkMode, { it.label },
+                        "Through Un1box's own proxy, never a direct NAT: the live web, or a dated capture of it. Off, the guest has nowhere to go. Applies at the next start.",
+                        tag = "network_mode") { s.networkMode = it }
+                    SwitchRow(LtIcons.Signal, "Local network", "Let the guest reach devices on your own network, such as a NAS. Off, the proxy is the only thing it can reach.", s.networkLocalNetwork, "network_local") { s.networkLocalNetwork = it }
+                }
                 SettingsGroup("Performance") {
                     SwitchRow(LtIcons.Speed, "Fewer pauses when opening iOS apps", "Skips large emulator-code cleanups after app changes. Uses more RAM and may slightly lower steady-state game speed; applies after restarting the emulated iPhone.", s.reduceAppSwitchPauses, "reduce_app_switch_pauses") { s.reduceAppSwitchPauses = it }
                 }

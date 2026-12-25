@@ -117,6 +117,62 @@ def the_android_build_can_take_a_prefix():
     return "opt-in, and only from a verified static prefix"
 
 
+def the_guest_is_forwarded_to_the_app_s_socket():
+    # The engine takes "-netdev id=wifi0" as the Wi-Fi card's backend and makes a NAT one only when none is given, so
+    # this single line in the runtime is what decides whether the guest has an egress at all -- and where to.
+    storage = read(ROOT / "Portable" / "src" / "Storage.cpp")
+    require("LT_GUESTFWD" in storage, "the runtime never reads the proxy's socket path: the guest is never forwarded")
+    require('"user,id=wifi0,lan=off"' in storage, "the Wi-Fi backend the machines look for is not passed any more")
+    require("guestfwd=tcp:10.0.2.100:3128-unix:" in storage,
+            "the engine is not told to forward the guest's proxy address to the socket")
+    # Forwarded for every machine, not only the iPhone 5: the older ones then use this backend instead of their own NAT.
+    forwarded = storage.split('d->args = {"Chestnut"', 1)
+    require(len(forwarded) == 2, "the engine's argument list moved: this check needs rewriting")
+    before_a6 = forwarded[1].split("if (a6)", 1)[0]
+    require('"-netdev", wifi' in before_a6,
+            "the Wi-Fi backend is only passed for the iPhone 5: the older machines would keep their own NAT")
+    return "one netdev line, forwarded to the private socket for every machine"
+
+
+def the_app_serves_that_socket():
+    session = read(ROOT / "Android" / "app" / "src" / "main" / "java" / "org" / "un1box" / "android" / "NetworkSession.kt")
+    require('Os.setenv("LT_GUESTFWD"' in session,
+            "the app never tells the engine where the socket is: nothing would be forwarded")
+    require("NetworkNative.listen(handle" in session, "the app creates a proxy it never listens with")
+    require("GuestNetworkMode.OFF" in session and "NetworkNative.destroy(handle)" in session,
+            "off mode does not stop the proxy: an offline device would still serve the guest")
+    service = read(ROOT / "Android" / "app" / "src" / "main" / "java" / "org" / "un1box" / "android" / "EngineService.kt")
+    announce = service.find("NetworkSession.announce(")
+    started = service.find("Native.start(libraryRoot")
+    require(announce >= 0 and started >= 0 and announce < started,
+            "the socket is announced after the engine starts: the forward would point at nothing")
+    require("NetworkSession.stop()" in service, "the proxy is never stopped: the socket outlives the device")
+    native = read(ROOT / "Android" / "app" / "src" / "main" / "java" / "org" / "un1box" / "android" / "NetworkNative.kt")
+    for call in ("present", "create", "configure", "listen", "certificate", "activity", "destroy"):
+        require(f"external fun {call}(" in native, f"the app cannot call {call}: the proxy would be half reachable")
+    jni = read(ROOT / "Android" / "app" / "src" / "main" / "cpp" / "network_jni.cpp")
+    require("Java_org_un1box_android_NetworkNative_present" in jni,
+            "no JNI entry point answers whether this build has the proxy")
+    for call in ("create", "configure", "listen", "certificate", "activity", "destroy"):
+        require(f"NetworkNative_{call}" in jni, f"no JNI entry point for {call}")
+    cmake = read(ROOT / "Android" / "app" / "src" / "main" / "cpp" / "CMakeLists.txt")
+    require("network_jni.cpp" in cmake,
+            "the JNI file is not compiled: NetworkNative would fail to link")
+    return "announced before the engine starts, served lazily, stopped with the device"
+
+
+def the_mode_is_a_setting():
+    settings = read(ROOT / "Android" / "app" / "src" / "main" / "java" / "org" / "un1box" / "android" / "SettingsScreen.kt")
+    require('"network_mode"' in settings and 'SettingsGroup("Network")' in settings,
+            "Settings has no row for the guest's internet: the mode would be fixed forever")
+    require('"network_local"' in settings, "there is no local-network opt-in")
+    app = read(ROOT / "Android" / "app" / "src" / "main" / "java" / "org" / "un1box" / "android" / "AppSettings.kt")
+    require('enumPref("networkMode", GuestNetworkMode.OFF)' in app,
+            "the mode is not read from the preferences, or does not default to off")
+    require('putString("networkMode", v.name)' in app, "the mode is never written back")
+    return "Off by default, chosen in Settings, remembered"
+
+
 def off_mode_still_answers_the_guest():
     # Booting with networking off has to keep the proxy constructed: iOS asks locationd for a position
     # before Settings is ever opened, and a socket nobody serves is a stall, not an offline device.
@@ -132,5 +188,8 @@ CHECKS = [
     ("the ABI agrees on both sides", the_abi_is_the_same_on_both_sides),
     ("the guest is pointed at the private socket", the_guest_is_pointed_at_the_private_socket),
     ("the Android build can take a prefix", the_android_build_can_take_a_prefix),
+    ("the guest is forwarded to the app's socket", the_guest_is_forwarded_to_the_app_s_socket),
+    ("the app serves that socket", the_app_serves_that_socket),
+    ("the mode is a setting", the_mode_is_a_setting),
     ("off mode still answers the guest", off_mode_still_answers_the_guest),
 ]

@@ -49,11 +49,17 @@ Binder thread.
   `KlugKlugTG/qemu-ios`.
 - Engine DNS policy: ours (`0003`, `0016`, `0017`, `0018`) is a cache and an IPv4-only rewrite, not an
   egress policy; it does not know the proxy's mode.
-- Android: **the build half, not the session.** `-PnetworkDeps` compiles the proxy into the APK (section above),
-  but nothing calls it yet: the app does not build the Rust worker (its `build.gradle.kts` has no cargo step), so
-  a JNI session over the C ABI above is still to be written, and the guest has to be taught the proxy through the
-  guest agent (`itproxy`/`ittrust`, the armv7 copies in `/usr/local/bin` for the armv7 units). Until then Android
-  boots with the engine default and no proxy.
+- The engine's forward, on every machine: `Portable/src/Storage.cpp` passes `-netdev user,id=wifi0,lan=off` -- plus
+  `guestfwd=tcp:10.0.2.100:3128-unix:$LT_GUESTFWD` when the app set it -- and the machines take that backend instead
+  of making a NAT one of their own. One line decides the guest's egress, and it is the same line on every platform.
+- Android: **wired end to end except the guest's trust.** `NetworkSession` puts the socket path where the engine reads
+  it before the device starts, creates the proxy lazily on the first start that has networking on, serves the socket
+  through `NetworkNative` (JNI over the same C ABI), and stops it with the device. Settings → Network chooses Off,
+  Direct or Archive plus the local-network opt-in, Off by default, and `-PnetworkDeps` is what puts the proxy in the
+  APK at all (`build.gradle.kts` has no cargo step, so the worker's crate is not part of the app; JNI is how the app
+  reaches the same backend).
+- Android, still missing: the guest's trust of the proxy's certificate (`ittrust` -- the public leaf goes to the guest,
+  the key never leaves the device), the archive date picker, and changing the mode inside a running session.
 
 ## Building it for Android
 

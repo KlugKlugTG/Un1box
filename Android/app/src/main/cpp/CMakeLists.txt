@@ -32,7 +32,9 @@ if(LT_NETWORK_DEPS)
     set(OPENSSL_CRYPTO_LIBRARY "${LT_NETWORK_DEPS}/lib/libcrypto.a" CACHE FILEPATH "" FORCE)
 endif()
 add_subdirectory("${LT_PORTABLE_DIR}" "${CMAKE_BINARY_DIR}/portable")
-add_library(un1box_jni SHARED un1box_jni.cpp)
+# The proxy's JNI entry points exist in every build and report whether the proxy itself does (network_jni.cpp), so the
+# app can ask instead of crashing on a build without -PnetworkDeps.
+add_library(un1box_jni SHARED un1box_jni.cpp network_jni.cpp)
 # Optimize all shared runtime/storage/SHA-256 sources and JNI glue in Debug
 # (which non-debuggable CI/release APKs also assemble via -Pdebuggable=false)
 # without replacing debug symbols/assertion flags or changing Release policy.
