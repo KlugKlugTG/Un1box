@@ -543,18 +543,32 @@ impl Board for K48Board {
             }
         };
         let serial = c.work.join("seal.log");
-        let watch = oneshot::Watch { idle: 300.0, cap: self.seal_cap };
-        let (r, text) = self.oneshot_watch(c, boot, &serial, watch)?;
+        // Both attempts wait a silent guest out, and both give up on one that has stopped: no word on the console and
+        // no frame on the wire for four minutes, in a boot eight minutes old. That is what an iOS 7.1.2 first boot
+        // does -- it stops dead inside its first DHCP exchange -- and it is what makes a second attempt affordable.
+        let (dead, watch_idle) = (Some(240.0), 300.0);
+        let watch = oneshot::Watch { idle: watch_idle, cap: self.seal_cap, dead, no_card: false };
+        let (r, text) = self.oneshot_watch(c, boot.clone(), &serial, watch)?;
         if r.exited && text.contains(HALTING) {
             return Ok(());
         }
-        // A second boot with the machine's network left out was tried and proved nothing: `wifi=off` drops the
-        // bridge, not the board's soldered card, so the guest still joins the access point -- with no DHCP behind it,
-        // which guarantees the timeout it was meant to test. The card model reports the wire instead (the engine's
-        // LT_WIFI_TAP, set for this boot), which is where the answer is.
+        // `wifi=off` was the wrong lever: it drops the bridge, not the board's soldered card, so the guest still joins
+        // the access point -- with no DHCP behind it, which guarantees the very timeout it was meant to test. The lever
+        // is the card itself. A guest whose Wi-Fi path is what holds it cannot be held by a card that is not there, so
+        // the second attempt boots the same store with the SDIO ring and the dongle left out of the machine. If it
+        // seals, the answer to "what stops it" is on the wire already recorded from the first.
+        let first = failure(&r, &text);
+        c.log(&format!("seal boot: {first}; again with the Wi-Fi card left out"));
+        let serial = c.work.join("seal-nocard.log");
+        let watch = oneshot::Watch { idle: watch_idle, cap: self.seal_cap, dead, no_card: true };
+        let (r, text) = self.oneshot_watch(c, boot, &serial, watch)?;
+        if r.exited && text.contains(HALTING) {
+            c.log("seal boot: it halts with no Wi-Fi card in the machine");
+            return Ok(());
+        }
         Err(Error {
             code: Code::OneshotFailed,
-            message: format!("seal boot: {}", failure(&r, &text)),
+            message: format!("seal boot: {first} (and with no Wi-Fi card: {})", failure(&r, &text)),
             piece: None,
         })
     }

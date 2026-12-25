@@ -103,6 +103,13 @@ pub struct OneShot {
 pub struct Watch {
     pub idle: f64,
     pub cap: f64,
+    /// Give up on a guest that has said nothing *and* put nothing on the wire for this long, once the boot is twice
+    /// that old: a first boot that stopped, rather than one that is slow. A guest stuck in `wfi` and one still working
+    /// look the same on the console; this is what keeps the difference from costing the full `cap`.
+    pub dead: Option<f64>,
+    /// Boot the machine with the soldered Wi-Fi card left out (the engine's LT_WIFI_NO_CARD): no SDIO ring, no
+    /// dongle, so a guest that stops inside its Wi-Fi path has nothing to stop in.
+    pub no_card: bool,
 }
 
 fn read_latin1(path: &Path) -> String {
@@ -141,7 +148,7 @@ fn pattern_matches(text: &str, pattern: &str) -> bool {
 
 /// The helper's own cpu time from /proc, where there is one: a guest that is still working burns it, one that stopped
 /// in `wfi` does not, and the two look the same on the serial console. Absent where /proc is absent (macOS, Windows).
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn proc_cpu_seconds(pid: u32) -> Option<f64> {
     let text = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
     // The fields after the command name (which may hold spaces) start at the closing parenthesis.
@@ -153,7 +160,7 @@ fn proc_cpu_seconds(pid: u32) -> Option<f64> {
     Some((ticks(11) + ticks(12)) / hz)
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "android")))]
 fn proc_cpu_seconds(_pid: u32) -> Option<f64> {
     None
 }
@@ -238,8 +245,11 @@ fn run_wait(
     // (every frame either way) and what it says is kept beside the serial log instead of the app's stderr, which
     // nothing reads. Its last line rides along with each heartbeat, and the end of it is logged when the boot ends.
     let mut engine_log: Option<PathBuf> = None;
-    if watch.is_some() {
+    if let Some(w) = watch {
         command.env("LT_WIFI_TAP", "1");
+        if w.no_card {
+            command.env("LT_WIFI_NO_CARD", "1");
+        }
         let path = serial.with_extension("engine.log");
         if let Ok(file) = std::fs::File::create(&path) {
             if let Ok(copy) = file.try_clone() {
@@ -276,6 +286,10 @@ fn run_wait(
     let mut last_word = start;
     let mut words = 0u64;
     let mut engine_words = 0usize;
+    // The engine's own log is the wire: a frame either way lands in it. Its growth is the second half of "the guest is
+    // still there", and a boot that has neither is given up on early.
+    let mut wire_words = 0u64;
+    let mut last_wire = start;
     let mut next_beat = start + Duration::from_secs(60);
     let status = loop {
         if let Some(status) = child.try_wait()? {
@@ -287,6 +301,13 @@ fn run_wait(
             if len > words {
                 words = len;
                 last_word = Instant::now();
+            }
+            if let Some(path) = &engine_log {
+                let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+                if len > wire_words {
+                    wire_words = len;
+                    last_wire = Instant::now();
+                }
             }
             if Instant::now() >= next_beat {
                 next_beat = Instant::now() + Duration::from_secs(60);
@@ -310,15 +331,20 @@ fn run_wait(
                         None => String::new(),
                     }
                 ));
-                if let Some(path) = &engine_log {
-                    let text = read_latin1(path);
-                    if text.len() != engine_words {
-                        engine_words = text.len();
-                        if let Some(line) = text.lines().rev().find(|l| !l.trim().is_empty()) {
+                if wire_words as usize != engine_words {
+                    engine_words = wire_words as usize;
+                    if let Some(path) = &engine_log {
+                        if let Some(line) = read_latin1(path).lines().rev().find(|l| !l.trim().is_empty()) {
                             let line: String = line.trim().chars().take(140).collect();
                             log(&format!("one-shot: the engine says: {line}"));
                         }
                     }
+                }
+                if engine_log.is_some() {
+                    log(&format!(
+                        "one-shot: the wire has been quiet for {:.0} s",
+                        last_wire.elapsed().as_secs_f64()
+                    ));
                 }
             }
         }
@@ -343,7 +369,14 @@ fn run_wait(
         }
         let elapsed = start.elapsed().as_secs_f64();
         let timeout_done = match watch {
-            Some(w) => elapsed > w.cap || (elapsed > timeout && last_word.elapsed().as_secs_f64() > w.idle),
+            Some(w) => {
+                let quiet = last_word.elapsed().as_secs_f64();
+                let wire_quiet = last_wire.elapsed().as_secs_f64();
+                elapsed > w.cap
+                    || (elapsed > timeout && quiet > w.idle)
+                    // Both halves silent, in a boot twice that old: it stopped rather than being slow.
+                    || w.dead.is_some_and(|d| elapsed > 2.0 * d && quiet > d && wire_quiet > d)
+            }
             None => elapsed > timeout,
         };
         if let (Some(delay), Some(at)) = (powerdown, marker_at)
