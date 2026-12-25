@@ -1010,6 +1010,20 @@ internal object I18nZh {
         put("a process it depends on died", "依赖的进程已终止")
         put("Aborted", "已中止")
         put("Rotate", "旋转")
+        put("Customize", "个性化")
+        put("Case colour", "机身颜色")
+        put("How this app draws the device", "应用如何绘制设备")
+        put("Only the drawing changes: the guest is the same firmware in any of them.", "只改变绘制效果：固件始终相同。")
+        put("Original", "原色")
+        put("Black", "黑色")
+        put("White", "白色")
+        put("Silver", "银色")
+        put("Red", "红色")
+        put("Blue", "蓝色")
+        put("Green", "绿色")
+        put("Pink", "粉色")
+        put("Gold", "金色")
+
     }
 
     /** The English match, then the Chinese replacement, with $1.. for its groups. */

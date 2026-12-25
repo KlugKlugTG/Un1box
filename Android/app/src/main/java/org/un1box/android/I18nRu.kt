@@ -1010,6 +1010,20 @@ internal object I18nRu {
         put("a process it depends on died", "процесс, от которого он зависит, завершился")
         put("Aborted", "Аварийно завершён")
         put("Rotate", "Повернуть")
+        put("Customize", "Кастомизация")
+        put("Case colour", "Цвет корпуса")
+        put("How this app draws the device", "Как приложение рисует устройство")
+        put("Only the drawing changes: the guest is the same firmware in any of them.", "Меняется только рисунок: гость — это одна и та же прошивка в любом из них.")
+        put("Original", "Как есть")
+        put("Black", "Чёрный")
+        put("White", "Белый")
+        put("Silver", "Серебристый")
+        put("Red", "Красный")
+        put("Blue", "Синий")
+        put("Green", "Зелёный")
+        put("Pink", "Розовый")
+        put("Gold", "Золотой")
+
     }
 
     /** The English match, then the Russian replacement, with $1.. for its groups. */

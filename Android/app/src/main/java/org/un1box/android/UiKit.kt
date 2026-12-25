@@ -158,19 +158,29 @@ internal fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifie
     }
 }
 
-/** The four destinations, as iOS 6's black lacquered tab bar. */
+/**
+ * The destinations, as iOS 6's black lacquered tab bar.
+ *
+ * Cydia is the jailbreak build's tab and nothing else: the plain app cannot install its packages, so
+ * it does not offer the page. Device, Store, Customize and Settings for everyone; the jailbreak build
+ * adds its tab beside them.
+ */
 @Composable
 internal fun LtNavBar(current: Screen, onNavigate: (Screen) -> Unit, modifier: Modifier = Modifier) {
     val items = listOf(
         Screen.HOME to Ios6TabItem("Device", LtIcons.Phone),
         Screen.STORE to Ios6TabItem("Store", LtIcons.Bag),
         Screen.JAILBREAK to Ios6TabItem("Jailbreak", LtIcons.Puzzle),
+        Screen.CUSTOMIZATION to Ios6TabItem("Customize", LtIcons.Palette),
         Screen.SETTINGS to Ios6TabItem("Settings", Icons.Filled.Settings))
+        .filter { (screen, _) -> screen != Screen.JAILBREAK || BuildConfig.JAILBREAK }
+    // Only the tabs that are actually here get a tag, and it goes to their index in this bar.
     val tags = mapOf(Screen.STORE to "open_store", Screen.JAILBREAK to "open_jailbreak",
-        Screen.SETTINGS to "open_settings")
+        Screen.CUSTOMIZATION to "open_customize", Screen.SETTINGS to "open_settings")
+        .filterKeys { screen -> items.any { it.first == screen } }
+        .mapKeys { (screen, _) -> items.indexOfFirst { it.first == screen } }
     val selected = items.indexOfFirst { it.first == current }.coerceAtLeast(0)
-    Ios6TabBar(items.map { it.second }, selected, { index -> onNavigate(items[index].first) },
-        modifier, tags.mapKeys { (screen, _) -> items.indexOfFirst { it.first == screen } })
+    Ios6TabBar(items.map { it.second }, selected, { index -> onNavigate(items[index].first) }, modifier, tags)
 }
 
 /** Dims slightly while held: iOS 6 highlights a control rather than shrinking it. */
