@@ -105,6 +105,8 @@ def the_android_build_can_take_a_prefix():
             "the Android build no longer turns the proxy on when it is given a prefix")
     require('target_link_libraries(un1box_jni PRIVATE lighttouch_network)' in cmake,
             "nothing links the proxy into the app, so -PnetworkDeps would build a library nobody uses")
+    require('${LT_REPO_ROOT}/crates/lighttouch-sys/src' in cmake,
+            "the ABI header's directory is not on the include path: network_jni.cpp cannot find network_abi.h")
     gradle = read(ROOT / "Android" / "app" / "build.gradle.kts")
     require('providers.gradleProperty("networkDeps")' in gradle,
             "the Gradle build has no networkDeps property: the prefix could not be passed at all")
