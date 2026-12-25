@@ -52,6 +52,12 @@ internal data class DeviceSkin(
     val volumeRight: Boolean = false, val volumeUp: Pair<Float, Float>? = null, val volumeDown: Pair<Float, Float>? = null,
     /** The earpiece slot above the panel, and the front camera; null leaves the glass plain. */
     val earpiece: GlassDetail? = null, val frontCamera: GlassDetail? = null,
+    /** The case [face] and [rim] were taken from, for the parts that follow it: the Home button's well and glyph. */
+    val case: CaseColour = CaseColour.ORIGINAL,
+    /** The band of [face] between the metal edge and the front glass, in millimetres, and the glass's own colour. */
+    val bezel: Float = 2.4f, val front: Color = Color(0xFF070708),
+    /** Devices sold with a white front (the iPhone 5): a pale case then takes the glass with it, as on the hardware. */
+    val lightFront: Boolean = false,
 ) {
     companion object {
         /** Polished stainless: the iPhone 3G and 3GS edge, the chrome rim of the iPods. */
@@ -63,25 +69,26 @@ internal data class DeviceSkin(
 
         // iPod touch 2nd generation: 110 x 61.8 mm, 3.5" 320x480 panel, black glass, chrome back.
         val ipodTouch2 = DeviceSkin(61.8f, 110f, 8.5f, 5.95f, 17.6f, 49.9f, 74.8f, 101.4f, 10.5f,
-            Color(0xFF070708), CHROME, rimWidth = 0.7f)
+            Color(0xFF070708), CHROME, rimWidth = 0.7f, bezel = 2.4f)
         // iPod touch 4th generation: 111 x 58.9 mm, 3.5" panel, flatter rim.
         // Its front camera sits centred over the panel, level with the top of the glass.
         val ipodTouch4 = DeviceSkin(58.9f, 111f, 7.5f, 4.5f, 18.1f, 49.9f, 74.8f, 102.3f, 9.6f,
-            Color(0xFF070708), CHROME, rimWidth = 0.7f,
+            Color(0xFF070708), CHROME, rimWidth = 0.7f, bezel = 2.0f,
             frontCamera = GlassDetail(29.45f, 9.4f, 1.8f, 1.8f))
-        // The 3G and 3GS have no front camera: the glass carries the earpiece slot and nothing else.
+        // The 2G, 3G and 3GS have no front camera: the glass carries the earpiece slot and nothing else. Its front
+        // was black on every colour sold, and the chrome band around it is the widest of the phones here.
         val iphone = DeviceSkin(62.1f, 115.5f, 9f, 6.1f, 20.3f, 49.9f, 74.8f, 105.6f, 10.5f,
-            Color(0xFF070708), CHROME, rimWidth = 0.8f,
-            earpiece = GlassDetail(31.05f, 8.6f, 16f, 1.6f))
+            Color(0xFF070708), CHROME, rimWidth = 0.8f, bezel = 2.4f,
+            earpiece = GlassDetail(31.05f, 8.6f, 12f, 2f))
         // iPhone 5: 123.8 x 58.6 mm, a 4" 640x1136 panel at 326 ppi (49.9 x 88.5 mm), black glass, slate rim.
         val iphone5 = DeviceSkin(58.6f, 123.8f, 8.5f, 4.35f, 17.65f, 49.9f, 88.5f, 115f, 10.9f,
-            Color(0xFF070708), SLATE, rimWidth = 0.6f,
+            Color(0xFF070708), SLATE, rimWidth = 0.6f, bezel = 1.8f, lightFront = true,
             power = 38f to 11.5f, volumeUp = 22f to 7.5f, volumeDown = 32f to 7.5f,
-            earpiece = GlassDetail(29.3f, 9.3f, 15f, 1.5f), frontCamera = GlassDetail(21.2f, 9.3f, 1.8f, 1.8f))
+            earpiece = GlassDetail(29.3f, 9.3f, 13f, 1.6f), frontCamera = GlassDetail(21.2f, 9.3f, 1.8f, 1.8f))
         // iPad (first generation): 242.8 x 189.7 mm, 9.7" 4:3 panel (197.1 x 147.8 mm) centred in the glass, a wide
         // aluminium rim, Sleep/Wake at the top right and the volume rocker on the right edge below the side switch.
         val ipad = DeviceSkin(189.7f, 242.8f, 13f, 20.95f, 22.85f, 147.8f, 197.1f, 231.4f, 11.5f,
-            Color(0xFF070708), ALUMINIUM, rimWidth = 1f,
+            Color(0xFF070708), ALUMINIUM, rimWidth = 1f, bezel = 2.6f,
             power = 156f to 12f, volumeRight = true, volumeUp = 45f to 12f, volumeDown = 57.5f to 12f)
         fun forBoard(board: String?): DeviceSkin = when {
             board == null -> ipodTouch2
@@ -161,6 +168,12 @@ internal fun DeviceBody(skin: DeviceSkin, scale: Float, screenSize: Pair<Dp, Dp>
             1f to Color.Black.copy(alpha = 0.20f),
             start = Offset.Zero, end = Offset.Infinite)
     }
+    // The metal turns away from the studio light on the right and catches it on the left. Without this the band
+    // is one flat colour on all four sides, which is what made the drawn device read as a printed rectangle.
+    val rimSheen = remember {
+        Brush.horizontalGradient(0f to Color.White.copy(alpha = 0.20f), 0.18f to Color.White.copy(alpha = 0.05f),
+            0.5f to Color.Transparent, 0.82f to Color.Black.copy(alpha = 0.12f), 1f to Color.Black.copy(alpha = 0.30f))
+    }
     val frontShade = remember {
         Brush.verticalGradient(0f to Color.White.copy(alpha = 0.10f), 0.03f to Color.Transparent,
             0.95f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.18f))
@@ -181,17 +194,27 @@ internal fun DeviceBody(skin: DeviceSkin, scale: Float, screenSize: Pair<Dp, Dp>
             // One light for the whole body: the metal is bright where it faces the top left and dark
             // where it turns away, and its outermost pixel is an occlusion line against the page.
             .background(metal, body)
+            .background(rimSheen, body)
             .border(BorderStroke(mm(0.14f), Color.Black.copy(alpha = 0.5f)), body)
             .padding(mm(skin.rimWidth))
             .background(skin.face, glass)
             // The polished chamfer where the metal turns into the glass: lit on the same side as the
             // metal, a dark line on the other.
             .border(BorderStroke(mm(0.16f), chamfer), glass)) {
-            // The studio light on the glass: one soft band across the diagonal, and the light falling
-            // away at the top and the bottom of the dished front. This is what reads as glass; a flat
-            // black rectangle is what made every device here look like one another.
-            Box(Modifier.matchParentSize().background(studioLight, glass))
-            Box(Modifier.matchParentSize().background(frontShade, glass))
+            // The front glass the panel sits in, inset from the case by the bezel: black on the classic devices
+            // whichever colour the case is, so the case shows in the band around it and on the sides, as on the
+            // hardware -- a 2G's front was black whatever its back was. The devices sold with a white front take the
+            // case's colour here instead (skin.front, set by withCase).
+            val glassShape = RoundedCornerShape(mm(maxOf(skin.corner - skin.rimWidth - skin.bezel, 0.5f)))
+            Box(Modifier.offset(mm(skin.bezel), mm(skin.bezel))
+                .size(mm(skin.width - 2 * skin.rimWidth - 2 * skin.bezel), mm(skin.height - 2 * skin.rimWidth - 2 * skin.bezel))
+                .background(skin.front, glassShape)) {
+                // The studio light on the glass: one soft band across the diagonal, and the light falling away at
+                // the top and the bottom of the dished front. This is what reads as glass; a flat black rectangle
+                // is what made every device here look like one another.
+                Box(Modifier.matchParentSize().background(studioLight, glassShape))
+                Box(Modifier.matchParentSize().background(frontShade, glassShape))
+            }
             skin.earpiece?.let { Earpiece(it, skin.rimWidth, scale) }
             skin.frontCamera?.let { FrontCamera(it, skin.rimWidth, scale) }
             // The panel sits in a hairline of its own shadow, so it reads as sunk into the glass.
@@ -203,7 +226,7 @@ internal fun DeviceBody(skin: DeviceSkin, scale: Float, screenSize: Pair<Dp, Dp>
             screen(Modifier.offset(mm(skin.screenLeft - skin.rimWidth), mm(skin.screenTop - skin.rimWidth))
                 .size(screenW, screenH))
             HomeButton(Modifier.offset(mm(skin.width / 2 - skin.homeDiameter / 2 - skin.rimWidth), mm(skin.homeCenterY - skin.homeDiameter / 2 - skin.rimWidth))
-                .size(mm(skin.homeDiameter)), controls, enabled, button, haptic)
+                .size(mm(skin.homeDiameter)), skin.case, controls, enabled, button, haptic)
         }
         // A drawn side button is a few millimetres; its touch target is at least 48dp, centred on it.
         if (controls) for (b in buttons) {
@@ -286,13 +309,14 @@ private fun FrontCamera(detail: GlassDetail, rimWidth: Float, scale: Float) {
 }
 
 @Composable
-private fun HomeButton(modifier: Modifier, controls: Boolean, enabled: Boolean, button: (Int, Boolean) -> Unit, haptic: () -> Unit) {
+private fun HomeButton(modifier: Modifier, case: CaseColour, controls: Boolean, enabled: Boolean,
+                       button: (Int, Boolean) -> Unit, haptic: () -> Unit) {
     val ring = with(LocalDensity.current) { 1.dp }
-    // The dished well and the polished ring around it: fixed colours, so built once.
-    val well = remember { Brush.radialGradient(listOf(Color(0xFF1B1B1F), Color(0xFF050506))) }
-    val polish = remember { Brush.sweepGradient(listOf(
-        Color(0xFFF4F4F8), Color(0xFF9A9AA2), Color(0xFF3E3E46),
-        Color(0xFF8A8A92), Color(0xFFF4F4F8))) }
+    // The dished well in the case's own colour, the polished ring around it, and the glyph's outline: one ornament
+    // per case, built once.
+    val ornament = remember(case) { homeOrnament(case) }
+    val well = remember(ornament) { Brush.radialGradient(ornament.well) }
+    val polish = remember(ornament) { Brush.sweepGradient(ornament.ring) }
     val control = if (controls) Modifier.semantics { contentDescription = "Home"; role = Role.Button }.testTag("device_home")
         .held(enabled, GuestButton.HOME, button, haptic) else Modifier
     Box(modifier.then(control)
@@ -303,7 +327,7 @@ private fun HomeButton(modifier: Modifier, controls: Boolean, enabled: Boolean, 
         contentAlignment = Alignment.Center) {
         BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Box(Modifier.size(maxWidth * 0.37f)
-                .border(BorderStroke(maxWidth * 0.012f, Color(0xFF8E8E96)), RoundedCornerShape(maxWidth * 0.10f)))
+                .border(BorderStroke(maxWidth * 0.012f, ornament.glyph), RoundedCornerShape(maxWidth * 0.10f)))
         }
     }
 }
