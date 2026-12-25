@@ -255,7 +255,13 @@ jobs:
             # its nm parsed -U/-u and then ignored them, so `nm -gU` printed the imports as well as the
             # exports; Apple's nm filters, and a recipe that compares a library's exports with a list
             # depends on that (ci/linux-fixups/0004)
-            git -C "$SRC/cctools-port" apply "$GITHUB_WORKSPACE/ci/linux-fixups/0004-cctools-nm-defined-only.patch"
+            if ! git -C "$SRC/cctools-port" apply "$GITHUB_WORKSPACE/un1box/ci/linux-fixups/0004-cctools-nm-defined-only.patch" \
+                   > "$RUNNER_TEMP/nmfixup.log" 2>&1; then
+              echo "0004 did not apply to cctools-port:" >> "$REPORT"
+              tail -4 "$RUNNER_TEMP/nmfixup.log" >> "$REPORT"
+              echo "::error title=nm fixup::$(tail -c 600 "$RUNNER_TEMP/nmfixup.log" | tr '\n' ' ' | sed 's/%/%25/g')"
+              exit 1
+            fi
             cd "$SRC/cctools-port/cctools"
             set +e
             ./configure --prefix="$PREFIX" --target=arm-apple-darwin11 \
