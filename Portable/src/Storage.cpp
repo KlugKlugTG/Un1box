@@ -18,6 +18,7 @@
 #include <functional>
 #ifndef _WIN32
 #include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #endif
 #include <zlib.h>
@@ -1851,12 +1852,21 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
         // The guest's only way out is an HTTP proxy on a private Unix socket (docs/NETWORK.md): the engine forwards
         // 10.0.2.100:3128 to it, one host connection per guest connection, with no subprocess and no host TCP listener.
         // Every machine here takes "-netdev id=wifi0" as its Wi-Fi card's backend and makes a NAT one only when none is
-        // given, so this line is the only place the guest's egress is decided. Without LT_GUESTFWD the socket is not
-        // forwarded and the guest has nowhere to go -- which is exactly what a boot with networking off must be.
+        // given, so this line is the only place the guest's egress is decided.
+        //
+        // A forward is added only for a socket that is actually there. A guest forward to nothing is worse than none:
+        // every connection the guest makes to it waits and fails, and a device whose guest was told to use that proxy
+        // (iOS remembers the Wi-Fi setting) then has no internet at all. Without the forward the guest has the plain
+        // NAT this line gives every machine, which is what it had before the proxy existed.
         const char *guestfwd = getenv("LT_GUESTFWD");
         std::string wifi = "user,id=wifi0,lan=off";
-        if (guestfwd && *guestfwd)
-            wifi += std::string(",guestfwd=tcp:10.0.2.100:3128-unix:") + guestfwd;
+        if (guestfwd && *guestfwd) {
+            struct stat details {};
+            if (::stat(guestfwd, &details) == 0 && S_ISSOCK(details.st_mode))
+                wifi += std::string(",guestfwd=tcp:10.0.2.100:3128-unix:") + guestfwd;
+            else
+                fprintf(stderr, "network: %s is not a socket, the guest keeps the plain NAT\n", guestfwd);
+        }
         d->args.insert(d->args.end(), {"-netdev", wifi});
         if (a6) {
             // Its Wi-Fi is a USB HSIC device on the EHCI; its modem has a network of its own (slirp user-mode).

@@ -82,6 +82,11 @@ class AppSettings(private val context: Context) {
     var networkLocalNetwork: Boolean get() = networkLocalState.value
         set(v) { networkLocalState.value = v; prefs.edit().putBoolean("networkLocalNetwork", v).apply() }
 
+    /* The day an archive shows, as YYYY-MM-DD; empty until one is chosen (the proxy's own default then). */
+    private val networkDateState = mutableStateOf(prefs.getString("networkArchiveDate", "") ?: "")
+    var networkArchiveDate: String get() = networkDateState.value
+        set(v) { networkDateState.value = v; prefs.edit().putString("networkArchiveDate", v).apply() }
+
     private val themeState = enumPref("theme", ThemeMode.SYSTEM)
     var theme: ThemeMode get() = themeState.value; set(v) { themeState.value = v; prefs.edit().putString("theme", v.name).apply() }
 

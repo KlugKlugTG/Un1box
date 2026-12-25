@@ -38,6 +38,8 @@ internal fun SettingsScreen(host: GuestHost, onBack: () -> Unit) {
     val s = host.settings
     val context = LocalContext.current
     var headphonesInfo by remember { mutableStateOf(false) }
+    var archiveDateOpen by remember { mutableStateOf(false) }
+    var archiveDateText by remember { mutableStateOf("") }
     if (headphonesInfo) AlertDialog(onDismissRequest = { headphonesInfo = false }, icon = { Icon(LtIcons.Headphones, null) },
         title = { Text("Headphones or speaker", style = MaterialTheme.typography.titleMedium) },
         text = { Text("With headphones, iOS plays games and music in stereo, unchanged.\n\n" +
@@ -46,6 +48,31 @@ internal fun SettingsScreen(host: GuestHost, onBack: () -> Unit) {
             "Headphones also turn off the speaker's protection limiter. Some games count on it to keep loud sounds in check and can sound distorted without it; " +
             "if a game crackles or clips, switch this off and restart the device.") },
         confirmButton = { TextButton(onClick = { headphonesInfo = false }) { Text("OK") } })
+    if (archiveDateOpen) {
+        // The archive is served on one day: a typo would leave the guest looking at 404s, so it is checked here, with
+        // the proxy's own rule (a real day, from 1996 to today), before it is saved.
+        val typed = archiveDateText.trim()
+        val valid = GuestNetwork.validDate(typed)
+        AlertDialog(onDismissRequest = { archiveDateOpen = false }, icon = { Icon(LtIcons.Signal, null) },
+            title = { Text("Archive date", style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Column {
+                    Text("The day the archive shows, as YYYY-MM-DD, from 1996 to today.",
+                        style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(typed, { archiveDateText = it }, singleLine = true,
+                        isError = typed.isNotEmpty() && !valid, label = { Text("YYYY-MM-DD") })
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = valid, onClick = {
+                    s.networkArchiveDate = typed
+                    archiveDateOpen = false
+                    EngineService.applyNetwork(context)
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton(onClick = { archiveDateOpen = false }) { Text("Cancel") } })
+    }
     Ios6Page(Modifier.semantics { testTagsAsResourceId = true }) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Ios6NavBar("Settings",
@@ -103,8 +130,19 @@ internal fun SettingsScreen(host: GuestHost, onBack: () -> Unit) {
                     // The guest never sees a NAT: its only way out is the app's proxy on a private socket, so the mode
                     // decides everything the guest can reach (docs/NETWORK.md). Read when the device starts.
                     ChoiceRow(LtIcons.Signal, "Internet", GuestNetworkMode.entries, s.networkMode, { it.label },
-                        "Through Un1box's own proxy, never a direct NAT: the live web, or a dated capture of it. Off, the guest has nowhere to go. Applies at the next start.",
-                        tag = "network_mode") { s.networkMode = it }
+                        "Through Un1box's own proxy: the live web, or a dated capture of it. Off, nothing leaves the guest. Applies at once.",
+                        tag = "network_mode") {
+                        s.networkMode = it
+                        if (it == GuestNetworkMode.ARCHIVE && s.networkArchiveDate.isEmpty())
+                            s.networkArchiveDate = GuestNetwork.DEFAULT_DATE
+                        EngineService.applyNetwork(context)
+                    }
+                    if (s.networkMode == GuestNetworkMode.ARCHIVE)
+                        ActionRow(LtIcons.Signal, "Archive date",
+                            s.networkArchiveDate.ifEmpty { GuestNetwork.DEFAULT_DATE }, tag = "network_date") {
+                            archiveDateText = s.networkArchiveDate.ifEmpty { GuestNetwork.DEFAULT_DATE }
+                            archiveDateOpen = true
+                        }
                     SwitchRow(LtIcons.Signal, "Local network", "Let the guest reach devices on your own network, such as a NAS. Off, the proxy is the only thing it can reach.", s.networkLocalNetwork, "network_local") { s.networkLocalNetwork = it }
                 }
                 SettingsGroup("Performance") {

@@ -52,9 +52,17 @@ if(LT_NETWORK_DEPS)
     # Mac/Linux worker drive one implementation of the guest's egress.
     get_filename_component(LT_REPO_ROOT "${LT_PORTABLE_DIR}/.." ABSOLUTE)
     target_sources(un1box_jni PRIVATE "${LT_REPO_ROOT}/crates/lighttouch-sys/src/network.cpp")
-    target_include_directories(un1box_jni PRIVATE "${LT_PORTABLE_DIR}/network")
+    # network/Network.hpp for the backend, and the C ABI header network_jni.cpp and the worker's shim both include.
+    target_include_directories(un1box_jni PRIVATE
+        "${LT_PORTABLE_DIR}/network"
+        "${LT_REPO_ROOT}/crates/lighttouch-sys/src")
     target_compile_definitions(un1box_jni PRIVATE LT_ANDROID_NETWORK=1)
     target_link_libraries(un1box_jni PRIVATE lighttouch_network)
+    if(TARGET lighttouch_network)
+        # OpenSSL 3 deprecates parts of its own API that the backend still uses on old guests' behalf (legacy TLS for
+        # the iPhone 2G's Safari). Those warnings are not this project's to fix, and -Werror would stop the APK.
+        target_compile_options(lighttouch_network PRIVATE -Wno-deprecated-declarations)
+    endif()
 endif()
 target_link_options(un1box_jni PRIVATE "-Wl,-z,max-page-size=16384")
 # -DLT_ANGLE_PROVIDER=ON comes from the Gradle build when it was given the ANGLE
