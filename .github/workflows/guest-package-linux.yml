@@ -530,7 +530,7 @@ jobs:
             sleep 0
           done
           # the two recipes build.sh calls itself afterwards
-          for spec in "ipad1-guest-legacy:ipad1-guest/build.sh:$OUT/legacy" "it-prefs-ipod:it-prefs/build-ipod.sh:"; do
+          for spec in "ipad1-guest-legacy:ipad1-guest/build.sh:$C/../build/ipad1-guest-legacy" "it-prefs-ipod:it-prefs/build-ipod.sh:"; do
             name="${spec%%:*}"; rest="${spec#*:}"; script="${rest%%:*}"; dir="${rest#*:}"
             log="$OUT/logs/$name.log"
             if ( cd "$C/$(dirname "$script")" && LEGACY_LINK=1 IPAD_SDK="$SDK" ARMV6_SDK="$SDK" \
@@ -568,6 +568,13 @@ jobs:
               echo "   nm said $(wc -l < "$OUT/nm-$a.txt") line(s); first:" >> "$REPORT"
               head -3 "$OUT/nm-$a.txt" | sed 's/^/   /' >> "$REPORT"
               echo "   exports expected: $(grep -vc '^#' "$C/gles-public/opengles.exports")" >> "$REPORT"
+              xcrun lipo -thin "$a" -output "$OUT/thin-$a" "$C/gles-public/OpenGLES" >>"$REPORT" 2>&1 || true
+              xcrun nm -gU "$OUT/thin-$a" > "$OUT/nm-thin-$a.txt" 2>&1 || true
+              echo "   thinned, no -arch: $(wc -l < "$OUT/nm-thin-$a.txt") line(s); first:" >> "$REPORT"
+              head -2 "$OUT/nm-thin-$a.txt" | sed 's/^/   /' >> "$REPORT"
+              xcrun otool -l "$OUT/thin-$a" > "$OUT/lc-$a.txt" 2>&1 || true
+              grep -E "cmd LC_(DYLD_INFO|SYMTAB|DYSYMTAB|CODE_SIGNATURE|SEGMENT_SPLIT)|^ *(symoff|nsyms|stroff|strsize|extreloff|nextrel|locreloff|nlocrel|dataoff|datasize|rebase_off|bind_off|export_off) " \
+                "$OUT/lc-$a.txt" | head -22 | sed 's/^/   /' >> "$REPORT"
             done
             echo '```' >> "$REPORT"; echo >> "$REPORT"
           fi
