@@ -59,6 +59,9 @@ on:
 
 permissions:
   contents: read
+  # The report goes into a pull-request comment: a run's log and artifacts live in blob storage that
+  # not every reader of this repository can reach, while a comment is one API call away.
+  pull-requests: write
 
 concurrency:
   # A probe is cheap and idempotent: a newer commit or a second press replaces the older run.
@@ -78,6 +81,7 @@ jobs:
       # A dispatch says what it wants; a pull-request run is already the long one, so it defaults to
       # the whole build (this workflow only ever triggers on changes to itself).
       FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.full || 'true' }}
+      PR: ${{ github.event.pull_request.number }}
       GH_TOKEN: ${{ github.token }}
 
     steps:
@@ -454,6 +458,11 @@ jobs:
           set -uo pipefail
           cat "$REPORT" 2>/dev/null || echo "no report was written"
           cat "$REPORT" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          if [ -n "$(cat "$REPORT" 2>/dev/null)" ] && [ -n "$PR" ]; then
+            { echo "Linux probe for $GITHUB_SHA ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"; echo; cat "$REPORT"; } \
+              > "$RUNNER_TEMP/comment.md"
+            gh pr comment "$PR" --body-file "$RUNNER_TEMP/comment.md" || echo "could not comment on PR $PR"
+          fi
           python3 - "$REPORT" > "$RUNNER_TEMP/annotation" <<'PY' || true
           import pathlib, sys
           text = pathlib.Path(sys.argv[1]).read_text(errors='replace')[-3500:]
