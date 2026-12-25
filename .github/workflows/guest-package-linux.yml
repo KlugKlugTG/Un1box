@@ -307,11 +307,17 @@ jobs:
           {
             echo '#!/bin/bash'
             echo 'set -u'
+            echo "LD64='$LD64'"
+            echo "LD64_PREFIX='$LD64_PREFIX'"
             echo 'case "${1:-}" in'
             echo '  --find)'
             echo '    shift'
             echo '    case "${1:-}" in'
             echo '      clang) command -v clang; exit 0 ;;'
+            # contrib/export-guest-artifacts.sh asks --find for a path and resolves it with realpath
+            echo '      ld) echo "$LD64"; exit 0 ;;'
+            echo '      otool|nm|lipo|strip|size|strings|install_name_tool|ar|ranlib)'
+            echo "        echo \"$LD64_PREFIX/bin/arm-apple-darwin11-\$1\"; exit 0 ;;"
             echo '      *) echo "xcrun --find $1: not on this runner" >&2; exit 1 ;;'
             echo '    esac ;;'
             echo '  clang)'
@@ -322,7 +328,6 @@ jobs:
             echo "    exec \"$LD64_PREFIX/bin/arm-apple-darwin11-\$tool\" \"\$@\" ;;"
             echo '  ld)'
             echo '    shift'
-            echo "    LD64='$LD64'"
             echo '    [ -n "$LD64" ] || { echo "xcrun ld: no Mach-O linker on this runner" >&2; exit 1; }'
             echo '    args=(); dropped=""'
             echo '    for a in "$@"; do'
