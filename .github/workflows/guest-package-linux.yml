@@ -1,5 +1,10 @@
-name: Linux guest-package probe
+name: Build iOS packages on Linux
 
+# The guest packages, built on a Linux runner: every recipe, both .itpack archives and the whole
+# guest-tools tree, under the artifact name the Android build reads. It began as a probe of whether
+# that was possible at all (the notes below are that history) and is now the way the packages are
+# made; the macOS workflow is kept for a manual run and no longer runs by itself.
+#
 # The macOS pool keeps refusing to give a machine to `Build iOS guest packages`: every attempt is
 # cancelled after fifteen minutes with "The job was not acquired by Runner of type hosted", and a
 # night of asking (twelve attempts) bought nothing. This workflow answers the other question, the one
@@ -53,10 +58,8 @@ on:
           release this workflow builds; plain master does not (tapi::Platform vs ld::Platform).
         required: true
         default: 1035.1.102-ld64-957.1
-  pull_request:
-    branches: [main]
-    paths:
-      - .github/workflows/guest-package-linux.yml
+  # No pull_request trigger: a run of this builds the packages, and that is asked for, not
+  # triggered by every push to a branch that happens to touch this file.
 
 permissions:
   contents: read

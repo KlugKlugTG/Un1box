@@ -7,12 +7,10 @@ name: Build iOS guest packages
 # contrib/guest-package/VERSION and rebuilding the packages.
 
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - .github/workflows/guest-package.yml
-      - ci/engine-patches/**
-      - tests/engine-patches/**
+  # Manual only. `Build iOS packages on Linux` builds the same artifact on a pool that answers, so a
+  # pull request no longer queues this one to sit waiting for a macOS machine that never comes. The
+  # Android build's reuse check compares this file's text with the one the package run was made at,
+  # so a fresh run after this change is what makes its artifacts compatible again.
   workflow_dispatch:
     inputs:
       engine_repository:
