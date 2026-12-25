@@ -1,15 +1,14 @@
-diff --git a/contrib/armv6-toolchain/armv6.sh b/a/contrib/armv6-toolchain/armv6.sh
-index dd83485..b3d9c3c 100755
+diff --git a/contrib/armv6-toolchain/armv6.sh b/contrib/armv6-toolchain/armv6.sh
+index dd83485..6c38562 100755
 --- a/contrib/armv6-toolchain/armv6.sh
 +++ b/contrib/armv6-toolchain/armv6.sh
-@@ -95,17 +95,26 @@ link6() {
+@@ -95,17 +95,25 @@ link6() {
      fi
      stub_flags=()
      [ -z "${LEGACY_SYSTEM_STUB:-}" ] || stub_flags=(-L"$LEGACY_SYSTEM_STUB")
-+    # A Linux clang leaves the armv6 division helpers to the runtime, and 3.1.3's libSystem exports
-+    # __udivsi3 as a weak definition that this ld64 will not bind a strong reference to. Compiling
-+    # them in is what the old toolchain did implicitly; ARMV6_LINUX_BUILTINS turns it on, so a macOS
-+    # build (where the reference resolves) is byte-for-byte what it was.
++    # A Linux clang leaves armv6 division to the runtime, and 3.1.3's libSystem exports __udivsi3 as a
++    # weak definition that this ld64 will not bind a strong reference to. ARMV6_LINUX_BUILTINS compiles
++    # the helpers in; a macOS build leaves it unset and is exactly what it was.
 +    builtins=()
 +    if [ -n "${ARMV6_LINUX_BUILTINS:-}" ]; then
 +        cc6 "$ARMV6_HERE/linux-builtins.c" "$out.builtins.o" || return 1
@@ -32,25 +31,23 @@ index dd83485..b3d9c3c 100755
      machotool mkold "$out" --subtype "$([ "$GUEST_ARCH" = armv7 ] && echo 9 || echo 6)" \
          $([ "${LEGACY_LINK:-0}" = 1 ] && echo --legacy)
  }
-diff --git a/contrib/armv6-toolchain/linux-builtins.c b/a/contrib/armv6-toolchain/linux-builtins.c
+diff --git a/contrib/armv6-toolchain/linux-builtins.c b/contrib/armv6-toolchain/linux-builtins.c
 new file mode 100644
-index 0000000..cefb0e4
+index 0000000..a5447e6
 --- /dev/null
 +++ b/contrib/armv6-toolchain/linux-builtins.c
 @@ -0,0 +1,55 @@
 +/*
 + * The armv6 division helpers, for a build made on Linux.
 + *
-+ * clang leaves 32-bit division on ARM1176 to the runtime, and its reference to __udivsi3 is strong.
-+ * 3.1.3's libSystem does export __udivsi3 -- but as a weak definition, and cctools-port's ld64
-+ * (unlike the Xcode linker the packages are normally built with) will not bind a strong reference to
-+ * a weak definition out of a dylib, so the link fails with "Undefined symbols: ___udivsi3".
++ * clang leaves 32-bit division on the ARM1176 to the runtime, and its reference to __udivsi3 is
++ * strong. 3.1.3's libSystem does export __udivsi3 -- but as a weak definition, and cctools-port's
++ * ld64 (unlike the Xcode linker the packages are normally built with) will not bind a strong
++ * reference to a weak definition out of a dylib, so the link fails on "Undefined symbols: ___udivsi3".
 + *
-+ * They are strong definitions, not weak ones: a weak definition puts weak binds into the image, and
-+ * machotool --legacy refuses those (2.x dyld has no weak-binding path) -- which is how a "fix" for one
-+ * link broke every other one. None of them uses `/` or `%`: a compiler-generated division here would
-+ * call the very function being defined.
-+ * Shared but not shipped on macOS: armv6.sh compiles this in only when ARMV6_LINUX_BUILTINS is set.
++ * The definitions are strong, and none of them uses / or %: a compiler-generated division here would
++ * call the very function being defined. armv6.sh compiles this in only when ARMV6_LINUX_BUILTINS is
++ * set, so a macOS build links what it always linked.
 + */
 +unsigned __udivsi3(unsigned n, unsigned d)
 +{
