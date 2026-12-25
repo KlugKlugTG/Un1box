@@ -525,6 +525,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
         }
     }
 
+    /** A page or a sheet is over the device page: its own dock stays out of the way. */
+    override val pageOpen: Boolean get() = overlay != null || devicesOpen || licensesOpen || preparationOpen
+
     // Benchmark control over ADB (tools/bench), debuggable builds only.
     private val bench by lazy {
         BenchControl(object : BenchControl.Host {

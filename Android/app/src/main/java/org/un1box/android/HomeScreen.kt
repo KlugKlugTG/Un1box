@@ -84,7 +84,9 @@ internal fun HomeScreen(host: GuestHost, guestSurface: @Composable (Modifier) ->
             }
             LtNavBar(Screen.HOME, host::navigate, Modifier.padding(top = if (docked) 0.dp else 14.dp))
         }
-        AnimatedVisibility(host.active && host.settings.dockHidden, modifier = Modifier.align(Alignment.BottomEnd).zIndex(2f)
+        // Only over the device page, and only its own pill: a page open above it (Settings, the
+        // Store) keeps its right edge to itself, where its switches are.
+        AnimatedVisibility(host.active && host.settings.dockHidden && !host.pageOpen, modifier = Modifier.align(Alignment.BottomEnd).zIndex(2f)
             .windowInsetsPadding(WindowInsets.safeDrawing),
             enter = slideInHorizontally { it } + fadeIn(), exit = slideOutHorizontally { it } + fadeOut()) {
             val middle = 64.dp + with(LocalDensity.current) { if (dockHeight > 0) (dockHeight / 2).toDp() else 34.dp }
@@ -312,14 +314,18 @@ private fun SessionDock(host: GuestHost, onHeight: (Int) -> Unit, onHide: () -> 
 @Composable
 private fun DockTab(middle: Dp, onShow: () -> Unit) {
     val dark = Ios6.isDark()
-    Box(Modifier.systemGestureExclusion().pointerInput(Unit) {
-        var pulled = 0f
-        detectHorizontalDragGestures(onDragEnd = { if (pulled < -16f) onShow(); pulled = 0f }, onDragCancel = { pulled = 0f }) { change, dx ->
-            change.consume(); pulled += dx
-        }
-    }.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onShow)
-        .padding(start = 24.dp, top = 80.dp, bottom = (middle - 32.dp).coerceAtLeast(0.dp)).testTag("dock_show"), contentAlignment = Alignment.CenterEnd) {
-        Box(Modifier.size(width = 44.dp, height = 64.dp)
+    // The tap and the drag live on the pill itself. Around it, the padding only keeps the pill where
+    // the dock's middle is -- and keeps out of the edge-swipe gesture -- so the band it leaves on the
+    // right edge of the screen no longer swallows taps meant for what is under it.
+    Box(Modifier.padding(start = 24.dp, top = 80.dp, bottom = (middle - 32.dp).coerceAtLeast(0.dp)),
+        contentAlignment = Alignment.CenterEnd) {
+        Box(Modifier.systemGestureExclusion().pointerInput(Unit) {
+            var pulled = 0f
+            detectHorizontalDragGestures(onDragEnd = { if (pulled < -16f) onShow(); pulled = 0f }, onDragCancel = { pulled = 0f }) { change, dx ->
+                change.consume(); pulled += dx
+            }
+        }.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = onShow)
+            .testTag("dock_show").size(width = 44.dp, height = 64.dp)
             .ios6Lacquer(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp),
                 if (dark) Ios6.NavTopDark else Ios6.NavTop,
                 if (dark) Ios6.NavBottomDark else Ios6.NavBottom,

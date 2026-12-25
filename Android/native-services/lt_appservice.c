@@ -246,7 +246,9 @@ static void sleep_ms(int ms)
 /* Caller frees. NULL if the node is absent or not a string. */
 static char *dict_string(plist_t dict, const char *key)
 {
-	plist_t node = dict ? plist_dict_get_item(dict, key) : NULL;
+	/* plist_dict_get_item walks a dictionary's children: a node of any other type would be read as
+	 * one, and some firmware answers a listing with a node this is not. */
+	plist_t node = dict && plist_get_node_type(dict) == PLIST_DICT ? plist_dict_get_item(dict, key) : NULL;
 	char *value = NULL;
 	if (node && plist_get_node_type(node) == PLIST_STRING)
 		plist_get_string_val(node, &value);
@@ -739,7 +741,15 @@ static int action_files(struct session *s, const char *remote, const char *servi
 		bool is_dir = false, known = false;
 		long long size = -1;
 		plist_t info = NULL;
-		if (afc_get_file_info(afc, full, &info) == AFC_E_SUCCESS && info) {
+		/* Only a dictionary says anything: a device that answers with another node (or a partial
+		 * one) leaves the entry unknown, and it is then asked as a directory instead. */
+		if (afc_get_file_info(afc, full, &info) != AFC_E_SUCCESS)
+			info = NULL;
+		if (info && plist_get_node_type(info) != PLIST_DICT) {
+			plist_free(info);
+			info = NULL;
+		}
+		if (info) {
 			char *kind = dict_string(info, "st_ifmt");
 			if (kind) {
 				is_dir = strcmp(kind, "S_IFDIR") == 0;

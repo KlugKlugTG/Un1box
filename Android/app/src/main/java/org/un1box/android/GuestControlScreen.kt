@@ -34,6 +34,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -47,11 +49,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -111,6 +116,18 @@ internal fun GuestControlScreen(
     var revision by remember { mutableStateOf(0) }
     var deleteAsk by remember { mutableStateOf<InstalledApp?>(null) }
     var about by remember { mutableStateOf<InstalledApp?>(null) }
+    // The app pictures, and which apps were already asked: a miss is remembered too, so a device
+    // that will not give a picture is asked once and the tile keeps its letters.
+    val icons = remember { mutableStateMapOf<String, ImageBitmap?>() }
+    val asked = remember { mutableSetOf<String>() }
+
+    fun loadIcon(app: InstalledApp) {
+        if (!live || !asked.add(app.bundleId)) return
+        scope.launch {
+            val bytes = withContext(Dispatchers.IO) { runCatching { apps.icon(socket, app) }.getOrNull() }
+            icons[app.bundleId] = bytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()
+        }
+    }
 
     // The listing of the folder that is open. It runs again when the folder, the section or the
     // guest changes -- never on every scroll, because a helper run is a child process.
@@ -294,9 +311,10 @@ internal fun GuestControlScreen(
                 when {
                     !live -> EmptyLine(if (apps.available) "Start the guest to use this tab."
                         else "This build has no guest services.")
-                    section == GuestSection.FILES -> FileList(entries, reading, path,
+                    section == GuestSection.FILES -> FileList(entries, reading, path, failed = failure.isNotEmpty(),
                         onEnter = { path = joinGuestPath(path, it) }, onDownload = { entry -> download(entry) })
-                    section == GuestSection.APPS -> AppList(installed, listing, onOpen = { app -> open(app) },
+                    section == GuestSection.APPS -> AppList(installed, listing, icons = icons, asked = asked,
+                        onNeedIcon = { app -> loadIcon(app) }, onOpen = { app -> open(app) },
                         onInfo = { about = it }, onDelete = { deleteAsk = it })
                     else -> CallPage(live = live, cellular = cellular, onRing = { number -> ring(number) }, onHangUp = { hangUp() })
                 }
@@ -348,10 +366,13 @@ private fun SectionChip(icon: androidx.compose.ui.graphics.vector.ImageVector, l
 
 /** The open folder: its rows, and the way back up. */
 @Composable
-private fun FileList(entries: List<GuestEntry>, reading: Boolean, path: String,
+private fun FileList(entries: List<GuestEntry>, reading: Boolean, path: String, failed: Boolean,
                      onEnter: (String) -> Unit, onDownload: (GuestEntry) -> Unit) {
     when {
         reading && entries.isEmpty() -> ProgressLine("Reading the folder")
+        // A failed listing is not an empty folder: the reason is already above, and saying "empty"
+        // next to it reads as if the folder really had nothing in it.
+        entries.isEmpty() && failed -> EmptyLine("The guest would not list this folder. Try again.")
         entries.isEmpty() -> EmptyLine("This folder is empty.")
         else -> LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (path != GUEST_MEDIA_ROOT) {
@@ -393,7 +414,8 @@ private fun FileList(entries: List<GuestEntry>, reading: Boolean, path: String,
 
 /** What the guest has installed: the row opens it, the icons look at it and remove it. */
 @Composable
-private fun AppList(installed: List<InstalledApp>, listing: Boolean, onOpen: (InstalledApp) -> Unit,
+private fun AppList(installed: List<InstalledApp>, listing: Boolean, icons: Map<String, ImageBitmap?>,
+                    asked: Set<String>, onNeedIcon: (InstalledApp) -> Unit, onOpen: (InstalledApp) -> Unit,
                     onInfo: (InstalledApp) -> Unit, onDelete: (InstalledApp) -> Unit) {
     when {
         listing && installed.isEmpty() -> ProgressLine("Reading the installed apps")
@@ -402,7 +424,7 @@ private fun AppList(installed: List<InstalledApp>, listing: Boolean, onOpen: (In
             items(installed, key = { it.bundleId }) { app ->
                 GlassSurface(Modifier.fillMaxWidth().clickable { onOpen(app) }) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AppTile(app)
+                        AppTile(app, icons[app.bundleId], asked = app.bundleId in asked) { onNeedIcon(app) }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(app.title, style = MaterialTheme.typography.bodyMedium,
@@ -466,14 +488,16 @@ private fun CallPage(live: Boolean, cellular: Boolean, onRing: (String) -> Unit,
  * list of names no longer looks like one grey column.
  */
 @Composable
-private fun AppTile(app: InstalledApp) {
+private fun AppTile(app: InstalledApp, icon: ImageBitmap?, asked: Boolean, onNeedIcon: () -> Unit) {
+    LaunchedEffect(app.bundleId, asked) { if (!asked) onNeedIcon() }
     val palette = listOf(Color(0xFF3B6FD4), Color(0xFF2E9E63), Color(0xFFC2562F),
         Color(0xFF7A4BB5), Color(0xFFB5385A), Color(0xFF27788F), Color(0xFF8A6B22))
     val colour = palette[(app.bundleId.hashCode().rem(palette.size) + palette.size) % palette.size]
     Box(Modifier.size(34.dp).clip(RoundedCornerShape(9.dp))
         .background(Brush.verticalGradient(listOf(colour.copy(alpha = 0.95f), colour.copy(alpha = 0.65f))),
             RoundedCornerShape(9.dp)), contentAlignment = Alignment.Center) {
-        Text(app.initials, style = MaterialTheme.typography.labelMedium.copy(
+        if (icon != null) Image(icon, app.title, Modifier.fillMaxSize())
+        else Text(app.initials, style = MaterialTheme.typography.labelMedium.copy(
             color = Color.White, fontWeight = FontWeight.Bold))
     }
 }

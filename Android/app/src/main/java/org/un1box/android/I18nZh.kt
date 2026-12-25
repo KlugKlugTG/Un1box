@@ -1023,6 +1023,7 @@ internal object I18nZh {
         put("This build has no guest services.", "此版本没有设备服务。")
         put("Reading the folder", "正在读取文件夹")
         put("This folder is empty.", "此文件夹为空。")
+        put("The guest would not list this folder. Try again.", "客户机无法列出此文件夹。请再试一次。")
         put("Up one folder", "上一级")
         put("Reading the installed apps", "正在读取已安装应用")
         put("No apps of your own are installed.", "没有安装自己的应用。")

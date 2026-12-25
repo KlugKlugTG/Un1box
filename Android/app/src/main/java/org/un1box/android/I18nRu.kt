@@ -1023,6 +1023,7 @@ internal object I18nRu {
         put("This build has no guest services.", "В этой сборке нет служб гостя.")
         put("Reading the folder", "Чтение папки")
         put("This folder is empty.", "Эта папка пуста.")
+        put("The guest would not list this folder. Try again.", "Гость не смог показать эту папку. Попробуйте ещё раз.")
         put("Up one folder", "На уровень выше")
         put("Reading the installed apps", "Чтение установленных программ")
         put("No apps of your own are installed.", "Ваших программ не установлено.")

@@ -51,11 +51,13 @@ internal fun CustomizationScreen(settings: AppSettings, board: String?, onClose:
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Ios6NavBar(title = "Customize", subtitle = "How this app draws the device",
                 end = { Ios6BarButton(label = "Close", onClick = onClose) })
-            Box(Modifier.fillMaxWidth().height(264.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+            // 264dp of preview left the last three colours below the fold, where a list that scrolls
+            // to the very end still reads as a list that ends: the preview gives them the room.
+            Box(Modifier.fillMaxWidth().height(200.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center) {
                 DevicePreview(skin.withCase(settings.caseColour))
             }
-            LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            LazyColumn(contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { SectionLabel("Case colour", top = 0.dp) }
                 items(CaseColour.entries.toList(), key = { it.name }) { colour ->
