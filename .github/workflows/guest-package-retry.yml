@@ -6,6 +6,11 @@ name: Retry the guest build while the macOS pool is short
 # by Runner of type hosted even after multiple attempts". That job never ran a single step, so asking
 # for another machine costs nothing but queue position -- which is exactly what this workflow does.
 # A run that failed inside the build is left alone.
+#
+# The cap is sixty attempts, not ten: a night of a short pool used up all ten of the last one and
+# the workflow then went quiet -- its condition was false, so it was skipped, and no machine was
+# ever asked for again. Fifteen minutes an attempt is what a skipped attempt costs; a day of
+# asking is what the packages are worth.
 on:
   workflow_run:
     workflows: ["Build iOS guest packages"]
@@ -30,7 +35,7 @@ jobs:
     name: Ask for another macOS machine
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 10)
+      (github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 60)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -55,7 +60,7 @@ jobs:
           if printf '%s' "$notes" | grep -q "not acquired by Runner of type hosted"; then
             echo "no machine was ever given to this run; asking again"
             gh api -X POST "repos/$repo/actions/runs/$RUN_ID/rerun"
-            echo "re-run requested (it becomes attempt $(( ${ATTEMPT:-1} + 1 )) of at most 10)"
+            echo "re-run requested (it becomes attempt $(( ${ATTEMPT:-1} + 1 )) of at most 60)"
           else
             echo "the failure is not about acquiring a runner; leaving it alone"
           fi
