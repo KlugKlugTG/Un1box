@@ -290,6 +290,13 @@ fn run_wait(
     // still there", and a boot that has neither is given up on early.
     let mut wire_words = 0u64;
     let mut last_wire = start;
+    // Signs of life: a byte on the console, a frame on the wire, or the guest's own cpu time moving. The last one is the
+    // one that tells a boot that stopped from a boot that is quiet: an OS waiting for an event burns nothing, one that
+    // is working burns seconds a minute. `alive_cpu` is only trusted once a reading has worked at all; where /proc is
+    // not there to ask (macOS, Windows) nothing is ever given up on early.
+    let mut last_life = start;
+    let mut cpu_seen = 0f64;
+    let mut cpu_known = false;
     let mut next_beat = start + Duration::from_secs(60);
     let status = loop {
         if let Some(status) = child.try_wait()? {
@@ -301,16 +308,26 @@ fn run_wait(
             if len > words {
                 words = len;
                 last_word = Instant::now();
+                last_life = Instant::now();
             }
             if let Some(path) = &engine_log {
                 let len = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
                 if len > wire_words {
                     wire_words = len;
                     last_wire = Instant::now();
+                    last_life = Instant::now();
                 }
             }
             if Instant::now() >= next_beat {
                 next_beat = Instant::now() + Duration::from_secs(60);
+                // A minute of the guest's own cpu: a working one spends seconds of it, a stopped one none.
+                if let Some(cpu) = proc_cpu_seconds(child.id()) {
+                    if cpu - cpu_seen > 1.0 {
+                        last_life = Instant::now();
+                    }
+                    cpu_known = true;
+                    cpu_seen = cpu;
+                }
                 // And the guest's own last line, so the log answers "where is it now" while it is still going.
                 let word: String = read_latin1(serial)
                     .lines()
@@ -371,11 +388,11 @@ fn run_wait(
         let timeout_done = match watch {
             Some(w) => {
                 let quiet = last_word.elapsed().as_secs_f64();
-                let wire_quiet = last_wire.elapsed().as_secs_f64();
                 elapsed > w.cap
                     || (elapsed > timeout && quiet > w.idle)
-                    // Both halves silent, in a boot twice that old: it stopped rather than being slow.
-                    || w.dead.is_some_and(|d| elapsed > 2.0 * d && quiet > d && wire_quiet > d)
+                    // Nothing said, nothing sent, and no cpu spent for that long in a boot twice that old: it stopped
+                    // rather than being slow. Only asked when the guest's cpu time can be read at all.
+                    || w.dead.is_some_and(|d| cpu_known && elapsed > 2.0 * d && last_life.elapsed().as_secs_f64() > d)
             }
             None => elapsed > timeout,
         };

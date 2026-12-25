@@ -543,9 +543,10 @@ impl Board for K48Board {
             }
         };
         let serial = c.work.join("seal.log");
-        // Both attempts wait a silent guest out, and both give up on one that has stopped: no word on the console and
-        // no frame on the wire for four minutes, in a boot eight minutes old. That is what an iOS 7.1.2 first boot
-        // does -- it stops dead inside its first DHCP exchange -- and it is what makes a second attempt affordable.
+        // Both attempts wait a silent guest out, and both give up on one that has stopped: four minutes with no word on
+        // the console, no frame on the wire and no cpu spent, in a boot eight minutes old. That is what an iOS 7.1.2
+        // first boot does -- it stops dead inside its first DHCP exchange -- and it is what makes a second attempt
+        // affordable. A guest that is merely slow keeps burning cpu, so it is waited out to the cap.
         let (dead, watch_idle) = (Some(240.0), 300.0);
         let watch = oneshot::Watch { idle: watch_idle, cap: self.seal_cap, dead, no_card: false };
         let (r, text) = self.oneshot_watch(c, boot.clone(), &serial, watch)?;
