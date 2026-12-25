@@ -116,6 +116,8 @@ jobs:
           done
           for patch in "$GITHUB_WORKSPACE"/un1box/ci/linux-fixups/*.patch; do
             [ -e "$patch" ] || continue
+            # *cctools* patches go to cctools-port's own tree, later, when it is cloned
+            case "$(basename "$patch")" in *cctools*) continue ;; esac
             echo "applying $(basename "$patch")"
             git -C qemu-ios apply --verbose "$patch"
           done
