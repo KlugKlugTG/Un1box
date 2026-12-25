@@ -281,11 +281,13 @@ jobs:
           REQUESTED_RUN_ID: ${{ inputs.guest_package_run_id || '' }}
         run: |
           set -euo pipefail
-          # The packages are made by `Build iOS packages on Linux` (guest-package-linux.yml): the macOS pool
-          # never hands out a machine for the package build, and that is what the Linux workflow replaced.
-          # It uploads the same artifact under the same name and records the same recipe hash, so this is the
-          # only line that has to name it.
-          WORKFLOW=guest-package-linux.yml
+          # The packages come from `Build iOS guest packages` (guest-package.yml), not from the Linux build.
+          # The Linux one compiles and packs, but what it produces does not load: a phone refused it with
+          # "it_boot (guest-package loader) does not fit this firmware: imports dyld_stub_binder that no
+          # linked image of this firmware exports", and another with "armv6.itpack: 2 packages for build
+          # 7E18". That is the link step and the package layout, not something a run of it can fix, so its
+          # artifact is no longer the one this build reads.
+          WORKFLOW=guest-package.yml
           CURRENT_PATCHES="$(for patch in ci/engine-patches/*.patch; do printf '%s %s\n' "${patch##*/}" "$(git hash-object "$patch")"; done | sort)"
           # Retention is storage policy, not a package-build input. Ignore those YAML lines so the
           # already-built package stays reusable when we extend its retention period.
