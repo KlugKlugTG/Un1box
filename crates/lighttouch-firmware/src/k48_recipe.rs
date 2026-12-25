@@ -54,6 +54,26 @@ fn jailbreak_kernel(kernel: &[u8], log: &dyn Fn(&str)) -> Vec<u8> {
     out
 }
 
+/// How a one-shot that never reached `it_seal` ended, in the words the app's screen shows: the guest's own last line,
+/// and how long before the end it said it. A boot that is still working keeps writing; one that stopped goes quiet.
+fn failure(r: &OneShot, text: &str) -> String {
+    let last: String = text
+        .lines()
+        .rev()
+        .map(|l| l.trim_matches(|c: char| c.is_whitespace() || c == '\r'))
+        .find(|l| !l.is_empty() && !l.starts_with("[log]"))
+        .unwrap_or("nothing")
+        .chars()
+        .take(120)
+        .collect();
+    format!(
+        "{} after {} s (the guest's last word {:.0} s before: {last})",
+        if r.exited { "QEMU exited without it_seal" } else { "no clean halt" },
+        r.seconds as i64,
+        r.quiet
+    )
+}
+
 /// The keybag ramdisk's helper: root's restored_external, which the ramdisk's rc.boot runs first.
 pub const KEYBAG_HELPER: &str = "usr/local/bin/restored_external";
 pub const KEYBAG_DONE: &str = "it_keybag: effaceable formatted, system keybag created";
@@ -76,6 +96,10 @@ pub struct K48Board {
     /// The keybag and seal one-shots' limit: it_seal waits out the first boot's data migration (6.1.6's took about 2
     /// minutes under TCG), and 7.x's launchd starts our daemons about 170 s in, so every release gets 900 s.
     oneshot_timeout: f64,
+    /// The seal boot's hard limit: while the guest is still writing to its serial log it is working, and 7.x's first
+    /// boot on a phone (TCG, two threads) takes several times the plan's 331 s measured on an M4 Max, so a talking
+    /// guest gets this long before the boot counts as failed.
+    seal_cap: f64,
 }
 
 impl K48Board {
@@ -111,6 +135,7 @@ impl K48Board {
             ramdisk: None,
             ident: None,
             oneshot_timeout: 900.0,
+            seal_cap: 2400.0,
         })
     }
 
@@ -184,6 +209,30 @@ impl K48Board {
         let hardware = self.hardware.as_ref().ok_or_else(|| filled("the board's hardware"))?;
         let config = boot::ipad(&d, hardware, &format!("file:{}", serial.display()));
         oneshot::run(self.helper.as_ref().ok_or_else(|| filled("the helper"))?, &config.argv, serial, stop, None, self.oneshot_timeout, &|l| c.log(l), None)
+    }
+
+    /// A boot that is expected to go silent for long stretches: the same run, with the serial log watched for signs of
+    /// life so a slow first boot is waited out instead of failed on the clock alone.
+    fn oneshot_watch(&self, c: &mut Context, boot: IPadBoot, serial: &Path, watch: oneshot::Watch, wifi: bool) -> Result<(OneShot, String)> {
+        let d = boot::IPad {
+            boot,
+            nand: c.nand.to_string_lossy().into_owned(),
+            overlay: None,
+            die_id: Some(self.die_id()),
+            wifi,
+            machine_options: self.machine_options(),
+        };
+        let hardware = self.hardware.as_ref().ok_or_else(|| filled("the board's hardware"))?;
+        let config = boot::ipad(&d, hardware, &format!("file:{}", serial.display()));
+        oneshot::run_watch(
+            self.helper.as_ref().ok_or_else(|| filled("the helper"))?,
+            &config.argv,
+            serial,
+            None,
+            self.oneshot_timeout,
+            watch,
+            &|l| c.log(l),
+        )
     }
 }
 
@@ -494,19 +543,28 @@ impl Board for K48Board {
             }
         };
         let serial = c.work.join("seal.log");
-        let (r, text) = self.oneshot(c, boot, &serial, None)?;
-        if !(r.exited && text.contains(HALTING)) {
-            return Err(Error {
-                code: Code::OneshotFailed,
-                message: format!(
-                    "seal boot: {} after {} s",
-                    if r.exited { "QEMU exited without it_seal" } else { "no clean halt" },
-                    r.seconds as i64
-                ),
-                piece: None,
-            });
+        let watch = oneshot::Watch { idle: 300.0, cap: self.seal_cap };
+        let (r, text) = self.oneshot_watch(c, boot.clone(), &serial, watch, true)?;
+        if r.exited && text.contains(HALTING) {
+            return Ok(());
         }
-        Ok(())
+        // 7.1.2 stops talking at the moment its Wi-Fi joins the access point and never gets an address (the older
+        // releases get 10.0.2.15 and keep going). One more boot with the network left out answers whether that was the
+        // reason -- and seals the store if it was -- instead of leaving the guess in a log.
+        let first = failure(&r, &text);
+        c.log(&format!("seal boot: {first}; booting once more with the network left out"));
+        let serial = c.work.join("seal-nonet.log");
+        let watch = oneshot::Watch { idle: 300.0, cap: self.seal_cap / 2.0 };
+        let (r, text) = self.oneshot_watch(c, boot, &serial, watch, false)?;
+        if r.exited && text.contains(HALTING) {
+            c.log("seal boot: with the network left out the guest halted: the Wi-Fi was what held the first boot up");
+            return Ok(());
+        }
+        Err(Error {
+            code: Code::OneshotFailed,
+            message: format!("seal boot: {first}; with the network left out, {}", failure(&r, &text)),
+            piece: None,
+        })
     }
 
     fn lock(&mut self, c: &Context) -> Result<Value> {

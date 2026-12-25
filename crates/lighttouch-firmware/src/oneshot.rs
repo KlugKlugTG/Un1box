@@ -91,6 +91,18 @@ pub struct OneShot {
     pub exit_code: i32,
     pub marker: bool,
     pub seconds: f64,
+    /// Seconds since the last byte the guest wrote to the serial log when this run ended: how long the guest had been
+    /// saying nothing, which is what tells a first boot that is merely slow from one that stopped.
+    pub quiet: f64,
+}
+
+/// A one-shot that may sit a long while inside a silent first boot. `timeout` is still when a quiet guest is given up
+/// on; `idle` is how much longer a guest whose log is still growing may go past it, and `cap` is the hard limit for
+/// even a talking one.
+#[derive(Debug, Clone, Copy)]
+pub struct Watch {
+    pub idle: f64,
+    pub cap: f64,
 }
 
 fn read_latin1(path: &Path) -> String {
@@ -150,7 +162,23 @@ pub fn run(
     log: &dyn Fn(&str),
     during: Option<Box<dyn FnOnce() -> Result<()> + Send>>,
 ) -> Result<(OneShot, String)> {
-    run_wait(helper, argv, serial, stop, stop_pattern, timeout, None, log, during)
+    run_wait(helper, argv, serial, stop, stop_pattern, timeout, None, log, during, None)
+}
+
+/// `run` for a boot that is expected to go quiet for long stretches: the serial log is watched for signs of life, so a
+/// first boot slower than the plan is waited out (`watch.cap`) while one that went silent is still reported at
+/// `timeout`.
+#[allow(clippy::too_many_arguments)]
+pub fn run_watch(
+    helper: &Helper,
+    argv: &[String],
+    serial: &Path,
+    stop: Option<&str>,
+    timeout: f64,
+    watch: Watch,
+    log: &dyn Fn(&str),
+) -> Result<(OneShot, String)> {
+    run_wait(helper, argv, serial, stop, None, timeout, None, log, None, Some(watch))
 }
 
 /// `run` that, `delay` after the stop marker, asks the guest to shut itself down (the engine's
@@ -169,7 +197,7 @@ pub fn run_powerdown(
     if !helper.own {
         return Err(crate::internal!("a powerdown one-shot needs firmwarekit's own oneshot helper"));
     }
-    run_wait(helper, argv, serial, Some(marker), None, timeout, Some(delay), log, None)
+    run_wait(helper, argv, serial, Some(marker), None, timeout, Some(delay), log, None, None)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -183,6 +211,7 @@ fn run_wait(
     powerdown: Option<Duration>,
     log: &dyn Fn(&str),
     during: Option<Box<dyn FnOnce() -> Result<()> + Send>>,
+    watch: Option<Watch>,
 ) -> Result<(OneShot, String)> {
     let mut command = helper.command(argv);
     command.env("IT_TVOUT_READY", "1").stdout(Stdio::from(std::io::stderr())).stderr(Stdio::inherit());
@@ -209,11 +238,32 @@ fn run_wait(
     let mut asked: Option<Instant> = None;
     let mut marker_at: Option<Instant> = None;
     let mut deadline: Option<Instant> = None;
+    // The guest's last word: its serial log growing. A watched run keeps a line a minute so a boot that is still going,
+    // and one that stopped at "Timed out waiting for IPv4 address", read differently while the user waits.
+    let mut last_word = start;
+    let mut words = 0u64;
+    let mut next_beat = start + Duration::from_secs(60);
     let status = loop {
         if let Some(status) = child.try_wait()? {
             break status;
         }
         std::thread::sleep(Duration::from_millis(500));
+        if watch.is_some() {
+            let len = std::fs::metadata(serial).map(|m| m.len()).unwrap_or(0);
+            if len > words {
+                words = len;
+                last_word = Instant::now();
+            }
+            if Instant::now() >= next_beat {
+                next_beat = Instant::now() + Duration::from_secs(60);
+                log(&format!(
+                    "one-shot: {:.0} s in, the guest's log {:.0} kB, its last word {:.0} s ago",
+                    start.elapsed().as_secs_f64(),
+                    words as f64 / 1024.0,
+                    last_word.elapsed().as_secs_f64()
+                ));
+            }
+        }
         if let Ok(e) = failed_rx.try_recv() {
             terminate(&mut child);
             let _ = child.wait();
@@ -233,7 +283,11 @@ fn run_wait(
                 marker_at = Some(Instant::now());
             }
         }
-        let timeout_done = start.elapsed().as_secs_f64() > timeout;
+        let elapsed = start.elapsed().as_secs_f64();
+        let timeout_done = match watch {
+            Some(w) => elapsed > w.cap || (elapsed > timeout && last_word.elapsed().as_secs_f64() > w.idle),
+            None => elapsed > timeout,
+        };
         if let (Some(delay), Some(at)) = (powerdown, marker_at)
             && at.elapsed() >= delay
             && asked.is_none_or(|t| t.elapsed() >= Duration::from_secs(60))
@@ -272,9 +326,15 @@ fn run_wait(
         Some(code) => code,
         None => -killed.unwrap_or(1),
     };
-    let r = OneShot { exited: !stopping, exit_code, marker, seconds: start.elapsed().as_secs_f64() };
+    let r = OneShot {
+        exited: !stopping,
+        exit_code,
+        marker,
+        seconds: start.elapsed().as_secs_f64(),
+        quiet: last_word.elapsed().as_secs_f64(),
+    };
     log(&format!(
-        "one-shot: {} after {:.0} s (exit {})",
+        "one-shot: {} after {:.0} s (exit {}){}",
         if r.marker {
             "marker"
         } else if r.exited {
@@ -283,7 +343,11 @@ fn run_wait(
             "timed out"
         },
         r.seconds,
-        r.exit_code
+        r.exit_code,
+        match watch {
+            Some(_) => format!(", the guest's last word {:.0} s before", r.quiet),
+            None => String::new(),
+        }
     ));
     Ok((r, read_latin1(serial)))
 }
