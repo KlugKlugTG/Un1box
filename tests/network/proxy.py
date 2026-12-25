@@ -95,6 +95,28 @@ def the_guest_is_pointed_at_the_private_socket():
     return f"the guest asks for {PROXY_ENDPOINT}, the engine forwards it per boot"
 
 
+def the_android_build_can_take_a_prefix():
+    # Android has no OpenSSL of its own, so the proxy is compiled in only when the APK build is handed a prefix for
+    # the ABI. That has to stay opt-in: a build without one must not start requiring an OpenSSL it cannot have.
+    cmake = read(ROOT / "Android" / "app" / "src" / "main" / "cpp" / "CMakeLists.txt")
+    require('set(LT_NETWORK_DEPS "" CACHE PATH' in cmake,
+            "the Android build no longer takes an OpenSSL prefix: the proxy cannot be compiled for any ABI")
+    require("LIGHTTOUCH_ENABLE_NETWORK ON CACHE BOOL" in cmake,
+            "the Android build no longer turns the proxy on when it is given a prefix")
+    require('target_link_libraries(un1box_jni PRIVATE lighttouch_network)' in cmake,
+            "nothing links the proxy into the app, so -PnetworkDeps would build a library nobody uses")
+    gradle = read(ROOT / "Android" / "app" / "build.gradle.kts")
+    require('providers.gradleProperty("networkDeps")' in gradle,
+            "the Gradle build has no networkDeps property: the prefix could not be passed at all")
+    script = ROOT / "Android" / "scripts" / "build-openssl-android.sh"
+    body = read(script)
+    require("OPENSSL_SHA256" in body and "sha256sum -c -" in body,
+            "the OpenSSL builder no longer verifies what it fetches: the proxy would be linked against unknown bytes")
+    require("no-shared no-tests no-apps" in body,
+            "the OpenSSL builder no longer asks for a static build, which is the only kind an APK can carry")
+    return "opt-in, and only from a verified static prefix"
+
+
 def off_mode_still_answers_the_guest():
     # Booting with networking off has to keep the proxy constructed: iOS asks locationd for a position
     # before Settings is ever opened, and a socket nobody serves is a stall, not an offline device.
@@ -109,5 +131,6 @@ CHECKS = [
     ("both builds compile it", both_builds_compile_it),
     ("the ABI agrees on both sides", the_abi_is_the_same_on_both_sides),
     ("the guest is pointed at the private socket", the_guest_is_pointed_at_the_private_socket),
+    ("the Android build can take a prefix", the_android_build_can_take_a_prefix),
     ("off mode still answers the guest", off_mode_still_answers_the_guest),
 ]

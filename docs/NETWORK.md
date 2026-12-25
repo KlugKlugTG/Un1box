@@ -49,10 +49,29 @@ Binder thread.
   `KlugKlugTG/qemu-ios`.
 - Engine DNS policy: ours (`0003`, `0016`, `0017`, `0018`) is a cache and an IPv4-only rewrite, not an
   egress policy; it does not know the proxy's mode.
-- Android: **not wired yet.** The app does not build the Rust worker (its `build.gradle.kts` has no cargo
-  step), so the same backend has to be reached from the app — a JNI session over the C ABI above — and the
-  guest has to be taught the proxy through the guest agent (`itproxy`/`ittrust`, the armv7 copies in
-  `/usr/local/bin` for the armv7 units). Until then Android boots with the engine default and no proxy.
+- Android: **the build half, not the session.** `-PnetworkDeps` compiles the proxy into the APK (section above),
+  but nothing calls it yet: the app does not build the Rust worker (its `build.gradle.kts` has no cargo step), so
+  a JNI session over the C ABI above is still to be written, and the guest has to be taught the proxy through the
+  guest agent (`itproxy`/`ittrust`, the armv7 copies in `/usr/local/bin` for the armv7 units). Until then Android
+  boots with the engine default and no proxy.
+
+## Building it for Android
+
+The APK compiles `Portable` natively, so the proxy needs an OpenSSL 3 for the ABI being assembled — Android ships
+none, and the NDK does not include one. `Android/scripts/build-openssl-android.sh` builds a static prefix per ABI
+(pinned tarball, verified against the checksum OpenSSL publishes with the release; it refuses to run without one,
+because a proxy linked against the wrong bytes is worse than no proxy):
+
+```sh
+ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/28.2.13676358" OPENSSL_SHA256=<published> \
+  ./Android/scripts/build-openssl-android.sh arm64-v8a x86_64
+./gradlew :app:assembleDebug -PnetworkDeps=Android/build/openssl/3.0.15/arm64-v8a
+```
+
+`-PnetworkDeps` is optional and inert until given: without it `Android/app/src/main/cpp/CMakeLists.txt` does not
+turn `LIGHTTOUCH_ENABLE_NETWORK` on, nothing links `lighttouch_network`, and the APK is built exactly as before.
+With it the app compiles the same C ABI the desktop worker uses (`crates/lighttouch-sys/src/network.cpp`) and
+defines `LT_ANDROID_NETWORK` for the JNI session that drives it.
 
 ## Next, in order
 
