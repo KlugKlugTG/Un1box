@@ -139,6 +139,25 @@ fn pattern_matches(text: &str, pattern: &str) -> bool {
     false
 }
 
+/// The helper's own cpu time from /proc, where there is one: a guest that is still working burns it, one that stopped
+/// in `wfi` does not, and the two look the same on the serial console. Absent where /proc is absent (macOS, Windows).
+#[cfg(target_os = "linux")]
+fn proc_cpu_seconds(pid: u32) -> Option<f64> {
+    let text = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // The fields after the command name (which may hold spaces) start at the closing parenthesis.
+    let rest = &text[text.rfind(')')? + 2..];
+    let fields: Vec<&str> = rest.split_whitespace().collect();
+    let ticks = |i: usize| fields.get(i).and_then(|f| f.parse::<f64>().ok()).unwrap_or(0.0);
+    // utime and stime are fields 14 and 15 of the whole line; after the name the first is field 3.
+    let hz = 100.0;
+    Some((ticks(11) + ticks(12)) / hz)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn proc_cpu_seconds(_pid: u32) -> Option<f64> {
+    None
+}
+
 fn terminate(child: &mut Child) {
     drop(child.stdin.take()); // our own helper quits on its stdin closing
     #[cfg(unix)]
@@ -215,10 +234,19 @@ fn run_wait(
 ) -> Result<(OneShot, String)> {
     let mut command = helper.command(argv);
     command.env("IT_TVOUT_READY", "1").stdout(Stdio::from(std::io::stderr())).stderr(Stdio::inherit());
+    // A watched boot is the long one, and the one whose silence has to be explained: the engine is asked for the wire
+    // (every frame either way) and what it says is kept beside the serial log instead of the app's stderr, which
+    // nothing reads. Its last line rides along with each heartbeat, and the end of it is logged when the boot ends.
+    let mut engine_log: Option<PathBuf> = None;
     if watch.is_some() {
-        // A watched boot is the long one, and the one whose silence has to be explained: the engine's card model then
-        // reports every frame either way, which says whether the guest is still on the wire.
         command.env("LT_WIFI_TAP", "1");
+        let path = serial.with_extension("engine.log");
+        if let Ok(file) = std::fs::File::create(&path) {
+            if let Ok(copy) = file.try_clone() {
+                command.stdout(Stdio::from(copy)).stderr(Stdio::from(file));
+                engine_log = Some(path);
+            }
+        }
     }
     if helper.own {
         command.env("LT_ONESHOT_STDIN", "1").stdin(Stdio::piped());
@@ -247,6 +275,7 @@ fn run_wait(
     // and one that stopped at "Timed out waiting for IPv4 address", read differently while the user waits.
     let mut last_word = start;
     let mut words = 0u64;
+    let mut engine_words = 0usize;
     let mut next_beat = start + Duration::from_secs(60);
     let status = loop {
         if let Some(status) = child.try_wait()? {
@@ -272,11 +301,25 @@ fn run_wait(
                     .take(120)
                     .collect();
                 log(&format!(
-                    "one-shot: {:.0} s in, the guest's log {:.0} kB, its last word {:.0} s ago: {word}",
+                    "one-shot: {:.0} s in, the guest's log {:.0} kB, its last word {:.0} s ago{}: {word}",
                     start.elapsed().as_secs_f64(),
                     words as f64 / 1024.0,
-                    last_word.elapsed().as_secs_f64()
+                    last_word.elapsed().as_secs_f64(),
+                    match proc_cpu_seconds(child.id()) {
+                        Some(cpu) => format!(", {:.0} s of guest cpu", cpu),
+                        None => String::new(),
+                    }
                 ));
+                if let Some(path) = &engine_log {
+                    let text = read_latin1(path);
+                    if text.len() != engine_words {
+                        engine_words = text.len();
+                        if let Some(line) = text.lines().rev().find(|l| !l.trim().is_empty()) {
+                            let line: String = line.trim().chars().take(140).collect();
+                            log(&format!("one-shot: the engine says: {line}"));
+                        }
+                    }
+                }
             }
         }
         if let Ok(e) = failed_rx.try_recv() {
@@ -327,6 +370,15 @@ fn run_wait(
     };
     if let Some(w) = worker {
         let _ = w.join();
+    }
+    if let Some(path) = &engine_log {
+        let text = read_latin1(path);
+        let tail: Vec<&str> =
+            text.lines().filter(|l| !l.trim().is_empty()).rev().take(40).collect();
+        for line in tail.iter().rev() {
+            let line: String = line.trim().chars().take(200).collect();
+            log(&format!("engine: {line}"));
+        }
     }
     if let Ok(e) = failed_rx.try_recv() {
         return Err(e);
