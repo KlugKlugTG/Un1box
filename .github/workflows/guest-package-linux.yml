@@ -326,6 +326,11 @@ jobs:
             echo '        args+=(-bind_at_load)'
             echo '        echo "xcrun ld: legacy link, added -bind_at_load (2010 dyld binds at load)" >&2 ;;'
             echo '    esac'
+            echo '    case " $* " in'
+            echo '      *" dynamic_lookup "*)'
+            echo '        args+=(-not_for_dyld_shared_cache)'
+            echo '        echo "xcrun ld: dynamic_lookup, keeping the image out of the dyld shared cache" >&2 ;;'
+            echo '    esac'
             echo '    exec "$LD64" "${args[@]}" ;;'
             echo '  *)'
             echo '    echo "xcrun $*: not needed by the guest recipes" >&2; exit 1 ;;'
@@ -427,6 +432,7 @@ jobs:
         run: |
           set -uo pipefail
           SDK="$RUNNER_TEMP/guest-sdks/iPhoneOS3.1.3.sdk"
+          export ARMV6_LINUX_BUILTINS=1
           SRC="$GITHUB_WORKSPACE/qemu-ios/contrib/$RECIPE"
           OUT="$RUNNER_TEMP/recipe"; rm -rf "$OUT"; mkdir -p "$OUT"
           { echo "## The real recipe: contrib/$RECIPE/build.sh"; echo; } >> "$REPORT"
@@ -488,6 +494,7 @@ jobs:
         run: |
           set -uo pipefail
           SDK="$RUNNER_TEMP/guest-sdks/iPhoneOS3.1.3.sdk"
+          export ARMV6_LINUX_BUILTINS=1
           C="$GITHUB_WORKSPACE/qemu-ios/contrib"
           OUT="$RUNNER_TEMP/guest-package"; rm -rf "$OUT"; mkdir -p "$OUT/logs"
           { echo "## Every guest payload"; echo; echo '```'; } >> "$REPORT"
