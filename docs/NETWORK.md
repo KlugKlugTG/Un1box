@@ -58,8 +58,12 @@ Binder thread.
   Direct or Archive plus the local-network opt-in, Off by default, and `-PnetworkDeps` is what puts the proxy in the
   APK at all (`build.gradle.kts` has no cargo step, so the worker's crate is not part of the app; JNI is how the app
   reaches the same backend).
-- Android, still missing: the guest's trust of the proxy's certificate (`ittrust` -- the public leaf goes to the guest,
-  the key never leaves the device), the archive date picker, and changing the mode inside a running session.
+- The guest itself, on both: `GuestNetworkSetup` (Android) and `configure_guest` (desktop worker) send the guest agent
+  the same three typed operations -- the public certificate, its trust, and the Wi-Fi proxy -- and check the same two
+  answers (`Guest trust add: 0`, `Proxy enabled`). The helpers (`ittrust`, `itproxy`) are part of the prepared
+  firmware, so the app uploads nothing; only the public leaf reaches the guest, and the key stays on the host.
+- Android, still missing: the archive date picker (the date is read from the preferences but nothing writes it yet),
+  changing the mode inside a running session, and the engine's DNS policy (below).
 
 ## Building it for Android
 
@@ -81,12 +85,13 @@ defines `LT_ANDROID_NETWORK` for the JNI session that drives it.
 
 ## Next, in order
 
-1. Android JNI session: one `Proxy` per boot, created lazily on the first enable, its socket path under
-   the device's private directory, certificate installed into the guest's trust store.
-2. `Settings -> Network`: Off / Direct / Archive with a date, plus the local-network opt-in, written
-   atomically to one file the worker reads back; a mode change applies through `lt_runtime_network_policy`.
-3. Guest-side policy: the proxy is announced by the guest agent, and the DNS exemption that lets the
-   guest resolve the proxy's name is dropped once nothing needs it.
+1. Android, done: one `Proxy` per boot, created lazily on the first enable, listening on a socket under the device's
+   private directory; the engine forwards to it; the guest is taught the certificate and the proxy through its own
+   tools; `Settings -> Network` chooses Off / Direct / Archive and the local-network opt-in.
+2. Android, next: the archive date picker (Archive currently runs the default date), and switching the mode inside a
+   running session -- the desktop does that through `lt_runtime_network_policy`, which the app has no JNI face for yet.
+3. Guest-side policy: DNS. Today the guest's DNS goes through the engine's slirp, whose policy is ours but is not an
+   egress policy: off and archive boots should answer NXDOMAIN immediately rather than resolve and then be refused.
 4. Tests: `Portable/tests/network/NetworkTests.cpp` and `LiveConfiguration.cpp` cover the backend on the
    host (no device needed); `tests/network/proxy.py` checks the chain above as text.
 

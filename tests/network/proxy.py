@@ -173,6 +173,29 @@ def the_mode_is_a_setting():
     return "Off by default, chosen in Settings, remembered"
 
 
+def the_guest_is_taught_the_proxy():
+    # The guest never learns about the proxy by itself: iOS has to be told to trust the certificate and to send the
+    # Wi-Fi through 10.0.2.100:3128. Those are typed guest-agent operations, the same ones the desktop worker uses.
+    setup = read(ROOT / "Android" / "app" / "src" / "main" / "java" / "org" / "un1box" / "android" / "GuestNetworkSetup.kt")
+    for constant, value in (("CERTIFICATE", 6), ("TRUST", 7), ("ROUTE", 8)):
+        require(f"private const val {constant} = {value}" in setup,
+                f"the guest agent's {constant} operation is not the one this app sends")
+    require("Guest trust add: 0" in setup, "the app never checks that the guest accepted its certificate")
+    require("Proxy enabled" in setup, "the app never checks that the guest accepted the proxy")
+    require("NetworkSession.certificate()" in setup, "the certificate sent to the guest does not come from the proxy")
+    require("Native.guestRequest(" in setup and "Native.guestPoll(" in setup,
+            "the setup talks to the guest through something other than its tools")
+    service = read(ROOT / "Android" / "app" / "src" / "main" / "java" / "org" / "un1box" / "android" / "EngineService.kt")
+    require("GuestNetworkSetup.run" in service, "nothing runs the setup: the guest would still have no internet")
+    require('Thread({\n            val error = GuestNetworkSetup.run' in service or
+            "startGuestNetwork()" in service and '"guest-network"' in service,
+            "the setup runs on the calling thread: it would hold the session while iOS boots")
+    require("GuestNetworkMode.OFF" in service.split("startGuestNetwork()", 1)[0][-400:] or
+            "GuestNetwork.read(this@EngineService).mode != GuestNetworkMode.OFF" in service,
+            "the setup runs even with networking off")
+    return "certificate, trust and route, as the desktop worker does"
+
+
 def off_mode_still_answers_the_guest():
     # Booting with networking off has to keep the proxy constructed: iOS asks locationd for a position
     # before Settings is ever opened, and a socket nobody serves is a stall, not an offline device.
@@ -191,5 +214,6 @@ CHECKS = [
     ("the guest is forwarded to the app's socket", the_guest_is_forwarded_to_the_app_s_socket),
     ("the app serves that socket", the_app_serves_that_socket),
     ("the mode is a setting", the_mode_is_a_setting),
+    ("the guest is taught the proxy", the_guest_is_taught_the_proxy),
     ("off mode still answers the guest", off_mode_still_answers_the_guest),
 ]
