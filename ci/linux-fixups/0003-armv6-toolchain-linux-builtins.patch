@@ -1,0 +1,94 @@
+diff --git a/contrib/armv6-toolchain/armv6.sh b/contrib/armv6-toolchain/armv6.sh
+index dd83485..6c38562 100755
+--- a/contrib/armv6-toolchain/armv6.sh
++++ b/contrib/armv6-toolchain/armv6.sh
+@@ -95,17 +95,25 @@ link6() {
+     fi
+     stub_flags=()
+     [ -z "${LEGACY_SYSTEM_STUB:-}" ] || stub_flags=(-L"$LEGACY_SYSTEM_STUB")
++    # A Linux clang leaves armv6 division to the runtime, and 3.1.3's libSystem exports __udivsi3 as a
++    # weak definition that this ld64 will not bind a strong reference to. ARMV6_LINUX_BUILTINS compiles
++    # the helpers in; a macOS build leaves it unset and is exactly what it was.
++    builtins=()
++    if [ -n "${ARMV6_LINUX_BUILTINS:-}" ]; then
++        cc6 "$ARMV6_HERE/linux-builtins.c" "$out.builtins.o" || return 1
++        builtins=("$out.builtins.o")
++    fi
+     if ! xcrun ld -arch armv7 "$kind" ${legacy[@]+"${legacy[@]}"} -platform_version ios 9.0 9.0 \
+             -no_function_starts -no_data_in_code_info -no_uuid \
+             -syslibroot "$ARMV6_SDK" ${stub_flags[@]+"${stub_flags[@]}"} -L"$ARMV6_SDK/usr/lib" -lSystem \
+-            "$@" -o "$out" 2>"$out.ldlog"; then
++            ${builtins[@]+"${builtins[@]}"} "$@" -o "$out" 2>"$out.ldlog"; then
+         echo "link6: ld failed for $out" >&2
+         cat "$out.ldlog" >&2
+-        rm -f "$out.ldlog" "$out.crt1old.o"
++        rm -f "$out.ldlog" "$out.crt1old.o" "$out.builtins.o"
+         return 1
+     fi
+     grep -v "built for 'unknown'" "$out.ldlog" >&2 || true
+-    rm -f "$out.ldlog" "$out.crt1old.o"
++    rm -f "$out.ldlog" "$out.crt1old.o" "$out.builtins.o"
+     machotool mkold "$out" --subtype "$([ "$GUEST_ARCH" = armv7 ] && echo 9 || echo 6)" \
+         $([ "${LEGACY_LINK:-0}" = 1 ] && echo --legacy)
+ }
+diff --git a/contrib/armv6-toolchain/linux-builtins.c b/contrib/armv6-toolchain/linux-builtins.c
+new file mode 100644
+index 0000000..a5447e6
+--- /dev/null
++++ b/contrib/armv6-toolchain/linux-builtins.c
+@@ -0,0 +1,55 @@
++/*
++ * The armv6 division helpers, for a build made on Linux.
++ *
++ * clang leaves 32-bit division on the ARM1176 to the runtime, and its reference to __udivsi3 is
++ * strong. 3.1.3's libSystem does export __udivsi3 -- but as a weak definition, and cctools-port's
++ * ld64 (unlike the Xcode linker the packages are normally built with) will not bind a strong
++ * reference to a weak definition out of a dylib, so the link fails on "Undefined symbols: ___udivsi3".
++ *
++ * The definitions are strong, and none of them uses / or %: a compiler-generated division here would
++ * call the very function being defined. armv6.sh compiles this in only when ARMV6_LINUX_BUILTINS is
++ * set, so a macOS build links what it always linked.
++ */
++unsigned __udivsi3(unsigned n, unsigned d)
++{
++    unsigned q = 0, r = 0;
++    if (!d)
++        return 0;
++    for (int i = 31; i >= 0; i--) {
++        r = (r << 1) | ((n >> i) & 1u);
++        if (r >= d) {
++            r -= d;
++            q |= 1u << i;
++        }
++    }
++    return q;
++}
++
++unsigned __umodsi3(unsigned n, unsigned d)
++{
++    unsigned r = 0;
++    if (!d)
++        return 0;
++    for (int i = 31; i >= 0; i--) {
++        r = (r << 1) | ((n >> i) & 1u);
++        if (r >= d)
++            r -= d;
++    }
++    return r;
++}
++
++int __divsi3(int n, int d)
++{
++    unsigned un = n < 0 ? 0u - (unsigned)n : (unsigned)n;
++    unsigned ud = d < 0 ? 0u - (unsigned)d : (unsigned)d;
++    unsigned q = __udivsi3(un, ud);
++    return (n < 0) != (d < 0) ? -(int)q : (int)q;
++}
++
++int __modsi3(int n, int d)
++{
++    unsigned un = n < 0 ? 0u - (unsigned)n : (unsigned)n;
++    unsigned ud = d < 0 ? 0u - (unsigned)d : (unsigned)d;
++    unsigned r = __umodsi3(un, ud);
++    return n < 0 ? -(int)r : (int)r;
++}

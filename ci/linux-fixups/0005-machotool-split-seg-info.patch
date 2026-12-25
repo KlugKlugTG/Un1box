@@ -1,0 +1,41 @@
+diff --git a/contrib/armv6-toolchain/machotool.c b/contrib/armv6-toolchain/machotool.c
+index 0420bfb..069a4de 100644
+--- a/contrib/armv6-toolchain/machotool.c
++++ b/contrib/armv6-toolchain/machotool.c
+@@ -46,7 +46,8 @@
+ 
+ enum {
+     LC_SEGMENT = 0x01, LC_SYMTAB = 0x02, LC_DYSYMTAB = 0x0B, LC_ID_DYLIB = 0x0D, LC_UUID = 0x1B,
+-    LC_CODE_SIGNATURE = 0x1D, LC_ENCRYPTION_INFO = 0x21, LC_VERSION_MIN_IPHONEOS = 0x25,
++    LC_CODE_SIGNATURE = 0x1D, LC_SEGMENT_SPLIT_INFO = 0x1E, LC_ENCRYPTION_INFO = 0x21,
++    LC_VERSION_MIN_IPHONEOS = 0x25,
+     LC_FUNCTION_STARTS = 0x26, LC_DATA_IN_CODE = 0x29, LC_SOURCE_VERSION = 0x2A, LC_BUILD_VERSION = 0x32,
+ };
+ #define LC_MAIN 0x80000028u
+@@ -482,7 +483,12 @@ static void add_relocations(Buf *b, uint32_t ncmds, char *note, size_t notelen)
+             symtab = off;
+         else if (cmd == LC_DYSYMTAB)
+             dysym = off;
+-        else if (cmd == 0x22 || cmd == 0x2B || cmd == 0x2E || cmd == 0x80000033 || cmd == 0x80000034)
++        else if (cmd == LC_SEGMENT_SPLIT_INFO) {
++            /* Its data goes with __LINKEDIT; the command itself is dropped below, so empty it first
++             * and let the scan go on (it runs before that pass rewrites the load commands). */
++            wr32(b, off + 8, 0);
++            wr32(b, off + 12, 0);
++        } else if (cmd == 0x22 || cmd == 0x2B || cmd == 0x2E || cmd == 0x80000033 || cmd == 0x80000034)
+             /* DYLD_INFO, DYLIB_CODE_SIGN_DRS, LINKER_OPTIMIZATION_HINT, EXPORTS_TRIE, CHAINED_FIXUPS */
+             die("load command 0x%x keeps data in __LINKEDIT; cannot rebuild it", cmd);
+         off += cmdsize;
+@@ -618,6 +624,12 @@ static int cmd_mkold(int argc, char **argv)
+             dname = item;
+         } else if (legacy && cmd == LC_CODE_SIGNATURE) {
+             dname = "LC_CODE_SIGNATURE (stale: sign after this)";
++        } else if (legacy && cmd == LC_SEGMENT_SPLIT_INFO) {
++            /* Emitted for dyld shared cache split segments. No 2.x dyld reads it, and its data lives
++             * in __LINKEDIT, which the relocation tables rebuild -- kept, it left nm calling the
++             * image malformed ("split info data ... overlaps local relocation table"). Xcode's ld
++             * writes none for these images; cctools-port's ld64 does. */
++            dname = "LC_SEGMENT_SPLIT_INFO";
+         } else if (!(dname = dropped_name(cmd))) {
+             put(&kept, b.p + off, cmdsize);
+             nkept++;

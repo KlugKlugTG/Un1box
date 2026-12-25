@@ -1,0 +1,164 @@
+--- a/contrib/guest-package/mkpkg.c	2026-12-25 06:52:18.085490099 +0000
++++ b/contrib/guest-package/mkpkg.c	2026-12-25 06:52:18.109490640 +0000
+@@ -16,8 +16,8 @@
+  *
+  * Built on use by build.sh: xcrun clang -O2 mkpkg.c -lz -framework CoreFoundation
+  */
+-#include <CommonCrypto/CommonDigest.h>
+-#include <CoreFoundation/CoreFoundation.h>
++#include <openssl/sha.h>
++#include <plist/plist.h>
+ #include <ctype.h>
+ #include <errno.h>
+ #include <stdarg.h>
+@@ -186,9 +186,9 @@
+ 
+ static void sha256(const void *p, size_t n, char out[65])
+ {
+-    unsigned char d[CC_SHA256_DIGEST_LENGTH];
+-    CC_SHA256(p, (CC_LONG)n, d);
+-    for (int i = 0; i < CC_SHA256_DIGEST_LENGTH; i++)
++    unsigned char d[SHA256_DIGEST_LENGTH];
++    SHA256((const unsigned char *)p, n, d);
++    for (int i = 0; i < SHA256_DIGEST_LENGTH; i++)
+         snprintf(out + 2 * i, 3, "%02x", d[i]);
+ }
+ 
+@@ -278,57 +278,60 @@
+     return NULL;
+ }
+ 
+-static char *cfstr(CFTypeRef s)
++/* The string a plist node holds, copied out: libplist hands over an owned copy and this keeps the
++ * borrowed-pointer shape the callers were written for. */
++static char *plstr(plist_t s)
+ {
+     static char b[1024];
+-    if (!s || CFGetTypeID(s) != CFStringGetTypeID() || !CFStringGetCString(s, b, sizeof b, kCFStringEncodingUTF8))
++    char *v = NULL;
++    if (!s || plist_get_node_type(s) != PLIST_STRING)
+         return NULL;
++    plist_get_string_val(s, &v);
++    if (!v)
++        return NULL;
++    snprintf(b, sizeof b, "%s", v);
++    free(v);
+     return b;
+ }
+ 
+ /* Point the job's program at the package, through the current symlink. The XML is what Python's
+- * plistlib.dumps wrote (sorted keys, tabs), which CoreFoundation's writer matches. */
++ * plistlib.dumps wrote (sorted keys, tabs); libplist's writer emits the same document for the same
++ * dictionary. */
+ static Buf rewrite_job(Buf in)
+ {
+-    CFDataRef data = CFDataCreate(NULL, in.p, in.n);
+-    CFPropertyListRef pl = CFPropertyListCreateWithData(NULL, data, kCFPropertyListMutableContainersAndLeaves,
+-                                                        NULL, NULL);
+-    CFRelease(data);
+-    if (!pl || CFGetTypeID(pl) != CFDictionaryGetTypeID())
++    plist_t pl = NULL;
++    plist_from_xml((const char *)in.p, (uint32_t)in.n, &pl);
++    if (!pl || plist_get_node_type(pl) != PLIST_DICT)
+         die("job: not a plist dictionary");
+-    CFMutableDictionaryRef job = (CFMutableDictionaryRef)pl;
+     char label[256];
+-    snprintf(label, sizeof label, "%s", cfstr(CFDictionaryGetValue(job, CFSTR("Label"))) ?: "None");
+-    CFArrayRef args = CFDictionaryGetValue(job, CFSTR("ProgramArguments"));
+-    CFMutableArrayRef out = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+-    CFTypeRef exe;
+-    CFIndex rest = 1;
+-    if (args && CFGetTypeID(args) == CFArrayGetTypeID() && CFArrayGetCount(args)) {
+-        exe = CFArrayGetValueAtIndex(args, 0);
++    snprintf(label, sizeof label, "%s", plstr(plist_dict_get_item(pl, "Label")) ?: "None");
++    plist_t args = plist_dict_get_item(pl, "ProgramArguments");
++    plist_t exe;
++    size_t rest = 1;
++    if (args && plist_get_node_type(args) == PLIST_ARRAY && plist_array_get_size(args)) {
++        exe = plist_array_get_item(args, 0);
+     } else {
+-        exe = CFDictionaryGetValue(job, CFSTR("Program"));
++        exe = plist_dict_get_item(pl, "Program");
+         args = NULL;
+     }
+-    char *e = cfstr(exe);
++    char *e = plstr(exe);
+     if (!e || strncmp(e, "/usr/local/bin/", 15))
+         die("job %s: program '%s' is not a /usr/local/bin helper", label, e ?: "None");
+     char path[1024];
+     snprintf(path, sizeof path, CURRENT "/bin/%s", base(e));
+-    CFStringRef p = CFStringCreateWithCString(NULL, path, kCFStringEncodingUTF8);
+-    CFArrayAppendValue(out, p);
+-    CFRelease(p);
+-    for (CFIndex i = rest; args && i < CFArrayGetCount(args); i++)
+-        CFArrayAppendValue(out, CFArrayGetValueAtIndex(args, i));
+-    CFDictionaryRemoveValue(job, CFSTR("Program"));
+-    CFDictionarySetValue(job, CFSTR("ProgramArguments"), out);
+-    CFRelease(out);
+-    CFDataRef xml = CFPropertyListCreateData(NULL, job, kCFPropertyListXMLFormat_v1_0, 0, NULL);
++    plist_t out = plist_new_array();
++    plist_array_append_item(out, plist_new_string(path));
++    for (size_t i = rest; args && i < plist_array_get_size(args); i++)
++        plist_array_append_item(out, plist_copy(plist_array_get_item(args, i)));
++    plist_dict_remove_item(pl, "Program");
++    plist_dict_set_item(pl, "ProgramArguments", out);
++    char *xml = NULL;
++    uint32_t len = 0;
++    plist_to_xml(pl, &xml, &len);
+     if (!xml)
+         die("job %s: cannot write the plist", label);
+-    Buf b = {malloc(CFDataGetLength(xml)), CFDataGetLength(xml)};
+-    memcpy(b.p, CFDataGetBytePtr(xml), b.n);
+-    CFRelease(xml);
+-    CFRelease(pl);
++    Buf b = {(uint8_t *)xml, len};
++    plist_free(pl);
+     return b;
+ }
+ 
+@@ -786,14 +789,13 @@
+     return found ? found : "(none)";
+ }
+ 
+-static CFArrayRef job_args(Buf xml, char *label, size_t n)
++static plist_t job_args(Buf xml, char *label, size_t n)
+ {
+-    CFDataRef d = CFDataCreate(NULL, xml.p, xml.n);
+-    CFDictionaryRef job = CFPropertyListCreateWithData(NULL, d, 0, NULL, NULL);
+-    CFRelease(d);
+-    CHECK(job && CFGetTypeID(job) == CFDictionaryGetTypeID());
+-    snprintf(label, n, "%s", cfstr(CFDictionaryGetValue(job, CFSTR("Label"))) ?: "");
+-    return CFDictionaryGetValue(job, CFSTR("ProgramArguments"));
++    plist_t job = NULL;
++    plist_from_xml((const char *)xml.p, (uint32_t)xml.n, &job);
++    CHECK(job && plist_get_node_type(job) == PLIST_DICT);
++    snprintf(label, n, "%s", plstr(plist_dict_get_item(job, "Label")) ?: "");
++    return plist_dict_get_item(job, "ProgramArguments");
+ }
+ 
+ static void selfcheck(const char *root)
+@@ -822,10 +824,10 @@
+     const char *job = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>"
+                       "<key>Label</key><string>l</string><key>ProgramArguments</key><array>"
+                       "<string>/usr/local/bin/it_pbd</string><string>-v</string></array></dict></plist>\n";
+-    CFArrayRef args = job_args(rewrite_job((Buf){(uint8_t *)job, strlen(job)}), label, sizeof label);
+-    CHECK(args && CFArrayGetCount(args) == 2);
+-    CHECK(!strcmp(cfstr(CFArrayGetValueAtIndex(args, 0)), CURRENT "/bin/it_pbd"));
+-    CHECK(!strcmp(cfstr(CFArrayGetValueAtIndex(args, 1)), "-v"));
++    plist_t args = job_args(rewrite_job((Buf){(uint8_t *)job, strlen(job)}), label, sizeof label);
++    CHECK(args && plist_get_node_type(args) == PLIST_ARRAY && plist_array_get_size(args) == 2);
++    CHECK(!strcmp(plstr(plist_array_get_item(args, 0)), CURRENT "/bin/it_pbd"));
++    CHECK(!strcmp(plstr(plist_array_get_item(args, 1)), "-v"));
+ 
+     /* the Mach-O check */
+     uint8_t thin[28] = {0xce, 0xfa, 0xed, 0xfe, 12, 0, 0, 0, 9, 0, 0, 0, 2};
+--- a/contrib/guest-package/build.sh	2026-12-25 06:52:18.085490099 +0000
++++ b/contrib/guest-package/build.sh	2026-12-25 06:52:20.317540318 +0000
+@@ -54,6 +54,6 @@
+ fi
+ # mkpkg (mkpkg.c), a host tool built here for this build
+ mkdir -p "$OUT/tools"
+-xcrun clang -O2 -Wall -Werror -o "$OUT/tools/mkpkg" "$HERE/mkpkg.c" -lz -framework CoreFoundation
++xcrun clang -O2 -Wall -Werror -o "$OUT/tools/mkpkg" "$HERE/mkpkg.c" -lz -lplist-2.0 -lcrypto
+ "$OUT/tools/mkpkg" selfcheck "$OUT/src"
+ "$OUT/tools/mkpkg" build "$OUT/src" "$OUT"

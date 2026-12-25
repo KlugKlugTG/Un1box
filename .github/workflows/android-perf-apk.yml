@@ -281,7 +281,11 @@ jobs:
           REQUESTED_RUN_ID: ${{ inputs.guest_package_run_id || '' }}
         run: |
           set -euo pipefail
-          WORKFLOW=guest-package.yml
+          # The packages are made by `Build iOS packages on Linux` (guest-package-linux.yml): the macOS pool
+          # never hands out a machine for the package build, and that is what the Linux workflow replaced.
+          # It uploads the same artifact under the same name and records the same recipe hash, so this is the
+          # only line that has to name it.
+          WORKFLOW=guest-package-linux.yml
           CURRENT_PATCHES="$(for patch in ci/engine-patches/*.patch; do printf '%s %s\n' "${patch##*/}" "$(git hash-object "$patch")"; done | sort)"
           # Retention is storage policy, not a package-build input. Ignore those YAML lines so the
           # already-built package stays reusable when we extend its retention period.
