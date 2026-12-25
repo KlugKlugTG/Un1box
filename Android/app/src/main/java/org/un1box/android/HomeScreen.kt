@@ -142,7 +142,7 @@ private fun DeviceStage(host: GuestHost, screen: @Composable (Modifier) -> Unit)
             drawOval(shadow, topLeft = shadowBox, size = shadowSize)
         }
     }, contentAlignment = Alignment.Center) {
-        DeviceFrame(DeviceSkin.forBoard(host.selected?.board).withCase(host.settings.caseColour),
+        DeviceFrame(DeviceSkin.forBoard(host.selected?.board).withCase(host.settings.caseColour).withHome(host.settings.homeColour),
             enabled = host.running, button = host::button,
             screen = screen, modifier = Modifier.fillMaxSize(), haptics = host.settings.haptics,
             pixels = screenPixels(host.selected?.board).takeIf { host.settings.scaling == ScreenScaling.PIXEL_PERFECT },

@@ -1012,6 +1012,8 @@ internal object I18nZh {
         put("Rotate", "旋转")
         put("Customize", "个性化")
         put("Case colour", "机身颜色")
+        put("Home button", "主屏幕按钮")
+        put("Like the case", "随外壳")
         put("How this app draws the device", "应用如何绘制设备")
         put("Only the drawing changes: the guest is the same firmware in any of them.", "只改变绘制效果：固件始终相同。")
         put("Original", "原色")

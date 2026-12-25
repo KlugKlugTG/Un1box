@@ -1012,6 +1012,8 @@ internal object I18nRu {
         put("Rotate", "Повернуть")
         put("Customize", "Кастомизация")
         put("Case colour", "Цвет корпуса")
+        put("Home button", "Кнопка Home")
+        put("Like the case", "Как корпус")
         put("How this app draws the device", "Как приложение рисует устройство")
         put("Only the drawing changes: the guest is the same firmware in any of them.", "Меняется только рисунок: гость — это одна и та же прошивка в любом из них.")
         put("Original", "Как есть")

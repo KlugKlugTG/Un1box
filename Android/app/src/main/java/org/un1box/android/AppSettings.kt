@@ -67,6 +67,11 @@ class AppSettings(private val context: Context) {
     var caseColour: CaseColour get() = caseState.value
         set(v) { caseState.value = v; prefs.edit().putString("caseColour", v.name).apply() }
 
+    /* What the Home button is painted with: the case's own family (as the hardware did), or a colour of its own. */
+    private val homeState = enumPref("homeColour", HomeColour.FOLLOWS)
+    var homeColour: HomeColour get() = homeState.value
+        set(v) { homeState.value = v; prefs.edit().putString("homeColour", v.name).apply() }
+
     private val themeState = enumPref("theme", ThemeMode.SYSTEM)
     var theme: ThemeMode get() = themeState.value; set(v) { themeState.value = v; prefs.edit().putString("theme", v.name).apply() }
 

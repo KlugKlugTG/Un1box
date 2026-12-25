@@ -58,6 +58,8 @@ internal data class DeviceSkin(
     val bezel: Float = 2.4f, val front: Color = Color(0xFF070708),
     /** Devices sold with a white front (the iPhone 5): a pale case then takes the glass with it, as on the hardware. */
     val lightFront: Boolean = false,
+    /** What the Home button is painted with: the case's own family, or a colour of its own. */
+    val home: HomeColour = HomeColour.FOLLOWS,
 ) {
     companion object {
         /** Polished stainless: the iPhone 2G's bezel, the chrome rim of the iPods. */
@@ -246,7 +248,7 @@ internal fun DeviceBody(skin: DeviceSkin, scale: Float, screenSize: Pair<Dp, Dp>
             screen(Modifier.offset(mm(skin.screenLeft - skin.rimWidth), mm(skin.screenTop - skin.rimWidth))
                 .size(screenW, screenH))
             HomeButton(Modifier.offset(mm(skin.width / 2 - skin.homeDiameter / 2 - skin.rimWidth), mm(skin.homeCenterY - skin.homeDiameter / 2 - skin.rimWidth))
-                .size(mm(skin.homeDiameter)), skin.case, controls, enabled, button, haptic)
+                .size(mm(skin.homeDiameter)), skin.case, skin.home, controls, enabled, button, haptic)
         }
         // A drawn side button is a few millimetres; its touch target is at least 48dp, centred on it.
         if (controls) for (b in buttons) {
@@ -334,12 +336,12 @@ private fun FrontCamera(detail: GlassDetail, rimWidth: Float, scale: Float) {
 }
 
 @Composable
-private fun HomeButton(modifier: Modifier, case: CaseColour, controls: Boolean, enabled: Boolean,
+private fun HomeButton(modifier: Modifier, case: CaseColour, home: HomeColour, controls: Boolean, enabled: Boolean,
                        button: (Int, Boolean) -> Unit, haptic: () -> Unit) {
     val ring = with(LocalDensity.current) { 1.dp }
-    // The dished well in the case's own colour, the polished ring around it, and the glyph's outline: one ornament
-    // per case, built once.
-    val ornament = remember(case) { homeOrnament(case) }
+    // The dished well in the chosen colour (the case's, unless the button was painted on its own), the polished ring
+    // around it, and the glyph's outline: one ornament per choice, built once.
+    val ornament = remember(case, home) { homeOrnament(home, case) }
     val well = remember(ornament) { Brush.radialGradient(ornament.well) }
     val polish = remember(ornament) { Brush.sweepGradient(ornament.ring) }
     val control = if (controls) Modifier.semantics { contentDescription = "Home"; role = Role.Button }.testTag("device_home")

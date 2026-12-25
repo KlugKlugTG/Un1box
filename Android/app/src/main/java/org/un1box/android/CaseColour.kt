@@ -54,6 +54,30 @@ internal fun homeOrnament(colour: CaseColour): HomeOrnament {
 }
 
 /**
+ * What the Home button is made of, chosen apart from the case. [FOLLOWS] is what the hardware did -- a button in the
+ * same family as the front, black on a black phone and pale on a white one -- and the rest paint the button on their
+ * own, which no iPhone ever shipped, but a drawn one can.
+ */
+enum class HomeColour(val label: String) {
+    FOLLOWS("Like the case"),
+    BLACK("Black"),
+    WHITE("White"),
+    SILVER("Silver"),
+    RED("Red"),
+    BLUE("Blue"),
+    GREEN("Green"),
+    PINK("Pink"),
+    GOLD("Gold"),
+}
+
+/** The button for a case and a choice of its own: [HomeColour.FOLLOWS] takes the case, anything else paints itself. */
+internal fun homeOrnament(home: HomeColour, case: CaseColour): HomeOrnament =
+    if (home == HomeColour.FOLLOWS) homeOrnament(case) else homeOrnament(CaseColour.valueOf(home.name))
+
+/** The device with the Home button painted on its own, apart from the case. */
+internal fun DeviceSkin.withHome(home: HomeColour): DeviceSkin = copy(home = home)
+
+/**
  * The device in a chosen case: the front, the metal edge and the Home button follow the colour, the measurements,
  * the panel and the side buttons stay the skin's own. [CaseColour.ORIGINAL] keeps the skin untouched.
  */

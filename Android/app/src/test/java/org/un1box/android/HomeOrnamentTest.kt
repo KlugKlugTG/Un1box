@@ -40,6 +40,29 @@ class HomeOrnamentTest {
         }
     }
 
+    @Test fun theButtonCanBePaintedApartFromTheCase() {
+        // On a red case with a white button, the case must not be able to repaint the button: it is its own choice.
+        val white = homeOrnament(HomeColour.WHITE, CaseColour.RED)
+        val red = homeOrnament(HomeColour.RED, CaseColour.RED)
+        assertTrue("a white button on a red phone came out red", white.well.first() != red.well.first())
+        assertTrue("a white button did not come out pale", lightness(white.well.first()) > 0.8f)
+        // What the hardware did is still the default: following the case is the case's own button, and following an
+        // unrepainted device is the button the skins were drawn with.
+        assertEquals(homeOrnament(CaseColour.RED), homeOrnament(HomeColour.FOLLOWS, CaseColour.RED))
+        assertEquals(homeOrnament(CaseColour.ORIGINAL), homeOrnament(HomeColour.FOLLOWS, CaseColour.ORIGINAL))
+    }
+
+    @Test fun everyHomeChoicePaintsAButton() {
+        for (home in HomeColour.entries) {
+            val o = homeOrnament(home, CaseColour.RED)
+            assertEquals("${home.label}: the button has no ring", 2, o.well.size)
+            assertTrue("${home.label}: the ring has no metal", o.ring.size >= 5)
+            assertEquals("${home.label}: the ring does not close", o.ring.first(), o.ring.last())
+            assertTrue("${home.label}: the glyph disappears into the well",
+                abs(lightness(o.glyph) - lightness(o.well.last())) > 0.15f)
+        }
+    }
+
     @Test fun theGlyphReadsAgainstTheWellItSitsIn() {
         for (colour in CaseColour.entries) {
             val o = homeOrnament(colour)
