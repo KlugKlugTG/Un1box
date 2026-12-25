@@ -940,19 +940,18 @@ jobs:
           else
             set -euo pipefail
             RELEASE="repos/openssl/openssl/releases/tags/openssl-$OPENSSL_VERSION"
-            # The digest OpenSSL publishes beside the release. The file is read whole and its first 64-hex run taken:
-            # the asset is 66 bytes, so it carries a line ending (and possibly a filename) around the digest, and
-            # cutting on the first space once matched a 65-character string with the CR in it.
-            digest() { grep -oE '[0-9a-f]{64}' | head -1; }
+            # The digest OpenSSL publishes beside the release, read as a whole: the asset is 66 bytes, so a line
+            # ending sits beside the digest, and cutting on the first space once matched 65 characters with the CR in
+            # it. The first 64-hex run of the file is the digest whatever shape the file has.
             SHA="${OPENSSL_SHA256:-}"
             if [ -z "$SHA" ]; then
-              ASSET=$(gh api "$RELEASE" --jq '.assets[] | select(.name | test("tar\\.gz\\.sha256$")) | .url' | head -1)
+              ASSET=$(gh api "$RELEASE" --jq '[.assets[] | select(.name | test("tar\\.gz\\.sha256$")) | .url] | first // ""')
               if [ -n "$ASSET" ]; then
-                SHA=$(gh api "$ASSET" -H "Accept: application/octet-stream" | digest || true)
+                SHA=$(gh api "$ASSET" -H "Accept: application/octet-stream" | grep -oE -m1 '[0-9a-f]{64}' || true)
               fi
             fi
             if [ -z "$SHA" ]; then
-              SHA=$(curl -fsSL "https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_VERSION/openssl-$OPENSSL_VERSION.tar.gz.sha256" | digest || true)
+              SHA=$(curl -fsSL "https://github.com/openssl/openssl/releases/download/openssl-$OPENSSL_VERSION/openssl-$OPENSSL_VERSION.tar.gz.sha256" | grep -oE -m1 '[0-9a-f]{64}' || true)
             fi
             [ ${#SHA} -eq 64 ] || { echo "::error::could not read the published sha256 for OpenSSL $OPENSSL_VERSION"; exit 1; }
             echo "OpenSSL $OPENSSL_VERSION sha256 $SHA"
