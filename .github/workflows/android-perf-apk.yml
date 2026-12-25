@@ -1065,7 +1065,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: tests/jailbreak/archives
-          key: jailbreak-archives-c943e5ec-264f4793-3a1302c6
+          key: jailbreak-archives-c943e5ec-264f4793-3a1302c6-a90041dd-552e1b0c
 
       - name: Fetch the pinned jailbreak archives
         continue-on-error: true
@@ -1074,7 +1074,9 @@ jobs:
           BASE="https://raw.githubusercontent.com/LukeZGD/Legacy-iOS-Kit/4b0a582f4d53e105be373b495734c8ed639fd634/resources/jailbreak"
           for entry in freeze.tar.gz:c943e5ece72b7b71da589c22663a8f9b3b3d1190 \
                        cydiasubstrate.tar:264f47938acc09e6cc2890a3cc7c7988a6822da3 \
-                       cydiahttpatch.tar:3a1302c6294fe290c6d52186dd4fe56cda7fd661; do
+                       cydiahttpatch.tar:3a1302c6294fe290c6d52186dd4fe56cda7fd661 \
+                       panguaxe.tar:a90041dd38c56f9440be8ad24d074d947032e797 \
+                       evasi0n7-untether.tar:552e1b0c1fd7726ee7fb71a02dacee28af7f4bbb; do
             NAME="${entry%%:*}"; SHA1="${entry##*:}"
             [ -f "tests/jailbreak/archives/$NAME" ] && [ "$(sha1sum "tests/jailbreak/archives/$NAME" | cut -d' ' -f1)" = "$SHA1" ] && continue
             curl -fLsS --retry 3 "$BASE/$NAME" -o "tests/jailbreak/archives/$NAME"

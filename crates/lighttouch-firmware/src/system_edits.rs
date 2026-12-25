@@ -55,6 +55,9 @@ pub struct Options {
     /// create --jailbreak: afc2 and Cydia with Substrate from `cydia`, the bootstrap.
     pub jailbreak: bool,
     pub cydia: Option<PathBuf>,
+    /// The device's product type ("iPhone3,1"): which of the 7.x untether's two xpcd caches it takes (an iPod's is
+    /// the smaller one). Empty when the caller does not have it, which takes the iPhone's.
+    pub product_type: String,
     /// The device's language and region, a BCP 47 tag ("fr-FR").
     pub language: Option<String>,
     /// The device's keyboards besides its language's (create --keyboards).
@@ -94,6 +97,7 @@ impl Default for Options {
             skip_setup: false,
             jailbreak: false,
             cydia: None,
+            product_type: String::new(),
             language: None,
             keyboards: None,
             quiet_services: true,
@@ -448,7 +452,7 @@ pub fn build_k48(
     })?;
     if o.jailbreak {
         let bootstrap = o.cydia.as_deref().ok_or_else(|| crate::internal!("jailbreak: no Cydia bootstrap"))?;
-        let jb = cydia::install_jailbreak(&mut ed, bootstrap, false)?;
+        let jb = cydia::install_jailbreak(&mut ed, bootstrap, false, &o.product_type)?;
         log(&jb.afc2);
         log(&jb.cydia);
         root_owned.extend(jb.root);

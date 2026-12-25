@@ -70,7 +70,10 @@ def pinned_by_the_recipe():
     require(CYDIA_RS.is_file(), f"{CYDIA_RS.relative_to(ROOT)} is missing")
     text = CYDIA_RS.read_text(errors="ignore")
     found = re.findall(r'\("([^"]+)",\s*"([0-9a-f]{40})"\)', text)
-    require(len(found) >= 3, f"{CYDIA_RS.relative_to(ROOT)} no longer pins the three archives")
+    require(len(found) >= 3, f"{CYDIA_RS.relative_to(ROOT)} no longer pins the bootstrap archives")
+    names = {name for name, _ in found}
+    require({"freeze.tar.gz", "panguaxe.tar", "evasi0n7-untether.tar"} <= names,
+            f"{CYDIA_RS.relative_to(ROOT)} no longer pins the bootstrap and the 7.x untethers: {sorted(names)}")
     return found
 
 

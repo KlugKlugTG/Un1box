@@ -434,7 +434,7 @@ impl N72Board {
         let mut modes = Vec::new();
         if opt("jailbreak") == Some(true) {
             let bootstrap = c.cydia.clone().ok_or_else(|| crate::internal!("jailbreak: no Cydia bootstrap"))?;
-            let jb = crate::cydia::install_jailbreak(ed, &bootstrap, tools)?;
+            let jb = crate::cydia::install_jailbreak(ed, &bootstrap, tools, "")?;
             report.insert("afc2".into(), json!(jb.afc2));
             report.insert("cydia".into(), json!(jb.cydia));
             modes = jb.modes;

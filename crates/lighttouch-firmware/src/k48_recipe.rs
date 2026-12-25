@@ -385,6 +385,7 @@ impl Board for K48Board {
         }
         let mut options = self.system_options();
         options.cydia = c.cydia.clone();
+        options.product_type = c.e().product_type.clone();
         options.language = c.o.language.clone();
         options.keyboards = c.o.keyboards.clone();
         options.apps = c.o.apps.clone();
