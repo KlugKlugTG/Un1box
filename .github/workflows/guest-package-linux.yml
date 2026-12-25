@@ -171,7 +171,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/cctools
-          key: cctools-port-${{ github.event_name == 'workflow_dispatch' && inputs.cctools_ref || 'master' }}-arm-darwin11-1
+          key: cctools-port-${{ github.event_name == 'workflow_dispatch' && inputs.cctools_ref || 'master' }}-arm-darwin11-2
 
       - name: Build ld64 for 32-bit ARM (cctools-port)
         timeout-minutes: 45
@@ -206,11 +206,21 @@ jobs:
               cmake --build "$SRC/libdispatch/build" -j "$(nproc)" >> "$REPORT" 2>&1
               cmake --install "$SRC/libdispatch/build" >> "$REPORT" 2>&1
             fi
+            # gles-public links three text stubs (.tbd): CoreFoundation, libobjc, Foundation. Only
+            # TAPI can read those, and ld64 built without it answers "symbol(s) not found".
+            if [ ! -f "$PREFIX/lib/libtapi.so" ] && [ ! -f "$PREFIX/lib/libtapi.dylib" ] && \
+               [ ! -f "$PREFIX/lib/libtapi.a" ]; then
+              echo "+ apple-libtapi" >> "$REPORT"
+              git clone -q --depth 1 https://github.com/tpoechtrager/apple-libtapi "$SRC/libtapi"
+              ( cd "$SRC/libtapi" && INSTALLPREFIX="$PREFIX" JOBS="$(nproc)" NINJA=1 bash build.sh ) >> "$REPORT" 2>&1
+              ( cd "$SRC/libtapi" && bash install.sh ) >> "$REPORT" 2>&1
+            fi
             echo "+ cctools-port $CCTOOLS_REF" >> "$REPORT"
             git clone -q --depth 1 --branch "$CCTOOLS_REF" https://github.com/tpoechtrager/cctools-port "$SRC/cctools-port"
             cd "$SRC/cctools-port/cctools"
             ./configure --prefix="$PREFIX" --target=arm-apple-darwin11 \
-              --with-libdispatch="$PREFIX" --with-libblocksruntime="$PREFIX" >> "$REPORT" 2>&1
+              --with-libdispatch="$PREFIX" --with-libblocksruntime="$PREFIX" \
+              --with-libtapi="$PREFIX" >> "$REPORT" 2>&1
             make -j "$(nproc)" >> "$REPORT" 2>&1
             make install >> "$REPORT" 2>&1
           fi
@@ -252,6 +262,9 @@ jobs:
             echo '  clang)'
             echo '    shift'
             echo '    exec clang "$@" ;;'
+            echo '  otool|nm|lipo|strip|size|strings|install_name_tool|ar|ranlib)'
+            echo '    tool="$1"; shift'
+            echo "    exec \"$LD64_PREFIX/bin/arm-apple-darwin11-\$tool\" \"\$@\" ;;"
             echo '  ld)'
             echo '    shift'
             echo "    LD64='$LD64'"
@@ -281,6 +294,15 @@ jobs:
             printf '#!/bin/bash\nset -u\n[ "${1:-}" = "-a" ] && shift 2\nexec sha256sum "$@"\n' > "$SHIMS/shasum"
             chmod +x "$SHIMS/shasum"
           fi
+          # lipo, nm, otool and strip are called by their plain names as well as through xcrun; the
+          # recipes mean the Mach-O tools, so each plain name points at cctools' own.
+          for tool in lipo nm otool strip size strings ar ranlib install_name_tool; do
+            target="$LD64_PREFIX/bin/arm-apple-darwin11-$tool"
+            if [ -x "$target" ]; then
+              printf '#!/bin/bash\nexec "%s" "$@"\n' "$target" > "$SHIMS/$tool"
+              chmod +x "$SHIMS/$tool"
+            fi
+          done
           echo "$SHIMS" >> "$GITHUB_PATH"
           echo "ld64: ${LD64:-none} -- $("$LD64" -v </dev/null 2>&1 | head -2 | tr '\n' ' ' || true)" >> "$REPORT"
           echo >> "$REPORT"
@@ -396,8 +418,6 @@ jobs:
             echo '```' >> "$REPORT"
             echo >> "$REPORT"
           done
-          # The recipe writes its payload next to its sources; leave the checkout as it was found.
-          git -C "$GITHUB_WORKSPACE/qemu-ios" checkout -- contrib >/dev/null 2>&1 || true
           exit "$status"
 
       - name: Build ldid on Linux

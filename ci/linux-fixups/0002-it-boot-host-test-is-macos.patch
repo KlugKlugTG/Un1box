@@ -1,0 +1,14 @@
+--- a/contrib/it-boot/build.sh	2026-12-25 06:59:43.955514838 +0000
++++ b/contrib/it-boot/build.sh	2026-12-25 06:59:43.975515289 +0000
+@@ -23,4 +23,10 @@
+     cp "$HERE/com.qemu.it-boot.plist" "$OUT/$dir/"
+     file "$OUT/$dir/it_boot"
+ done
+-bash "$HERE/../../tests/guest-package/it-boot-test.sh"
++# The host test is a macOS program: it includes mach/mach_time.h and links the macos-app headers. The
++# payloads above are what ships, so on any other host the test is skipped rather than failed.
++if [ "$(uname -s)" = Darwin ]; then
++    bash "$HERE/../../tests/guest-package/it-boot-test.sh"
++else
++    echo "it-boot: host test skipped on $(uname -s) (macOS-only); the payloads above are built"
++fi
