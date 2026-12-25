@@ -498,6 +498,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                             socket = muxSocket, onRestart = {
                                 stop(); handler.postDelayed({ if (status != "running") start() }, 2500)
                             }) { overlay = null }
+                        // Customize: the case this app draws the device in. Drawing only -- the guest
+                        // never learns about it.
+                        Screen.CUSTOMIZATION -> CustomizationScreen(settings, selected?.board) { overlay = null }
                         Screen.HITCH -> HitchInspector(hitchData, hitchError, onResume = ::closeHitch, onSave = ::saveHitch, saving = hitchSaving,
                             savedNotice = hitchNotice, onShare = hitchReport?.let { uri -> { shareReport(uri) } })
                             else -> {}
