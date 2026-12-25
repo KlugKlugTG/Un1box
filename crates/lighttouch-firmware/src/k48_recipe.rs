@@ -213,13 +213,13 @@ impl K48Board {
 
     /// A boot that is expected to go silent for long stretches: the same run, with the serial log watched for signs of
     /// life so a slow first boot is waited out instead of failed on the clock alone.
-    fn oneshot_watch(&self, c: &mut Context, boot: IPadBoot, serial: &Path, watch: oneshot::Watch, wifi: bool) -> Result<(OneShot, String)> {
+    fn oneshot_watch(&self, c: &mut Context, boot: IPadBoot, serial: &Path, watch: oneshot::Watch) -> Result<(OneShot, String)> {
         let d = boot::IPad {
             boot,
             nand: c.nand.to_string_lossy().into_owned(),
             overlay: None,
             die_id: Some(self.die_id()),
-            wifi,
+            wifi: true,
             machine_options: self.machine_options(),
         };
         let hardware = self.hardware.as_ref().ok_or_else(|| filled("the board's hardware"))?;
@@ -544,25 +544,17 @@ impl Board for K48Board {
         };
         let serial = c.work.join("seal.log");
         let watch = oneshot::Watch { idle: 300.0, cap: self.seal_cap };
-        let (r, text) = self.oneshot_watch(c, boot.clone(), &serial, watch, true)?;
+        let (r, text) = self.oneshot_watch(c, boot, &serial, watch)?;
         if r.exited && text.contains(HALTING) {
             return Ok(());
         }
-        // 7.1.2 stops talking at the moment its Wi-Fi joins the access point and never gets an address (the older
-        // releases get 10.0.2.15 and keep going). One more boot with the network left out answers whether that was the
-        // reason -- and seals the store if it was -- instead of leaving the guess in a log.
-        let first = failure(&r, &text);
-        c.log(&format!("seal boot: {first}; booting once more with the network left out"));
-        let serial = c.work.join("seal-nonet.log");
-        let watch = oneshot::Watch { idle: 300.0, cap: self.seal_cap / 2.0 };
-        let (r, text) = self.oneshot_watch(c, boot, &serial, watch, false)?;
-        if r.exited && text.contains(HALTING) {
-            c.log("seal boot: with the network left out the guest halted: the Wi-Fi was what held the first boot up");
-            return Ok(());
-        }
+        // A second boot with the machine's network left out was tried and proved nothing: `wifi=off` drops the
+        // bridge, not the board's soldered card, so the guest still joins the access point -- with no DHCP behind it,
+        // which guarantees the timeout it was meant to test. The card model reports the wire instead (the engine's
+        // LT_WIFI_TAP, set for this boot), which is where the answer is.
         Err(Error {
             code: Code::OneshotFailed,
-            message: format!("seal boot: {first}; with the network left out, {}", failure(&r, &text)),
+            message: format!("seal boot: {}", failure(&r, &text)),
             piece: None,
         })
     }

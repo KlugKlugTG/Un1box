@@ -1,0 +1,86 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Un1box <ci@un1box>
+Date: Thu, 25 Dec 2026 14:00:00 +0000
+Subject: [PATCH] engine: the wire, one line a frame, when the guest stops talking
+
+The iPhone 4's 7.1.2 first boot joins the access point, asks for an address, gets none -- and then writes
+nothing at all for the rest of the boot, so the log cannot say whether it is still trying or already gone.
+The card model is where that question can be answered: every frame it passes, either way, is one line -- the
+ports for UDP, the protocol for IPv4, the type otherwise -- so a DHCP request that went out with no answer
+coming back reads differently from a guest that stopped sending anything at all.
+
+Off unless LT_WIFI_TAP is set (the seal one-shot sets it), and capped at four hundred lines, so a device that
+is busy cannot turn its own log into a flood.
+---
+--- a/hw/arm/bcm_fullmac.c
++++ b/hw/arm/bcm_fullmac.c
+@@ -2,6 +2,7 @@
+  * SPDX-License-Identifier: GPL-2.0-or-later
+  */
+ #include "qemu/osdep.h"
++#include "qemu/error-report.h"
+ #include "qemu/log.h"
+ #include "hw/net/bcm_fullmac.h"
+ #include "net/checksum.h"
+@@ -20,6 +21,45 @@
+     trace_ipod_touch_sdio_log(g_strchomp(msg));
+ }
+ 
++/*
++ * The wire, one line a frame, when LT_WIFI_TAP is set. A first boot that stops talking leaves the question
++ * "is the guest still sending anything?" open, and the answer is here: what it puts on the wire, and what the
++ * host's stack answers with. Off unless asked for, and capped so a busy device cannot flood the log.
++ */
++static int wifi_tap = -1;
++static int wifi_tap_lines;
++
++static bool wifi_tap_on(void)
++{
++    if (wifi_tap < 0) {
++        const char *e = getenv("LT_WIFI_TAP");
++        wifi_tap = e && *e && strcmp(e, "0") != 0;
++    }
++    return wifi_tap;
++}
++
++static void wifi_tap_frame(const char *way, const uint8_t *f, size_t n)
++{
++    if (!wifi_tap_on() || ++wifi_tap_lines > 400) {
++        return;
++    }
++    if (n < 14) {
++        error_report("[wifi] %s: %zu bytes, too short for 802.3", way, n);
++        return;
++    }
++    uint16_t et = lduw_be_p(f + 12);
++    if (et == 0x0800 && n >= 38 && f[23] == 17) {
++        error_report("[wifi] %s: ipv4 udp %u -> %u, %zu bytes",
++                     way, lduw_be_p(f + 34), lduw_be_p(f + 36), n);
++    } else if (et == 0x0800 && n >= 34) {
++        error_report("[wifi] %s: ipv4 proto %u, %zu bytes", way, f[23], n);
++    } else if (et == 0x0806) {
++        error_report("[wifi] %s: arp, %zu bytes", way, n);
++    } else {
++        error_report("[wifi] %s: ethertype 0x%04x, %zu bytes", way, et, n);
++    }
++}
++
+ static void bcm_fullmac_send(BCMFullmacState *s, unsigned channel,
+                              const uint8_t *data, uint32_t len)
+ {
+@@ -799,6 +839,7 @@
+     /* The guest is talking: the link watchdog reads this (sdio_link_check). Counted even with no
+      * backend, because the frame proves the driver came up on the join either way. */
+     s->guest_frames++;
++    wifi_tap_frame("guest -> host", payload + chosen, len - chosen);
+     if (!s->nic) {
+         return;
+     }
+@@ -825,6 +866,7 @@
+     if (!s->dongle_started || size < 14 || size > 1600) {
+         return size;
+     }
++    wifi_tap_frame("host -> guest", buf, size);
+ 
+     unsigned bdclen = sdio_bdc_hdrlen(s);
+     g_autofree uint8_t *frame = g_malloc0(bdclen + size);

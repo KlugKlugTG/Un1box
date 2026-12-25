@@ -215,6 +215,11 @@ fn run_wait(
 ) -> Result<(OneShot, String)> {
     let mut command = helper.command(argv);
     command.env("IT_TVOUT_READY", "1").stdout(Stdio::from(std::io::stderr())).stderr(Stdio::inherit());
+    if watch.is_some() {
+        // A watched boot is the long one, and the one whose silence has to be explained: the engine's card model then
+        // reports every frame either way, which says whether the guest is still on the wire.
+        command.env("LT_WIFI_TAP", "1");
+    }
     if helper.own {
         command.env("LT_ONESHOT_STDIN", "1").stdin(Stdio::piped());
     } else {
