@@ -7,8 +7,10 @@ import java.io.File
 /**
  * How the guest reaches the network. The guest itself only ever sees an HTTP proxy: the engine forwards
  * `10.0.2.100:3128` to a private Unix socket, and what answers there decides everything else (docs/NETWORK.md).
+ *
+ * Public because `AppSettings` holds one, and a public property cannot expose an internal type.
  */
-internal enum class GuestNetworkMode(val label: String) {
+enum class GuestNetworkMode(val label: String) {
     /** Nothing listens on the guest's socket: it has nowhere to go. */
     OFF("Off"),
     /** The live internet, through this phone. */
