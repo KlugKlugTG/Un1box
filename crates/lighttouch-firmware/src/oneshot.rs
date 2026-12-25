@@ -256,8 +256,18 @@ fn run_wait(
             }
             if Instant::now() >= next_beat {
                 next_beat = Instant::now() + Duration::from_secs(60);
+                // And the guest's own last line, so the log answers "where is it now" while it is still going.
+                let word: String = read_latin1(serial)
+                    .lines()
+                    .rev()
+                    .map(|l| l.trim_matches(|c: char| c.is_whitespace() || c == '\r'))
+                    .find(|l| !l.is_empty() && !l.starts_with("[log]"))
+                    .unwrap_or("nothing")
+                    .chars()
+                    .take(120)
+                    .collect();
                 log(&format!(
-                    "one-shot: {:.0} s in, the guest's log {:.0} kB, its last word {:.0} s ago",
+                    "one-shot: {:.0} s in, the guest's log {:.0} kB, its last word {:.0} s ago: {word}",
                     start.elapsed().as_secs_f64(),
                     words as f64 / 1024.0,
                     last_word.elapsed().as_secs_f64()
