@@ -88,6 +88,11 @@ jobs:
       - name: Keep the report path
         run: echo "REPORT=$RUNNER_TEMP/linux-report.md" >> "$GITHUB_ENV"
 
+      - name: Check out this repository
+        uses: actions/checkout@v4
+        with:
+          path: un1box
+
       - name: Check out the engine source
         uses: actions/checkout@v4
         with:
@@ -102,7 +107,7 @@ jobs:
           # Only the host tools need help on Linux: the guest recipes are built as written. Each patch
           # is a port, not a workaround -- 0001 gives mkpkg libplist and OpenSSL in place of
           # CoreFoundation and CommonCrypto, which is the whole of what still needed macOS in it.
-          for patch in "$GITHUB_WORKSPACE"/ci/linux-fixups/*.patch; do
+          for patch in "$GITHUB_WORKSPACE"/un1box/ci/linux-fixups/*.patch; do
             [ -e "$patch" ] || continue
             echo "applying $(basename "$patch")"
             git -C qemu-ios apply --verbose "$patch"
@@ -426,7 +431,7 @@ jobs:
           # LDID is what each recipe signs its payload with; the recipes ask for it by name.
           echo "starting build.sh (log: guest-package.log)" >> "$REPORT"
           LDID="$RUNNER_TEMP/ldid" ARMV6_SDK="$SDK" IPAD_SDK="$SDK" IPOD_SDK="$SDK" \
-            bash qemu-ios/contrib/guest-package/build.sh "$OUT" >"$log" 2>&1
+            bash -x qemu-ios/contrib/guest-package/build.sh "$OUT" >"$log" 2>&1
           rc=$?
           echo "build.sh exited $rc; log has $(wc -l < "$log") lines" >> "$REPORT"; echo >> "$REPORT"
           {
@@ -450,8 +455,12 @@ jobs:
           } >> "$REPORT"
           echo >> "$REPORT"
           # mkpkg is the last hard stop: it writes the .itpack archives.
-          echo >> "$REPORT"; echo "last lines of the build log:" >> "$REPORT"
-          tail -8 "$log" >> "$REPORT"
+          echo >> "$REPORT"; echo "first lines of the build log:" >> "$REPORT"; echo '```' >> "$REPORT"
+          head -30 "$log" >> "$REPORT" 2>/dev/null || true
+          echo '```' >> "$REPORT"
+          echo "last lines of the build log:" >> "$REPORT"; echo '```' >> "$REPORT"
+          tail -30 "$log" >> "$REPORT" 2>/dev/null || true
+          echo '```' >> "$REPORT"
           exit "$rc"
 
       - name: Name what is still macOS-only
