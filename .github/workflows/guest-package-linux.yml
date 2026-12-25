@@ -212,17 +212,35 @@ jobs:
                [ ! -f "$PREFIX/lib/libtapi.a" ]; then
               echo "+ apple-libtapi" >> "$REPORT"
               git clone -q --depth 1 https://github.com/tpoechtrager/apple-libtapi "$SRC/libtapi"
-              ( cd "$SRC/libtapi" && INSTALLPREFIX="$PREFIX" JOBS="$(nproc)" NINJA=1 bash build.sh ) >> "$REPORT" 2>&1
-              ( cd "$SRC/libtapi" && bash install.sh ) >> "$REPORT" 2>&1
+              if ! ( cd "$SRC/libtapi" && INSTALLPREFIX="$PREFIX" JOBS="$(nproc)" NINJA=1 \
+                       bash build.sh ) > "$RUNNER_TEMP/libtapi.log" 2>&1; then
+                tail -25 "$RUNNER_TEMP/libtapi.log" >> "$REPORT"
+                echo "libtapi failed: $(tail -3 "$RUNNER_TEMP/libtapi.log" | tr '\n' ' ')" >> "$REPORT"
+                echo "::error title=libtapi::$(tail -c 1400 "$RUNNER_TEMP/libtapi.log" | python3 -c 'import sys; print(sys.stdin.read().replace("%", "%25").replace("\r", "").replace("\n", "%0A"))')"
+                echo '```' >> "$REPORT"
+                exit 1
+              fi
+              ( cd "$SRC/libtapi" && bash install.sh ) > "$RUNNER_TEMP/libtapi-install.log" 2>&1
+              tail -3 "$RUNNER_TEMP/libtapi-install.log" >> "$REPORT"
             fi
             echo "+ cctools-port $CCTOOLS_REF" >> "$REPORT"
             git clone -q --depth 1 --branch "$CCTOOLS_REF" https://github.com/tpoechtrager/cctools-port "$SRC/cctools-port"
             cd "$SRC/cctools-port/cctools"
+            set +e
             ./configure --prefix="$PREFIX" --target=arm-apple-darwin11 \
               --with-libdispatch="$PREFIX" --with-libblocksruntime="$PREFIX" \
-              --with-libtapi="$PREFIX" >> "$REPORT" 2>&1
-            make -j "$(nproc)" >> "$REPORT" 2>&1
-            make install >> "$REPORT" 2>&1
+              --with-libtapi="$PREFIX" > "$RUNNER_TEMP/cctools.log" 2>&1
+            cfg=$?
+            [ $cfg -ne 0 ] || make -j "$(nproc)" >> "$RUNNER_TEMP/cctools.log" 2>&1
+            [ $cfg -ne 0 ] || make install >> "$RUNNER_TEMP/cctools.log" 2>&1
+            set -e
+            if [ ! -x "$PREFIX/bin/arm-apple-darwin11-ld" ]; then
+              tail -30 "$RUNNER_TEMP/cctools.log" >> "$REPORT"
+              echo "::error title=cctools::$(tail -c 1400 "$RUNNER_TEMP/cctools.log" | python3 -c 'import sys; print(sys.stdin.read().replace("%", "%25").replace("\r", "").replace("\n", "%0A"))')"
+              echo '```' >> "$REPORT"
+              exit 1
+            fi
+            tail -3 "$RUNNER_TEMP/cctools.log" >> "$REPORT"
           fi
           ls "$PREFIX/bin" | tr '\n' ' ' >> "$REPORT"; echo >> "$REPORT"
           echo '```' >> "$REPORT"; echo >> "$REPORT"
@@ -568,10 +586,17 @@ jobs:
           flush()
           PY
           while IFS= read -r note; do echo "$note"; done < "$RUNNER_TEMP/notes" || true
+          echo "comment target: PR=${PR:-none} repo=$GITHUB_REPOSITORY head=${GITHUB_HEAD_REF:-none}"
           if [ -n "$(cat "$REPORT" 2>/dev/null)" ] && [ -n "$PR" ]; then
             { echo "Linux probe for $GITHUB_SHA ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"; echo; cat "$REPORT"; } \
               > "$RUNNER_TEMP/comment.md"
-            gh pr comment "$PR" --body-file "$RUNNER_TEMP/comment.md" || echo "could not comment on PR $PR"
+            head -c 55000 "$RUNNER_TEMP/comment.md" > "$RUNNER_TEMP/comment-fit.md"
+            if gh pr comment "$PR" --body-file "$RUNNER_TEMP/comment-fit.md" 2>"$RUNNER_TEMP/comment.err"; then
+              echo "comment posted on PR $PR"
+            else
+              echo "comment failed: $(cat "$RUNNER_TEMP/comment.err" | head -3)"
+              echo "::warning title=comment failed::$(cat "$RUNNER_TEMP/comment.err" | head -3 | tr '\n' ' ')"
+            fi
           fi
           python3 - "$REPORT" > "$RUNNER_TEMP/annotation" <<'PY' || true
           import pathlib, sys
