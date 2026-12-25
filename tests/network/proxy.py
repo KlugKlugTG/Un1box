@@ -119,8 +119,10 @@ def the_android_build_can_take_a_prefix():
     workflow = read(ROOT / ".github" / "workflows" / "android-perf-apk.yml")
     require("Build OpenSSL for the proxy" in workflow, "the APK workflow never builds the proxy's OpenSSL")
     require("build-openssl-android.sh arm64-v8a" in workflow, "the APK workflow builds no prefix for its ABI")
-    require(".tar.gz.sha256" in workflow,
-            "the workflow does not read the checksum OpenSSL publishes, so it cannot verify what it unpacks")
+    require("OPENSSL_SHA256: " in workflow,
+            "the workflow pins no checksum, so the script cannot verify what it unpacks")
+    require("openssl-3.0.15.tar.gz.sha256" in workflow,
+            "the pinned checksum does not say which published digest it is")
     require('deps_args=(-PnetworkDeps="$LT_NETWORK_DEPS")' in workflow,
             "the workflow builds a prefix it never hands to Gradle")
     return "built by the APK workflow from a verified static prefix"

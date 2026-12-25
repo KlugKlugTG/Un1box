@@ -81,9 +81,10 @@ ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/28.2.13676358" OPENSSL_SHA256=<published> \
 ./gradlew :app:assembleDebug -PnetworkDeps=Android/build/openssl/3.0.15/arm64-v8a
 ```
 
-The APK workflow does this itself -- "Build OpenSSL for the proxy" in `.github/workflows/android-perf-apk.yml` reads
-the checksum from `openssl-<version>.tar.gz.sha256` beside the release, builds the `arm64-v8a` prefix, caches it, and
-passes `-PnetworkDeps` to every Gradle step that compiles native code -- so the APK it publishes carries the proxy.
+The APK workflow does this itself: "Build OpenSSL for the proxy" in `.github/workflows/android-perf-apk.yml` pins the
+digest OpenSSL publishes beside the release (written next to the step, so a bump is a reviewable line), builds the
+`arm64-v8a` prefix, caches it, and passes `-PnetworkDeps` to every Gradle step that compiles native code -- so the APK
+it publishes carries the proxy, and the script still refuses to unpack anything the digest does not match.
 
 `-PnetworkDeps` is optional and inert until given: without it `Android/app/src/main/cpp/CMakeLists.txt` does not
 turn `LIGHTTOUCH_ENABLE_NETWORK` on, nothing links `lighttouch_network`, and the APK is built exactly as before.

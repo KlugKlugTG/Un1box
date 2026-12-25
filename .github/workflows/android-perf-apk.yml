@@ -934,26 +934,20 @@ jobs:
       # so the tree carries no hand-copied digest, and the script refuses to unpack anything it cannot verify.
       - name: Build OpenSSL for the proxy
         env:
-          GH_TOKEN: ${{ github.token }}
+          # The digest OpenSSL publishes beside openssl-3.0.15.tar.gz
+          # (https://github.com/openssl/openssl/releases/download/openssl-3.0.15/openssl-3.0.15.tar.gz.sha256),
+          # pinned here so the build does not depend on fetching it: the script verifies the tarball against it and
+          # refuses to unpack anything else.
+          OPENSSL_SHA256: 23c666d0edf20f14249b3d8f0368acaee9ab585b09e1de82107c66e1f3ec9533
         run: |
-          # TEMPORARY PROBE: print what this runner can and cannot reach as check annotations, which is the only channel
-          # that can be read from here. Replaced with the real step once the statuses are known.
-          set -uo pipefail
-          V="$OPENSSL_VERSION"
-          REL="repos/openssl/openssl/releases/tags/openssl-$V"
-          out=$(gh api "$REL" 2>&1); rc=$?
-          echo "::error::probe gh-release rc=$rc head=$(printf '%s' "$out" | head -c 120 | tr '\n' ' ')"
-          ASSET=$(gh api "$REL" --jq '[.assets[] | select(.name | test("tar\\.gz\\.sha256$")) | .url] | first // ""' 2>/dev/null); rc=$?
-          echo "::error::probe gh-asset-url rc=$rc url=$ASSET"
-          if [ -n "$ASSET" ]; then
-            body=$(gh api "$ASSET" -H "Accept: application/octet-stream" 2>&1); rc=$?
-            echo "::error::probe gh-asset-body rc=$rc bytes=${#body} text=$(printf '%s' "$body" | head -c 80 | tr -c '[:print:]' ' ')"
+          set -euo pipefail
+          PREFIX="$GITHUB_WORKSPACE/Android/build/openssl/$OPENSSL_VERSION/arm64-v8a"
+          if [ -f "$PREFIX/lib/libssl.a" ] && [ -f "$PREFIX/lib/libcrypto.a" ]; then
+            echo "OpenSSL $OPENSSL_VERSION already at $PREFIX"
+          else
+            ANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" ./Android/scripts/build-openssl-android.sh arm64-v8a
           fi
-          direct=$(curl -fsSL --max-time 60 "https://github.com/openssl/openssl/releases/download/openssl-$V/openssl-$V.tar.gz.sha256" 2>&1); rc=$?
-          echo "::error::probe curl-sha rc=$rc bytes=${#direct} text=$(printf '%s' "$direct" | head -c 80 | tr -c '[:print:]' ' ')"
-          head=$(curl -fsSL --max-time 60 -o /dev/null -w '%{http_code}' "https://github.com/openssl/openssl/releases/download/openssl-$V/openssl-$V.tar.gz" 2>&1); rc=$?
-          echo "::error::probe curl-tar rc=$rc http=$head"
-          exit 1
+          echo "LT_NETWORK_DEPS=$PREFIX" >> "$GITHUB_ENV"
 
       - name: Preflight the Gradle build
         working-directory: Android
