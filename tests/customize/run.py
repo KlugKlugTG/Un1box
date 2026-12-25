@@ -79,6 +79,28 @@ def drawing():
     require("controls = false" in page, "the preview has live buttons on it")
 
 
+@check("the Home button can be painted on its own")
+def home_button():
+    source = read(ANDROID / "CaseColour.kt")
+    require("enum class HomeColour" in source,
+            "the Home button has no colours of its own: it can only ever follow the case")
+    require('FOLLOWS("Like the case")' in source, "there is no way to leave the button to the case")
+    require("fun homeOrnament(home: HomeColour, case: CaseColour)" in source,
+            "the button is not painted from the choice: the setting would change nothing")
+    settings = read(ANDROID / "AppSettings.kt")
+    require('enumPref("homeColour", HomeColour.FOLLOWS)' in settings,
+            "the button colour is not read from the preferences: it would reset on every start")
+    require('putString("homeColour", v.name)' in settings, "the button colour is never written back")
+    for page in ["HomeScreen.kt", "FullscreenScreen.kt"]:
+        require(".withHome(host.settings.homeColour)" in read(ANDROID / page),
+                f"{page} draws the button in the case's colour, whoever chose another")
+    page = read(ANDROID / "CustomizationScreen.kt")
+    require("HomeColour.entries" in page and '"Home button"' in page,
+            "the Customize page has no Home button section to choose from")
+    require("skin.withCase(settings.caseColour).withHome(settings.homeColour)" in page,
+            "the page's own preview ignores the button choice")
+
+
 @check("the page is a tab an ordinary build can open")
 def reachable():
     shell = read(ANDROID / "Shell.kt")

@@ -1,6 +1,8 @@
 package org.un1box.android
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,12 +22,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,13 +57,17 @@ internal fun CustomizationScreen(settings: AppSettings, board: String?, onClose:
                 end = { Ios6BarButton(label = "Close", onClick = onClose) })
             Box(Modifier.fillMaxWidth().height(264.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center) {
-                DevicePreview(skin.withCase(settings.caseColour))
+                DevicePreview(skin.withCase(settings.caseColour).withHome(settings.homeColour))
             }
             LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { SectionLabel("Case colour", top = 0.dp) }
                 items(CaseColour.entries.toList(), key = { it.name }) { colour ->
                     CaseRow(colour, colour == settings.caseColour) { settings.caseColour = colour }
+                }
+                item { SectionLabel("Home button", top = 12.dp) }
+                items(HomeColour.entries.toList(), key = { "home_${it.name}" }) { home ->
+                    HomeRow(home, settings.caseColour, home == settings.homeColour) { settings.homeColour = home }
                 }
                 item {
                     Text("Only the drawing changes: the guest is the same firmware in any of them.",
@@ -82,6 +90,34 @@ private fun CaseRow(colour: CaseColour, chosen: Boolean, onChoose: () -> Unit) {
                 fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal)
             if (chosen) Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
         }
+    }
+}
+
+/** One choice for the Home button: the button itself as the swatch, in the case the device is wearing. */
+@Composable
+private fun HomeRow(home: HomeColour, case: CaseColour, chosen: Boolean, onChoose: () -> Unit) {
+    GlassSurface(Modifier.fillMaxWidth().clickable { onChoose() }.testTag("home_${home.name.lowercase()}")) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            HomeSwatch(home, case)
+            Spacer(Modifier.width(12.dp))
+            Text(home.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal)
+            if (chosen) Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+/** The button as the device draws it, small: the dished well, the metal ring, and the glyph's outline. */
+@Composable
+private fun HomeSwatch(home: HomeColour, case: CaseColour) {
+    val ornament = remember(home, case) { homeOrnament(home, case) }
+    val well = remember(ornament) { Brush.radialGradient(ornament.well) }
+    val ring = remember(ornament) { Brush.sweepGradient(ornament.ring) }
+    Box(Modifier.size(30.dp)
+        .background(well, CircleShape)
+        .border(BorderStroke(1.5.dp, ring), CircleShape),
+        contentAlignment = Alignment.Center) {
+        Box(Modifier.size(11.dp).border(BorderStroke(1.dp, ornament.glyph), RoundedCornerShape(3.dp)))
     }
 }
 

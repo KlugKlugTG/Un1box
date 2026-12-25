@@ -475,12 +475,12 @@ iPad, iOS 7 (skipped for now).
   terminated with a per-host leaf; direct, archive from the Wayback Machine, off) with `WebProxyAdapters.swift`
   (Weather, Wi-Fi location, retired hosts), `DeviceRuntime/WebProxyCA.swift` (the device CA and leaves, hand-written
   DER), `LightTouchCore` `WebProxyConfiguration`/`WebProxySetup`/`DeviceWebProxy` (routing file, then route and
-  trust through the guest agent). Android needs: (1) an engine guestfwd that reaches the app (the Mac's
-  `guestfwd=...-cmd:/usr/bin/nc -U SOCK` needs `/bin/sh` and `nc`; a per-connection Unix-socket target in
-  `net/slirp.c`, passed as `-netdev user,id=wifi0,...` in place of the boards' default); (2) the proxy in the
-  engine service (check that Conscrypt still serves TLS 1.0 with a cipher iOS 3 offers, else the engine's OpenSSL); (3) the CA and leaves
-  (port the DER writer; Android has no public certificate builder); (4) a guest agent client to run `itproxy` and
-  `ittrust` (Android has none yet); (5) the Settings row. (Battle Bears' spinning thread waits on an empty run
+  trust through the guest agent). Android needs: (1) done — the engine's
+  `slirp_guestfwd()` takes `unix:PATH` (`slirp_add_unix`, one host connection per guest connection, no `/bin/sh`
+  and no `nc`), and the proxy itself is in the tree (`Portable/network`, see `docs/NETWORK.md`); (2) the proxy in the
+  engine service over the C ABI in `crates/lighttouch-sys/src/network.cpp` (check that Conscrypt still serves TLS 1.0 with a cipher iOS 3 offers, else the engine's OpenSSL);
+  (3) the guest's trust of the proxy's certificate (`ittrust`, and the public leaf reaches the guest, never the key);
+  (4) a guest agent client to run `itproxy` and `ittrust` (Android has none yet); (5) the Settings row. (Battle Bears' spinning thread waits on an empty run
   loop, not on the network, so this is unrelated to it.)
 
 ## Guest graphics

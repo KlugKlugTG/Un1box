@@ -14,8 +14,27 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
 else()
     set(LIGHTTOUCH_ENABLE_DEBUG_QMP OFF CACHE BOOL "" FORCE)
 endif()
+# The guest's proxy (Portable/network) is C++ over OpenSSL 3, and Android ships no OpenSSL: the prefix for the ABI
+# being assembled is built once by Android/scripts/build-openssl-android.sh and handed in as -PnetworkDeps. Without
+# it nothing below changes and the APK is built exactly as before, with no proxy in it (docs/NETWORK.md).
+set(LT_NETWORK_DEPS "" CACHE PATH "Static OpenSSL 3 prefix for the guest's proxy")
+if(LT_NETWORK_DEPS)
+    if(NOT EXISTS "${LT_NETWORK_DEPS}/include/openssl/ssl.h")
+        message(FATAL_ERROR "LT_NETWORK_DEPS=${LT_NETWORK_DEPS} has no include/openssl/ssl.h")
+    endif()
+    if(NOT EXISTS "${LT_NETWORK_DEPS}/lib/libssl.a" OR NOT EXISTS "${LT_NETWORK_DEPS}/lib/libcrypto.a")
+        message(FATAL_ERROR "LT_NETWORK_DEPS=${LT_NETWORK_DEPS} has no libssl.a/libcrypto.a: run Android/scripts/build-openssl-android.sh")
+    endif()
+    set(LIGHTTOUCH_ENABLE_NETWORK ON CACHE BOOL "" FORCE)
+    set(OPENSSL_USE_STATIC_LIBS TRUE)
+    set(OPENSSL_INCLUDE_DIR "${LT_NETWORK_DEPS}/include" CACHE PATH "" FORCE)
+    set(OPENSSL_SSL_LIBRARY "${LT_NETWORK_DEPS}/lib/libssl.a" CACHE FILEPATH "" FORCE)
+    set(OPENSSL_CRYPTO_LIBRARY "${LT_NETWORK_DEPS}/lib/libcrypto.a" CACHE FILEPATH "" FORCE)
+endif()
 add_subdirectory("${LT_PORTABLE_DIR}" "${CMAKE_BINARY_DIR}/portable")
-add_library(un1box_jni SHARED un1box_jni.cpp)
+# The proxy's JNI entry points exist in every build and report whether the proxy itself does (network_jni.cpp), so the
+# app can ask instead of crashing on a build without -PnetworkDeps.
+add_library(un1box_jni SHARED un1box_jni.cpp network_jni.cpp)
 # Optimize all shared runtime/storage/SHA-256 sources and JNI glue in Debug
 # (which non-debuggable CI/release APKs also assemble via -Pdebuggable=false)
 # without replacing debug symbols/assertion flags or changing Release policy.
@@ -28,6 +47,15 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" OR
 endif()
 target_include_directories(un1box_jni PRIVATE "${LT_PORTABLE_DIR}/include")
 target_link_libraries(un1box_jni PRIVATE lighttouch_runtime android log jnigraphics)
+if(LT_NETWORK_DEPS)
+    # The same C ABI the desktop worker is built against (crates/lighttouch-sys/src/network.cpp), so the app and the
+    # Mac/Linux worker drive one implementation of the guest's egress.
+    get_filename_component(LT_REPO_ROOT "${LT_PORTABLE_DIR}/.." ABSOLUTE)
+    target_sources(un1box_jni PRIVATE "${LT_REPO_ROOT}/crates/lighttouch-sys/src/network.cpp")
+    target_include_directories(un1box_jni PRIVATE "${LT_PORTABLE_DIR}/network")
+    target_compile_definitions(un1box_jni PRIVATE LT_ANDROID_NETWORK=1)
+    target_link_libraries(un1box_jni PRIVATE lighttouch_network)
+endif()
 target_link_options(un1box_jni PRIVATE "-Wl,-z,max-page-size=16384")
 # -DLT_ANGLE_PROVIDER=ON comes from the Gradle build when it was given the ANGLE
 # provider properties, whatever the variant: the selection route exists exactly in

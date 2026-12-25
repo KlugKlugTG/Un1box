@@ -254,11 +254,20 @@ class EngineService : Service() {
             cameraWanted = false
             cameraError = ""
             android.system.Os.setenv("IT_CAMERA", if (cameraWanted) "1" else "0", true)
+            // The guest's egress (docs/NETWORK.md): the engine forwards 10.0.2.100:3128 to this device's private socket
+            // on every boot, whatever the mode, so networking can be turned on in the session without a restart. With
+            // the mode off nothing listens on it and the guest has nowhere to go.
+            NetworkSession.announce(this@EngineService, recordId)
+            val networkError = NetworkSession.start(this@EngineService, recordId)
+            AppLog.i("Guest network: " + GuestNetwork.read(this@EngineService).mode.name.lowercase() +
+                (if (NetworkSession.present) "" else " (no proxy in this build)") +
+                (if (networkError.isEmpty()) "" else ", not started: $networkError"))
             error = if (coldRecovery) Native.recoverStart(libraryRoot, recordId, headphones) else Native.start(libraryRoot, recordId, headphones)
             if (error.isEmpty()) {
                 File(filesDir, "worker-stop-error.txt").delete()
                 startCamera()
                 if (!userPaused && !stopping.get()) startAudioOutput()
+                if (GuestNetwork.read(this@EngineService).mode != GuestNetworkMode.OFF) startGuestNetwork()
             }
             AppLog.i("Engine ${if (coldRecovery) "recovery" else "start"} of ${recordId.take(8)}: " + error.ifEmpty { "started" } +
                 " (graphics ${Native.status().getOrNull(5) ?: "?"}, USB ${usbError.ifEmpty { "ok" }}, app pauses $flushCodeCacheOnApp, headphones $headphones)")
@@ -948,7 +957,26 @@ class EngineService : Service() {
         return Notification.Builder(this, "guest").setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(deviceName.ifEmpty { "Un1box" }).setContentText(text).setContentIntent(launch).setOngoing(true).build()
     }
-    override fun onDestroy() { detailedTimingThread.shutdownNow(); usb.stop(); performanceSampler.close(); alive.set(false); Native.cancelInput(); stopAudioOutput(); stopCamera(); super.onDestroy() }
+    /**
+     * Teaches the guest about the proxy once its tools answer. Its own thread: waiting for iOS to boot is a minute's
+     * work, and it must not hold up the session. Nothing happens when the proxy is not in this build.
+     */
+    private fun startGuestNetwork() {
+        if (!NetworkSession.present) {
+            AppLog.i("Guest network: this build has no proxy")
+            return
+        }
+        Thread({
+            val error = GuestNetworkSetup.run { alive.get() && !stopping.get() }
+            AppLog.i("Guest network: " + error.ifEmpty { "the guest is using the proxy" })
+        }, "guest-network").start()
+    }
+
+    override fun onDestroy() {
+        NetworkSession.stop()
+        detailedTimingThread.shutdownNow(); usb.stop(); performanceSampler.close(); alive.set(false); Native.cancelInput()
+        stopAudioOutput(); stopCamera(); super.onDestroy()
+    }
 
 }
 

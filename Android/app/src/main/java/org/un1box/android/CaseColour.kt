@@ -1,6 +1,7 @@
 package org.un1box.android
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 /**
  * The case the app draws the device in.
@@ -24,10 +25,66 @@ enum class CaseColour(val label: String, val face: Color, val rim: List<Color>) 
 }
 
 /**
- * The device in a chosen case: the front and the metal edge follow the colour, the measurements,
- * the panel and the buttons stay the skin's own. [CaseColour.ORIGINAL] keeps the skin untouched.
+ * The Home button a case draws: [well] is the dished glass inside the metal ring (centre first), [ring] the polished
+ * metal the button is set into, and [glyph] the rounded square cut into the glass. The ring stays metal on every case
+ * -- it is metal on the hardware -- but the well comes from the case's own front, so the button is no longer black on a
+ * white phone or a red one.
+ */
+internal data class HomeOrnament(val well: List<Color>, val ring: List<Color>, val glyph: Color)
+
+/** How light a colour is, 0 (black) to 1 (white): decides the glyph, which has to read against the well. */
+internal fun lightness(colour: Color): Float = 0.2126f * colour.red + 0.7152f * colour.green + 0.0722f * colour.blue
+
+/** The well and the glyph of each case. [CaseColour.ORIGINAL] keeps the button the skins were drawn with. */
+internal fun homeOrnament(colour: CaseColour): HomeOrnament {
+    if (colour == CaseColour.ORIGINAL) return HomeOrnament(
+        well = listOf(Color(0xFF1B1B1F), Color(0xFF050506)),
+        ring = listOf(Color(0xFFF4F4F8), Color(0xFF9A9AA2), Color(0xFF3E3E46), Color(0xFF8A8A92), Color(0xFFF4F4F8)),
+        glyph = Color(0xFF8E8E96))
+    val face = colour.face
+    // A white or gold front keeps the pale dish and the grey square a white iPhone has; anything darker takes the
+    // case's own hue, lit where the light falls and deep at the edge of the dish.
+    val pale = lightness(face) > 0.6f
+    val well = if (pale) listOf(lerp(face, Color.White, 0.45f), lerp(face, Color.Black, 0.18f))
+               else listOf(lerp(face, Color.White, 0.20f), lerp(face, Color.Black, 0.62f))
+    val glyph = if (pale) Color(0xFF7E8087) else Color(0xFFC9CBD1)
+    // A sweep gradient has to come back where it started, or the ring shows a seam where it closes.
+    val metal = colour.rim.ifEmpty { listOf(lerp(face, Color.White, 0.5f), face, lerp(face, Color.Black, 0.5f)) }
+    return HomeOrnament(well, metal + metal.first(), glyph)
+}
+
+/**
+ * What the Home button is made of, chosen apart from the case. [FOLLOWS] is what the hardware did -- a button in the
+ * same family as the front, black on a black phone and pale on a white one -- and the rest paint the button on their
+ * own, which no iPhone ever shipped, but a drawn one can.
+ */
+enum class HomeColour(val label: String) {
+    FOLLOWS("Like the case"),
+    BLACK("Black"),
+    WHITE("White"),
+    SILVER("Silver"),
+    RED("Red"),
+    BLUE("Blue"),
+    GREEN("Green"),
+    PINK("Pink"),
+    GOLD("Gold"),
+}
+
+/** The button for a case and a choice of its own: [HomeColour.FOLLOWS] takes the case, anything else paints itself. */
+internal fun homeOrnament(home: HomeColour, case: CaseColour): HomeOrnament =
+    if (home == HomeColour.FOLLOWS) homeOrnament(case) else homeOrnament(CaseColour.valueOf(home.name))
+
+/** The device with the Home button painted on its own, apart from the case. */
+internal fun DeviceSkin.withHome(home: HomeColour): DeviceSkin = copy(home = home)
+
+/**
+ * The device in a chosen case: the front, the metal edge and the Home button follow the colour, the measurements,
+ * the panel and the side buttons stay the skin's own. [CaseColour.ORIGINAL] keeps the skin untouched.
  */
 internal fun DeviceSkin.withCase(colour: CaseColour): DeviceSkin = when (colour) {
     CaseColour.ORIGINAL -> this
-    else -> copy(face = colour.face, rim = colour.rim)
+    // The band and the metal edge take the colour; the front glass does too only on a device sold with a white
+    // front, because a red back never made a black-fronted phone into a red one.
+    else -> copy(face = colour.face, rim = colour.rim, case = colour,
+        front = if (lightFront && lightness(colour.face) > 0.6f) colour.face else this.front)
 }

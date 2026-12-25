@@ -15,6 +15,8 @@ network while an iPod touch 4G on 6.x and an iPhone 4 on 7.1.2 were fine on the 
               and stop, and a join the driver asked for gets a fresh budget.
   the wiring  the patch itself: the watchdog armed by every association, the guest's frames counted
               where they leave the dongle, the state reset and saved.
+  the egress  tests/network/proxy.py: the proxy the guest is forwarded to is in the tree, both builds
+              compile it, the ABI agrees, and the guest's PAC names its socket.
 
   python3 tests/network/run.py [--engine PATH] [-v]
 """
@@ -31,6 +33,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(ROOT / "tests"))       # the slicer, shared with tests/mic and tests/gles
 
 import slice as slicer  # noqa: E402
+import proxy  # noqa: E402
 import wiring  # noqa: E402
 
 PATCHES = ROOT / "ci" / "engine-patches"
@@ -131,6 +134,10 @@ def main():
 
         print("the wiring around it")
         for name, check in wiring.CHECKS:
+            report.run(name, check)
+
+        print("the guest's egress")
+        for name, check in proxy.CHECKS:
             report.run(name, check)
     finally:
         if options.keep:

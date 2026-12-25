@@ -1848,11 +1848,20 @@ lt_status lt_device_boot_argv(lt_device *d, const lt_boot_config *c, int *argc, 
         if (c->headphones)
             option("headphones", "on");
         d->args = {"Chestnut", "-M", machine};
+        // The guest's only way out is an HTTP proxy on a private Unix socket (docs/NETWORK.md): the engine forwards
+        // 10.0.2.100:3128 to it, one host connection per guest connection, with no subprocess and no host TCP listener.
+        // Every machine here takes "-netdev id=wifi0" as its Wi-Fi card's backend and makes a NAT one only when none is
+        // given, so this line is the only place the guest's egress is decided. Without LT_GUESTFWD the socket is not
+        // forwarded and the guest has nowhere to go -- which is exactly what a boot with networking off must be.
+        const char *guestfwd = getenv("LT_GUESTFWD");
+        std::string wifi = "user,id=wifi0,lan=off";
+        if (guestfwd && *guestfwd)
+            wifi += std::string(",guestfwd=tcp:10.0.2.100:3128-unix:") + guestfwd;
+        d->args.insert(d->args.end(), {"-netdev", wifi});
         if (a6) {
             // Its Wi-Fi is a USB HSIC device on the EHCI; its modem has a network of its own (slirp user-mode).
             d->args.insert(d->args.end(), {"-device", "usb-bcm-hsic,bus=usb-bus.0,port=4" +
                                                           (wifi_mac.empty() ? "" : ",mac=" + escape(wifi_mac))});
-            d->args.insert(d->args.end(), {"-netdev", "user,id=wifi0,lan=off"});
             d->args.insert(d->args.end(), {"-netdev", "user,id=cell0,lan=off"});
             if (!imei.empty())
                 d->args.insert(d->args.end(), {"-global", "ios-baseband.imei=" + imei});
