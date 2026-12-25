@@ -23,16 +23,6 @@ class GuestDisplay(context: Context, private val onError: (String) -> Unit = {},
     private var suppressedContinuations = 0L
     private var inputGeneration = 0L
     private var expectedCancellationBatches = 0L
-    /**
-     * A page or a sheet is over the guest: its leftover touches are our own, not iOS'.
-     *
-     * The Compose view sits on top of this SurfaceView. Where a page leaves a touch unhandled -- the gap
-     * between two cards, the strip under a navigation bar -- the framework hands it to this sibling View
-     * behind, which used to forward it to the guest. Swallowing it here keeps the page's own controls on
-     * the untouched event path while still ending the leak at the seam where it happens.
-     */
-    @Volatile internal var inputBlocked = false
-    private var blockedGestures = 0L
     private val contactIds = mutableSetOf<Int>()
     // Pre-allocated per-pointer-count arrays (1..8) avoid allocating three heap
     // arrays and a boxed action list on every 120-240 Hz ACTION_MOVE on the UI thread.
@@ -49,7 +39,6 @@ class GuestDisplay(context: Context, private val onError: (String) -> Unit = {},
         putLong("expectedCancellationBatches", expectedCancellationBatches)
         putIntArray("androidContactIds", contactIds.toIntArray().sortedArray())
         putBoolean("awaitingNewDown", rejectedGesture)
-        putLong("blockedGestures", blockedGestures)
     }
     init {
         contentDescription = "Guest display"
@@ -124,14 +113,6 @@ class GuestDisplay(context: Context, private val onError: (String) -> Unit = {},
         if (!hasWindowFocus) cancelGesture() else attachActiveSurface()
     }
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (inputBlocked) {
-            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                blockedGestures++
-                if (blockedGestures == 1L || blockedGestures % 50L == 0L)
-                    android.util.Log.i(TAG, "touch swallowed: a page is over the guest ($blockedGestures)")
-            }
-            dropLocalGesture(); suppressedContinuations++; return true
-        }
         if (!isActiveOwner() || ownedWorker() == null) {
             if (event.actionMasked == MotionEvent.ACTION_DOWN) android.util.Log.w(TAG, "touch dropped: owner=${isActiveOwner()} worker=${ownedWorker() != null}")
             dropLocalGesture(); suppressedContinuations++; return true

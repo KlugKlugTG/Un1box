@@ -30,7 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-enum class Screen { LOADING, SETUP, HOME, FULLSCREEN, SETTINGS, CARRIER, SCREEN_SCALING, STORE, JAILBREAK, GUEST, CUSTOMIZATION, HITCH, DETAILS }
+enum class Screen { LOADING, SETUP, HOME, FULLSCREEN, SETTINGS, CARRIER, SCREEN_SCALING, STORE, JAILBREAK, HITCH, DETAILS }
 
 /** What the screens read from and ask of the activity, which owns the worker and its lifecycle. */
 interface GuestHost {
@@ -53,8 +53,6 @@ interface GuestHost {
     val storeInstalling: Boolean
     /** The engine can save this guest's state (Save & Stop); false until supported on this host. */
     val canSaveState: Boolean
-    /** A full page (Settings, Store, a sheet) is open over the device page. */
-    val pageOpen: Boolean get() = false
     /** The running guest's usbmux socket, or "" while none is up: the guestServices helpers talk over it. */
     val guestSocket: String
     fun dismissError()

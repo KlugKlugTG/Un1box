@@ -19,35 +19,10 @@ internal fun guestLaunchError(state: Int, status: Int, output: String?): String?
     else -> "SpringBoard didn't open the app (error $status)."
 }
 
-data class InstalledApp(
-    val bundleId: String, val name: String?, val build: String?, val shortVersion: String?,
-    /** What the installer said beyond the version: "User" or "System", where the app is, its data folder. */
-    val kind: String? = null, val container: String? = null, val executable: String? = null,
-    /** Where the bundle is on the guest: /Applications/X.app, or the older /var/mobile/Applications/<uuid>/X.app. */
-    val path: String? = null, val icon: String? = null,
-) {
+data class InstalledApp(val bundleId: String, val name: String?, val build: String?, val shortVersion: String?) {
     /** What the app calls its version, which is what the store's version numbers match (the build number can be anything). */
     val version get() = shortVersion ?: build
     val title get() = name ?: bundleId
-
-    /** The letter an app without a readable icon shows instead: two letters read better than one. */
-    val initials: String
-        get() = title.trim().split(" ", "·", "-").filter { it.isNotEmpty() }.take(2)
-            .map { it.first().uppercaseChar() }.joinToString("").ifEmpty { "?" }
-}
-
-/** One row of a guest folder: a name, whether it is a folder, and a file's size in bytes. */
-data class GuestEntry(val name: String, val dir: Boolean, val size: Long) {
-    /** What a file browser shows on the right of a file's name. */
-    val sizeText: String
-        get() = when {
-            dir -> ""
-            size < 0 -> ""
-            size < 1024 -> "$size B"
-            size < 1024 * 1024 -> "${size / 1024} KB"
-            size < 1024L * 1024 * 1024 -> String.format("%.1f MB", size / (1024.0 * 1024.0))
-            else -> String.format("%.2f GB", size / (1024.0 * 1024.0 * 1024.0))
-        }
 }
 
 /**
@@ -101,30 +76,6 @@ internal class GuestApps(private val context: Context) {
         val result = run(socket, listOf("files", "--remote", remotePath), timeoutSeconds, cancelled, event)
         val names = result.optJSONArray("names") ?: return emptyList()
         return (0 until names.length()).mapNotNull { names.optString(it).takeIf { name -> name.isNotEmpty() } }
-    }
-
-    /**
-     * What is in one folder of the guest, folders and files apart: the browser has to know which a
-     * name is before it can open anything, and the helper answers that in the same listing it
-     * already reads ([files]) instead of one call per row.
-     */
-    fun entries(socket: String, remotePath: String, timeoutSeconds: Long = 60,
-                cancelled: () -> Boolean = { false }, event: (JSONObject) -> Unit = {}): List<GuestEntry> {
-        val result = run(socket, listOf("files", "--remote", remotePath), timeoutSeconds, cancelled, event)
-        val rows = result.optJSONArray("entries")
-        if (rows != null) {
-            return (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
-                .mapNotNull { row ->
-                    val name = row.optString("name")
-                    name.takeIf { it.isNotEmpty() }?.let { GuestEntry(it, row.optBoolean("dir"), row.optLong("size")) }
-                }
-                .sortedWith(compareByDescending<GuestEntry> { it.dir }.thenBy { it.name.lowercase() })
-        }
-        // A helper from before this listing existed: the names are still true, a name's kind is not.
-        val names = result.optJSONArray("names") ?: return emptyList()
-        return (0 until names.length()).mapNotNull { names.optString(it).takeIf { name -> name.isNotEmpty() } }
-            .map { GuestEntry(it, false, -1) }
-            .sortedBy { it.name.lowercase() }
     }
 
     /**
@@ -186,60 +137,9 @@ internal class GuestApps(private val context: Context) {
     fun installedApps(socket: String): List<InstalledApp> {
         val apps = run(socket, listOf("list"), 90).optJSONArray("apps") ?: return emptyList()
         return (0 until apps.length()).mapNotNull { apps.optJSONObject(it) }.filter { it.optString("bundle_id").isNotEmpty() }
-            .map { app ->
-                InstalledApp(app.optString("bundle_id"), app.text("name"), app.text("version"), app.text("short_version"),
-                    kind = app.text("ApplicationType"), container = app.text("Container"),
-                    executable = app.text("CFBundleExecutable"), path = app.text("Path"),
-                    icon = app.text("CFBundleIconFiles"))
-            }
+            .map { InstalledApp(it.optString("bundle_id"), it.text("name"), it.text("version"), it.text("short_version")) }
             .sortedBy { it.title.lowercase() }
     }
-
-    /**
-     * The picture the app ships, read out of its own bundle over the file service, and null when it
-     * cannot be had. A system app lives on the system volume, which only afc2 reaches: on a device
-     * without a jailbreak every name here misses, and the tile keeps the app's letters -- which is
-     * what it drew before this existed, so a miss is not an error and is not reported as one.
-     */
-    fun icon(socket: String, app: InstalledApp, timeoutSeconds: Long = 20): ByteArray? {
-        val bundle = app.path?.trimEnd('/')?.takeIf { it.isNotEmpty() } ?: return null
-        // A device whose bundles are out of reach for good (no afc2) is asked once, not once per app.
-        if (iconsUnreachable == socket) return null
-        val cache = File(context.cacheDir, "guest-icons").apply { mkdirs() }
-        for (name in iconNames(app.icon)) {
-            // keyed by version too: an updated app has a new picture
-            val target = File(cache, ("${app.bundleId}-${app.version ?: "0"}-$name").replace('/', '_'))
-            if (target.isFile && target.length() > 0L) return target.takeIf { it.length() <= MAX_ICON }?.readBytes()
-            val attempt = runCatching { pull(socket, "$bundle/$name", target, timeoutSeconds) }
-            val reason = attempt.exceptionOrNull()?.message ?: ""
-            if (reason.contains("No file service answered")) iconsUnreachable = socket
-            val pulled = attempt.isSuccess && target.isFile && target.length() in 1..MAX_ICON && looksLikeImage(target)
-            if (pulled) return target.readBytes()
-            target.delete()
-        }
-        return null
-    }
-
-    /** The names an app's icon goes by: its own icon-file name first, then the stock ones. */
-    private fun iconNames(icon: String?): List<String> {
-        val base = icon?.trim()?.takeIf { it.isNotEmpty() } ?: "Icon"
-        val own = if (base.endsWith(".png")) listOf(base) else listOf("$base.png", "$base@2x.png", "$base~iphone.png")
-        return (own + listOf("Icon@2x.png", "Icon.png", "Icon-72.png", "Icon-114.png", "Icon60x60@2x.png")).distinct()
-    }
-
-    /** A PNG or a JPEG, so a name the guest answered with something else is not handed to a decoder. */
-    private fun looksLikeImage(file: File): Boolean {
-        val head = ByteArray(8)
-        val read = file.inputStream().use { it.read(head) }
-        val png = read >= 8 && head[0] == 0x89.toByte() && head[1] == 'P'.code.toByte() && head[2] == 'N'.code.toByte()
-        val jpeg = read >= 3 && head[0] == 0xFF.toByte() && head[1] == 0xD8.toByte()
-        return png || jpeg
-    }
-
-    /** The socket whose guest has no service that reaches app bundles: its tiles keep their letters. */
-    @Volatile private var iconsUnreachable: String? = null
-
-    private companion object { const val MAX_ICON = 1048576L }   /* 1 MB: an icon is never near it */
 
     /** The guest's newest crash report: (file name, the report's description text), or null if it has none. */
     fun lastCrash(socket: String, timeoutSeconds: Long = 60): Pair<String, String>? {

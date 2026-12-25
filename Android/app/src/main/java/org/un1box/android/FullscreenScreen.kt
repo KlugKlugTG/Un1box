@@ -47,7 +47,7 @@ import kotlinx.coroutines.delay
 internal fun FullscreenScreen(host: GuestHost, guestSurface: @Composable (Modifier) -> Unit) = DarkTheme {
     BackHandler { host.navigate(Screen.HOME) }
     var confirmStop by remember { mutableStateOf(false) }
-    val skin = DeviceSkin.forBoard(host.selected?.board).withCase(host.settings.caseColour)
+    val skin = DeviceSkin.forBoard(host.selected?.board)
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black).semantics { testTagsAsResourceId = true }) {
         // The guest is centred on the panel itself, with equal black borders above and below, so it
         // sits in the middle of the phone however it is held. The buttons dock in the lower border
@@ -93,6 +93,7 @@ internal fun FullscreenScreen(host: GuestHost, guestSurface: @Composable (Modifi
 @Composable
 private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Unit = {}, onStop: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    var fakeCall by remember { mutableStateOf(false) }
     var fakeSms by remember { mutableStateOf(false) }
     var fakeBattery by remember { mutableStateOf(false) }
     var enterText by remember { mutableStateOf(false) }
@@ -120,6 +121,7 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
             Spacer(Modifier.width(8.dp))
             Box {
                 SmallKey(Icons.Filled.MoreVert, "More", { onInteract(); menu = true }, true, tag = "fullscreen_menu")
+                if (fakeCall) FakeCallDialog(host) { fakeCall = false }
                 if (FAKE_SMS_OFFERED && fakeSms) FakeSmsDialog(host) { fakeSms = false }
                 if (FAKE_BATTERY_OFFERED && fakeBattery) FakeBatteryDialog(host) { fakeBattery = false }
                 if (enterText) TypeTextDialog(host) { enterText = false }
@@ -130,15 +132,11 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
                         onClick = { menu = false; host.setPaused(!host.paused) }, enabled = host.status in listOf("running", "paused"))
                     DropdownMenuItem(text = { Text("Screenshot") }, leadingIcon = { Icon(LtIcons.Camera, null) },
                         onClick = { menu = false; host.screenshot() }, enabled = host.status in listOf("running", "paused"))
-                    // The device's own control panel: its files, its apps, and the calls its modem can
-                    // be told to ring. One page, opened from here rather than from a tab of its own.
-                    DropdownMenuItem(text = { Text("Control guest") }, leadingIcon = { Icon(LtIcons.Sliders, null) },
-                        onClick = { menu = false; host.navigate(Screen.GUEST) },
-                        enabled = host.status in listOf("running", "paused"), modifier = Modifier.testTag("open_guest"))
                     DropdownMenuItem(text = { Text("Type text…") }, leadingIcon = { Icon(LtIcons.Code, null) },
                         onClick = { menu = false; enterText = true }, enabled = host.running, modifier = Modifier.testTag("type_guest_text"))
                     if (cellular) {
-                        // Fake call lives on the Control guest page now, beside the apps it rings over.
+                        DropdownMenuItem(text = { Text("Fake call") }, leadingIcon = { Icon(LtIcons.Phone, null) },
+                            onClick = { menu = false; fakeCall = true }, enabled = host.status in listOf("running", "paused"), modifier = Modifier.testTag("fake_call"))
                         if (FAKE_SMS_OFFERED) {
                             DropdownMenuItem(text = { Text("Fake SMS") }, leadingIcon = { Icon(LtIcons.Message, null) },
                                 onClick = { menu = false; fakeSms = true }, enabled = host.status in listOf("running", "paused"), modifier = Modifier.testTag("fake_sms"))
@@ -232,6 +230,29 @@ private fun HomeKey(host: GuestHost, enabled: Boolean, onInteract: () -> Unit, d
         contentAlignment = Alignment.Center) {
         Box(Modifier.size(diameter * 0.3f).border(1.5.dp, Color.White.copy(alpha = if (enabled) 0.6f else 0.2f), RoundedCornerShape(diameter * 0.07f)))
     }
+}
+
+/**
+ * A fake incoming call: the number rings the phone as if it had called, and Hang up is
+ * the far end ending it -- the only way to take the ring screen down from here.
+ */
+@Composable
+private fun FakeCallDialog(host: GuestHost, onDismiss: () -> Unit) {
+    var number by remember { mutableStateOf("5551234") }
+    AlertDialog(onDismissRequest = onDismiss, modifier = DialogTags, icon = { Icon(LtIcons.Phone, null) },
+        title = { Text("Fake call", style = MaterialTheme.typography.titleMedium) },
+        text = { Column {
+            // The modem takes 1-20 digits, optionally after a '+': anything else is refused.
+            OutlinedTextField(number, { typed -> number = typed.filter { it.isDigit() || it == '+' }.take(20) },
+                singleLine = true, label = { Text("Number") }, modifier = Modifier.fillMaxWidth().testTag("fake_call_number"))
+            Spacer(Modifier.height(8.dp))
+            Text("The phone rings as if this number called. Hang up is the far end ending the call.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } },
+        confirmButton = { Button(onClick = { host.fakeCall(number); onDismiss() },
+            enabled = number.any { it.isDigit() }, modifier = Modifier.testTag("fake_call_ring")) { Text("Ring") } },
+        neutralButton = { TextButton(onClick = { host.endFakeCall(); onDismiss() }, modifier = Modifier.testTag("fake_call_hangup")) { Text("Hang up") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 /** A fake SMS: it arrives as a real one would, on the lock screen and in Messages. */

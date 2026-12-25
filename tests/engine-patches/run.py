@@ -21,7 +21,7 @@ def main():
     args = parser.parse_args()
     workflows = ROOT / '.github/workflows'
     for name, count in [('android-perf-apk.yml', 3), ('guest-package.yml', 2),
-                        ('jailbreak-apk.yml', 1), ('guest-package-linux.yml', 2)]:
+                        ('jailbreak-apk.yml', 1)]:
         text = (workflows / name).read_text()
         assert text.count(PIN) == count, f'{name}: inconsistent engine pin'
         assert not re.search(r"(?:default: perf\b|\|\| 'perf')", text), name

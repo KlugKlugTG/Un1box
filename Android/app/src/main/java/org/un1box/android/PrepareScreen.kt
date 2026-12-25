@@ -433,9 +433,6 @@ private fun Progress(state: PrepareState, preparing: Boolean, busy: Boolean, onP
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(24.dp))
                 OutlinedButton(onClick = onCancel, enabled = phase != "cancelling", modifier = Modifier.testTag("cancel_preparation")) { Text("Cancel") }
-                // The logs are worth more while the run is going than after it: a preparation that sits on one step
-                // for half an hour can be reported as it is, without waiting for the outcome.
-                TextButton(onClick = onSaveLogs, enabled = !savingLogs, modifier = Modifier.padding(top = 8.dp).testTag("save_logs")) { Text("Save logs") }
             }
             phase == "complete" && state.importError.isNotEmpty() -> {
                 Text("$title is prepared", style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)

@@ -62,11 +62,6 @@ class AppSettings(private val context: Context) {
     private val languageState = enumPref("language", UiLanguage.AUTO)
     var language: UiLanguage get() = languageState.value; set(v) { languageState.value = v; prefs.edit().putString("language", v.name).apply() }
 
-    /* The case the device page draws the emulated device in. Drawing only: the guest is the same. */
-    private val caseState = enumPref("caseColour", CaseColour.ORIGINAL)
-    var caseColour: CaseColour get() = caseState.value
-        set(v) { caseState.value = v; prefs.edit().putString("caseColour", v.name).apply() }
-
     private val themeState = enumPref("theme", ThemeMode.SYSTEM)
     var theme: ThemeMode get() = themeState.value; set(v) { themeState.value = v; prefs.edit().putString("theme", v.name).apply() }
 

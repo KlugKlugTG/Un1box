@@ -16,7 +16,7 @@ package org.un1box.android
  * stops matching. tests/i18n/run.py checks that.
  */
 internal object I18nRu {
-    private val exact: Map<String, String> = HashMap<String, String>(1453).apply {
+    private val exact: Map<String, String> = HashMap<String, String>(1414).apply {
         put("No", "Нет")
         put("OK", "ОК")
         put(" ms", " мс")
@@ -1010,48 +1010,6 @@ internal object I18nRu {
         put("a process it depends on died", "процесс, от которого он зависит, завершился")
         put("Aborted", "Аварийно завершён")
         put("Rotate", "Повернуть")
-        put("Files", "Файлы")
-        put("Apps", "Программы")
-        put("Control", "Гость")
-        put("Control guest", "Контроль гостя")
-        put("Not included in this build", "Нет в этой сборке")
-        put("The guest is not running", "Гость не запущен")
-        put("Waiting for the guest", "Ожидание гостя")
-        put("Installed apps", "Установленные программы")
-        put("Start the guest first.", "Сначала запустите гостя.")
-        put("Start the guest to use this tab.", "Запустите гостя, чтобы открыть эту вкладку.")
-        put("This build has no guest services.", "В этой сборке нет служб гостя.")
-        put("Reading the folder", "Чтение папки")
-        put("This folder is empty.", "Эта папка пуста.")
-        put("The guest would not list this folder. Try again.", "Гость не смог показать эту папку. Попробуйте ещё раз.")
-        put("Up one folder", "На уровень выше")
-        put("Reading the installed apps", "Чтение установленных программ")
-        put("No apps of your own are installed.", "Ваших программ не установлено.")
-        put("Its data goes with it. Apple's own apps cannot be removed.", "Данные удалятся вместе с ней. Приложения Apple удалить нельзя.")
-        put("Bundle", "Идентификатор")
-        put("Hanging up", "Завершение вызова")
-        put("The phone is ringing.", "Телефон звонит.")
-        put("The call ended.", "Вызов завершён.")
-        put("No modem in this device", "В этом устройстве нет модема")
-        put("This device has no modem: calls need an iPhone board.", "В этом устройстве нет модема: для звонков нужен iPhone.")
-        put("Customize", "Кастомизация")
-        put("Case colour", "Цвет корпуса")
-        put("How this app draws the device", "Как приложение рисует устройство")
-        put("Only the drawing changes: the guest is the same firmware in any of them.", "Меняется только рисунок: гость — это одна и та же прошивка в любом из них.")
-        put("Original", "Как есть")
-        put("Black", "Чёрный")
-        put("White", "Белый")
-        put("Silver", "Серебристый")
-        put("Red", "Красный")
-        put("Blue", "Синий")
-        put("Green", "Зелёный")
-        put("Pink", "Розовый")
-        put("Gold", "Золотой")
-
-        put("Kind", "Тип")
-        put("Executable", "Исполняемый файл")
-        put("Data folder", "Папка данных")
-
     }
 
     /** The English match, then the Russian replacement, with $1.. for its groups. */

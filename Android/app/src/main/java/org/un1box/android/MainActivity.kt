@@ -459,9 +459,6 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                         onCreated = { displayView = it },
                         onReleased = { view -> if (displayView === view) displayView = null },
                         keepScreenOn = active && status in listOf("starting", "running", "stopping"),
-                        // A page or a sheet over the guest owns its touches: what it leaves unhandled is
-                        // swallowed by the display instead of reaching iOS (see GuestDisplay.inputBlocked).
-                        inputBlocked = pageOpen,
                         modifier = modifier.background(Color.Black).testTag("guest_display"))
                 } }
                 val snackbar = remember { SnackbarHostState() }
@@ -501,17 +498,6 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                             socket = muxSocket, onRestart = {
                                 stop(); handler.postDelayed({ if (status != "running") start() }, 2500)
                             }) { overlay = null }
-                        // Control guest: what the device has and holds, over its own services -- no
-                        // jailbreak involved. Files go both ways; apps can be opened, looked at, removed.
-                        Screen.GUEST -> GuestControlScreen(running = status == "running" && muxSocket.isNotEmpty(),
-                            socket = muxSocket,
-                            // Only the iPhone boards have a modem: a fake call to an iPod rings nothing.
-                            cellular = selected?.board in setOf("m68ap", "n82ap", "n88ap", "n90ap"),
-                            onLaunch = ::launchGuestApp, onFakeCall = ::fakeCall,
-                            onEndFakeCall = ::endFakeCall) { overlay = null }
-                        // Customize: the case this app draws the device in. Drawing only -- the guest
-                        // never learns about it.
-                        Screen.CUSTOMIZATION -> CustomizationScreen(settings, selected?.board) { overlay = null }
                         Screen.HITCH -> HitchInspector(hitchData, hitchError, onResume = ::closeHitch, onSave = ::saveHitch, saving = hitchSaving,
                             savedNotice = hitchNotice, onShare = hitchReport?.let { uri -> { shareReport(uri) } })
                             else -> {}
@@ -527,9 +513,6 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
             }
         }
     }
-
-    /** A page or a sheet is over the device page: its own dock stays out of the way. */
-    override val pageOpen: Boolean get() = overlay != null || devicesOpen || licensesOpen || preparationOpen
 
     // Benchmark control over ADB (tools/bench), debuggable builds only.
     private val bench by lazy {

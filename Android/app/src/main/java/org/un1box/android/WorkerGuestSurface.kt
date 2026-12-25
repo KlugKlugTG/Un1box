@@ -15,7 +15,7 @@ internal fun WorkerGuestSurface(
     worker: IEngine?, currentWorker: () -> IEngine?, mayClaim: (GuestDisplay) -> Boolean,
     ownerTicket: () -> Long, onError: (String) -> Unit,
     onCreated: (GuestDisplay) -> Unit, onReleased: (GuestDisplay) -> Unit,
-    keepScreenOn: Boolean, modifier: Modifier = Modifier, inputBlocked: Boolean = false
+    keepScreenOn: Boolean, modifier: Modifier = Modifier
 ) {
     val identity = WorkerSurfaceIdentity(worker?.asBinder())
     key(identity) {
@@ -32,6 +32,6 @@ internal fun WorkerGuestSurface(
         }, modifier = modifier, onReset = null, onRelease = { view ->
             view.retireDisplay()
             onReleased(view)
-        }, update = { it.keepScreenOn = keepScreenOn; it.inputBlocked = inputBlocked })
+        }, update = { it.keepScreenOn = keepScreenOn })
     }
 }

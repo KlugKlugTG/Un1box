@@ -16,7 +16,7 @@ package org.un1box.android
  * stops matching. tests/i18n/run.py checks that.
  */
 internal object I18nZh {
-    private val exact: Map<String, String> = HashMap<String, String>(1453).apply {
+    private val exact: Map<String, String> = HashMap<String, String>(1414).apply {
         put("No", "否")
         put("OK", "好")
         put(" ms", " 毫秒")
@@ -1010,48 +1010,6 @@ internal object I18nZh {
         put("a process it depends on died", "依赖的进程已终止")
         put("Aborted", "已中止")
         put("Rotate", "旋转")
-        put("Files", "文件")
-        put("Apps", "应用")
-        put("Control", "控制")
-        put("Control guest", "控制设备")
-        put("Not included in this build", "此版本不包含")
-        put("The guest is not running", "设备未运行")
-        put("Waiting for the guest", "正在等待设备")
-        put("Installed apps", "已安装的应用")
-        put("Start the guest first.", "请先启动设备。")
-        put("Start the guest to use this tab.", "启动设备后可使用此标签页。")
-        put("This build has no guest services.", "此版本没有设备服务。")
-        put("Reading the folder", "正在读取文件夹")
-        put("This folder is empty.", "此文件夹为空。")
-        put("The guest would not list this folder. Try again.", "客户机无法列出此文件夹。请再试一次。")
-        put("Up one folder", "上一级")
-        put("Reading the installed apps", "正在读取已安装应用")
-        put("No apps of your own are installed.", "没有安装自己的应用。")
-        put("Its data goes with it. Apple's own apps cannot be removed.", "数据也会一并删除。苹果自带应用无法移除。")
-        put("Bundle", "标识符")
-        put("Hanging up", "正在挂断")
-        put("The phone is ringing.", "设备正在响铃。")
-        put("The call ended.", "通话已结束。")
-        put("No modem in this device", "此设备没有调制解调器")
-        put("This device has no modem: calls need an iPhone board.", "此设备没有调制解调器：通话需要 iPhone。")
-        put("Customize", "个性化")
-        put("Case colour", "机身颜色")
-        put("How this app draws the device", "应用如何绘制设备")
-        put("Only the drawing changes: the guest is the same firmware in any of them.", "只改变绘制效果：固件始终相同。")
-        put("Original", "原色")
-        put("Black", "黑色")
-        put("White", "白色")
-        put("Silver", "银色")
-        put("Red", "红色")
-        put("Blue", "蓝色")
-        put("Green", "绿色")
-        put("Pink", "粉色")
-        put("Gold", "金色")
-
-        put("Kind", "类型")
-        put("Executable", "可执行文件")
-        put("Data folder", "数据文件夹")
-
     }
 
     /** The English match, then the Chinese replacement, with $1.. for its groups. */
