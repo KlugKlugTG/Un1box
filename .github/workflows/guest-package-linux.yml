@@ -199,9 +199,13 @@ jobs:
           echo "LD64=$LD64" >> "$GITHUB_ENV"
           # armv6.sh speaks only to `xcrun clang` and `xcrun ld`, and asks clang for its resource dir;
           # nothing else in the recipes asks the toolchain anything, so the shim is a translation, not
-          # a wrapper. The three `-no_*` flags armv6.sh passes are ld64's own; if this ld64.lld does
-          # not know them they are dropped and told about, because machotool strips exactly those load
-          # commands afterwards anyway (that is what mkold is for), so no output changes.
+          # a wrapper. Two ld translations are more than a rename:
+          #   * cctools-port's ld64 knows the three `-no_*` flags armv6.sh passes; LLVM's ld64.lld does
+          #     not, and they are dropped only for it (machotool strips those load commands anyway).
+          #   * a legacy link (the `-no_pie` armv6.sh adds for 2.x dyld) is made to bind at load:
+          #     2.x dyld has no lazy-binding path, and machotool --legacy refuses an image with lazy
+          #     binds -- the very refusal that made Xcode 26's ld unusable here. The flag only says
+          #     out loud what that target format requires.
           {
             echo '#!/bin/bash'
             echo 'set -u'
@@ -222,11 +226,17 @@ jobs:
             echo '    args=(); dropped=""'
             echo '    for a in "$@"; do'
             echo '      case "$a" in'
-            echo '        -no_function_starts|-no_data_in_code_info|-no_uuid) dropped="$dropped $a" ;;'
+            echo '        -no_function_starts|-no_data_in_code_info|-no_uuid)'
+            echo '          case "$LD64" in *ld64.lld*) dropped="$dropped $a" ;; *) args+=("$a") ;; esac ;;'
             echo '        *) args+=("$a") ;;'
             echo '      esac'
             echo '    done'
-            echo '    [ -z "$dropped" ] || echo "xcrun ld: this ld64.lld may not take$dropped; dropping them" >&2'
+            echo '    [ -z "$dropped" ] || echo "xcrun ld: ld64.lld does not know$dropped; dropping them" >&2'
+            echo '    case " $* " in'
+            echo '      *" -no_pie "*)'
+            echo '        args+=(-bind_at_load)'
+            echo '        echo "xcrun ld: legacy link, added -bind_at_load (2010 dyld binds at load)" >&2 ;;'
+            echo '    esac'
             echo '    exec "$LD64" "${args[@]}" ;;'
             echo '  *)'
             echo '    echo "xcrun $*: not needed by the guest recipes" >&2; exit 1 ;;'
@@ -239,7 +249,8 @@ jobs:
             chmod +x "$SHIMS/shasum"
           fi
           echo "$SHIMS" >> "$GITHUB_PATH"
-          echo "ld64: ${LD64:-none}" >> "$REPORT"; echo >> "$REPORT"
+          echo "ld64: ${LD64:-none} -- $("$LD64" -v </dev/null 2>&1 | head -2 | tr '\n' ' ' || true)" >> "$REPORT"
+          echo >> "$REPORT"
 
       - name: Link the engine's own probe by hand
         continue-on-error: true
