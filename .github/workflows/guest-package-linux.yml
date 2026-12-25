@@ -7,9 +7,12 @@ name: Linux guest-package probe
 #
 # It builds nothing that ships yet. It takes a recipe from the engine tree, compiles it with a Linux
 # clang for `armv7-apple-ios5.0` against the same pinned iPhoneOS 3.1.3 SDK the macOS build uses,
-# links it with LLVM's Mach-O linker (ld64.lld), puts the result through the engine's own machotool
-# the way contrib/armv6-toolchain/armv6.sh does, and prints what came out. Two things make or break
-# the idea, and both are measured here:
+# links it with a Linux `ld64` (cctools-port, Apple's linker ported), puts the result through the
+# engine's own machotool the way contrib/armv6-toolchain/armv6.sh does, and prints what came out.
+# The first run of this workflow established that LLVM's ld64.lld cannot be the linker at all -- it
+# answers `-arch armv7` with "missing or unsupported" -- which is why the workflow builds cctools-port
+# instead; that attempt is kept in the report as the measurement it is. Two things make or break the
+# idea, and both are measured here:
 #
 #   * can anything on Linux write a Mach-O armv7 image that 2010 dyld would load at all, and
 #   * does the `mkold --legacy` path pass -- that is the step Xcode 26's own ld failed with "has
@@ -36,6 +39,12 @@ on:
           ipad1-guest are the ones that need lipo and entitlements)
         required: true
         default: it-status
+      cctools_ref:
+        description: >-
+          cctools-port branch, tag or commit to build ld64 from (it is the only linker that writes
+          32-bit ARM Mach-O on Linux; LLVM's ld64.lld refuses -arch armv7 outright)
+        required: true
+        default: master
   pull_request:
     branches: [main]
     paths:
@@ -58,6 +67,7 @@ jobs:
       ENGINE_REPO: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_repository || 'KlugKlugTG/qemu-ios' }}
       ENGINE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_ref || '7d0501f050b1e6ae69ffafc75b477335347eb567' }}
       RECIPE: ${{ github.event_name == 'workflow_dispatch' && inputs.recipe || 'it-status' }}
+      CCTOOLS_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.cctools_ref || 'master' }}
       GH_TOKEN: ${{ github.token }}
 
     steps:
@@ -124,12 +134,64 @@ jobs:
             echo
           } >> "$REPORT"
 
+      - name: Restore the built cross binutils
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/cctools
+          key: cctools-port-${{ github.event_name == 'workflow_dispatch' && inputs.cctools_ref || 'master' }}-arm-darwin11-1
+
+      - name: Build ld64 for 32-bit ARM (cctools-port)
+        timeout-minutes: 45
+        run: |
+          set -euo pipefail
+          PREFIX="$RUNNER_TEMP/cctools"
+          echo "LD64_PREFIX=$PREFIX" >> "$GITHUB_ENV"
+          { echo "## cctools-port: the linker LLVM does not have"; echo; echo '```'; } >> "$REPORT"
+          # The first run's report: ld64.lld answers "-arch armv7" with "missing or unsupported", so
+          # 32-bit ARM Mach-O needs Apple's ld64 itself, ported. cctools-port carries cctools (ar, as,
+          # lipo, otool, install_name_tool, codesign_allocate) and ld64 in one tree, and ld64 is what
+          # writes the images; lipo coming with it is the other thing the payloads need.
+          if [ -x "$PREFIX/bin/arm-apple-darwin11-ld" ]; then
+            echo "restored from the cache: $("$PREFIX/bin/arm-apple-darwin11-ld" -v </dev/null 2>&1 | head -2 | tr '\n' ' ')" >> "$REPORT"
+          else
+            sudo apt-get install -y --no-install-recommends \
+              libssl-dev libxml2-dev zlib1g-dev libbz2-dev uuid-dev libbsd-dev \
+              cmake ninja-build pkg-config autoconf automake libtool
+            SRC="$RUNNER_TEMP/cctools-src"; rm -rf "$SRC"; mkdir -p "$SRC" "$PREFIX"
+            # ld64 is built from libdispatch; Ubuntu noble has no libdispatch-dev, so it is built here
+            # (the fork is the one cctools-port documents). BlocksRuntime comes with it.
+            if ! pkg-config --exists libdispatch && [ ! -f "$PREFIX/include/dispatch/dispatch.h" ]; then
+              echo "+ apple-libdispatch" >> "$REPORT"
+              git clone -q --depth 1 https://github.com/tpoechtrager/apple-libdispatch "$SRC/libdispatch"
+              cmake -S "$SRC/libdispatch" -B "$SRC/libdispatch/build" -G Ninja \
+                -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PREFIX" -DBUILD_TESTING=OFF \
+                -DINSTALL_PRIVATE_HEADERS=YES >> "$REPORT" 2>&1
+              cmake --build "$SRC/libdispatch/build" -j "$(nproc)" >> "$REPORT" 2>&1
+              cmake --install "$SRC/libdispatch/build" >> "$REPORT" 2>&1
+            fi
+            echo "+ cctools-port $CCTOOLS_REF" >> "$REPORT"
+            git clone -q --depth 1 --branch "$CCTOOLS_REF" https://github.com/tpoechtrager/cctools-port "$SRC/cctools-port"
+            cd "$SRC/cctools-port/cctools"
+            ./configure --prefix="$PREFIX" --target=arm-apple-darwin11 \
+              --with-libdispatch="$PREFIX" --with-libblocksruntime="$PREFIX" >> "$REPORT" 2>&1
+            make -j "$(nproc)" >> "$REPORT" 2>&1
+            make install >> "$REPORT" 2>&1
+          fi
+          ls "$PREFIX/bin" | tr '\n' ' ' >> "$REPORT"; echo >> "$REPORT"
+          echo '```' >> "$REPORT"; echo >> "$REPORT"
+
       - name: Write the shims the recipes need
         run: |
           set -euo pipefail
           SHIMS="$RUNNER_TEMP/shims"
           mkdir -p "$SHIMS"
-          LD64="$(command -v ld64.lld || command -v ld64.lld-18 || ls /usr/lib/llvm-*/bin/ld64.lld 2>/dev/null | head -1 || true)"
+          # cctools-port's ld64 first: it is the only one on Linux that writes 32-bit ARM Mach-O.
+          LD64=""
+          for candidate in "$LD64_PREFIX/bin/arm-apple-darwin11-ld" \
+                           "$(command -v ld64.lld || true)" \
+                           "$(command -v ld64.lld-18 || true)"; do
+            [ -n "$candidate" ] && [ -x "$candidate" ] && { LD64="$candidate"; break; }
+          done
           echo "LD64=$LD64" >> "$GITHUB_ENV"
           # armv6.sh speaks only to `xcrun clang` and `xcrun ld`, and asks clang for its resource dir;
           # nothing else in the recipes asks the toolchain anything, so the shim is a translation, not
@@ -298,7 +360,10 @@ jobs:
             echo "ldid: not on this image -- the Procursus source builds on Linux with libplist-dev and libssl-dev" >> "$REPORT"
           fi
           # lipo makes the fat armv6+armv7 OpenGLES.
-          echo "lipo: $(command -v llvm-lipo || command -v lipo || echo missing) -- llvm-lipo writes fat Mach-O" >> "$REPORT"
+          lipo="$(command -v arm-apple-darwin11-lipo || command -v llvm-lipo || command -v lipo || true)"
+          [ -n "$lipo" ] || lipo="$(ls "$LD64_PREFIX/bin"/*lipo 2>/dev/null | head -1 || true)"
+          echo "lipo: ${lipo:-missing} -- cctools-port's lipo writes the fat armv6+armv7 OpenGLES" >> "$REPORT"
+          echo "otool/nm/install_name_tool: $(ls "$LD64_PREFIX/bin" 2>/dev/null | grep -cE 'otool|nm|install_name_tool') from cctools-port" >> "$REPORT"
           echo '```' >> "$REPORT"
           echo >> "$REPORT"
 
