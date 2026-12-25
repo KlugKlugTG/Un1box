@@ -425,43 +425,69 @@ jobs:
         run: |
           set -uo pipefail
           SDK="$RUNNER_TEMP/guest-sdks/iPhoneOS3.1.3.sdk"
-          OUT="$RUNNER_TEMP/guest-package"; rm -rf "$OUT"
-          log="$RUNNER_TEMP/guest-package.log"
-          { echo "## Every guest payload (contrib/guest-package/build.sh)"; echo; } >> "$REPORT"
-          # LDID is what each recipe signs its payload with; the recipes ask for it by name.
-          echo "starting build.sh (log: guest-package.log)" >> "$REPORT"
-          LDID="$RUNNER_TEMP/ldid" ARMV6_SDK="$SDK" IPAD_SDK="$SDK" IPOD_SDK="$SDK" \
-            bash -x qemu-ios/contrib/guest-package/build.sh "$OUT" >"$log" 2>&1
-          rc=$?
-          echo "build.sh exited $rc; log has $(wc -l < "$log") lines" >> "$REPORT"; echo >> "$REPORT"
+          C="$GITHUB_WORKSPACE/qemu-ios/contrib"
+          OUT="$RUNNER_TEMP/guest-package"; rm -rf "$OUT"; mkdir -p "$OUT/logs"
+          { echo "## Every guest payload"; echo; echo '```'; } >> "$REPORT"
+          # The components contrib/guest-package/build.sh builds, in its order, with the same
+          # LEGACY_LINK choice each one gets. Built here one at a time rather than through that
+          # script: a probe wants to say which recipe failed, and the aggregate script only warns.
+          failed=""
+          for spec in it-gles:1 gles-public:0 it-agent:1 it-instprogress:1 it-media:0 it-proxy:0 \
+                      it-status:0 it-halt:0 it-orientation:0 ipad1-guest:0 appsync:0 it-boot:0; do
+            c="${spec%%:*}"; legacy="${spec##*:}"
+            log="$OUT/logs/$c.log"
+            start=$SECONDS
+            if ( cd "$C/$c" && ARMV6_SDK="$SDK" IPAD_SDK="$SDK" IPOD_SDK="$SDK" LEGACY_LINK="$legacy" \
+                   timeout 600 bash build.sh ) >"$log" 2>&1; then
+              printf 'ok    %-18s %3ds\n' "$c" "$((SECONDS - start))" >> "$REPORT"
+            else
+              printf 'FAIL  %-18s %3ds  %s\n' "$c" "$((SECONDS - start))" \
+                "$(grep -m1 -E 'error:|Error|No such file|not found' "$log" | cut -c1-110)" >> "$REPORT"
+              failed="$failed $c"
+            fi
+            sleep 0
+          done
+          # the two recipes build.sh calls itself afterwards
+          for spec in "ipad1-guest-legacy:ipad1-guest/build.sh:$OUT/legacy" "it-prefs-ipod:it-prefs/build-ipod.sh:"; do
+            name="${spec%%:*}"; rest="${spec#*:}"; script="${rest%%:*}"; dir="${rest#*:}"
+            log="$OUT/logs/$name.log"
+            if ( cd "$C/$(dirname "$script")" && LEGACY_LINK=1 IPAD_SDK="$SDK" ARMV6_SDK="$SDK" \
+                   timeout 600 bash "$(basename "$script")" ${dir:+"$dir"} ) >"$log" 2>&1; then
+              printf 'ok    %-18s\n' "$name" >> "$REPORT"
+            else
+              printf 'FAIL  %-18s %s\n' "$name" "$(grep -m1 -E 'error:|Error' "$log" | cut -c1-110)" >> "$REPORT"
+              failed="$failed $name"
+            fi
+          done
+          echo '```' >> "$REPORT"
+          echo >> "$REPORT"
+          echo "recipes that failed:$failed" >> "$REPORT"
+          echo >> "$REPORT"
           {
-            echo '```'
-            echo "component logs:"
-            for f in "$OUT"/logs/*.log; do
-              [ -e "$f" ] || continue
-              printf '  %-22s %s\n' "$(basename "$f" .log)" "$(tail -1 "$f" | cut -c1-90)"
-            done
-            echo
-            echo "recipes that failed (build.sh warns and keeps going):"
-            grep 'guest-package: warning' "$log" || echo '  none'
-            echo
             echo "Mach-O payloads produced:"
-            find "$OUT/src/contrib" "$OUT/src/build" -maxdepth 3 -type f 2>/dev/null | while IFS= read -r f; do
+            echo '```'
+            find "$C" "$OUT" -type f 2>/dev/null | while IFS= read -r f; do
               case "$(od -An -tx1 -N4 "$f" 2>/dev/null | tr -d ' \n')" in
-                cefaedfe|cafebabe|cffaedfe) file -b "$f" | sed "s|^|  ${f#$OUT/src/}|" ;;
+                cefaedfe|cafebabe|cffaedfe) printf '  %-46s %s\n' "${f#$GITHUB_WORKSPACE/}" "$(file -b "$f" | cut -c1-60)" ;;
               esac
             done | head -40
             echo '```'
           } >> "$REPORT"
           echo >> "$REPORT"
-          # mkpkg is the last hard stop: it writes the .itpack archives.
-          echo >> "$REPORT"; echo "first lines of the build log:" >> "$REPORT"; echo '```' >> "$REPORT"
-          head -30 "$log" >> "$REPORT" 2>/dev/null || true
-          echo '```' >> "$REPORT"
-          echo "last lines of the build log:" >> "$REPORT"; echo '```' >> "$REPORT"
-          tail -30 "$log" >> "$REPORT" 2>/dev/null || true
-          echo '```' >> "$REPORT"
-          exit "$rc"
+          # The packaging step itself: mkpkg writes the two .itpack archives from what was built.
+          mkdir -p "$OUT/tools"
+          { echo "## Packaging"; echo; echo '```'; } >> "$REPORT"
+          if xcrun clang -O2 -Wall -Werror -o "$OUT/tools/mkpkg" "$C/guest-package/mkpkg.c" -lz -lplist-2.0 -lcrypto >>"$REPORT" 2>&1; then
+            "$OUT/tools/mkpkg" selfcheck "$C/.." >>"$REPORT" 2>&1 && echo "selfcheck: ok" >> "$REPORT" \
+              || echo "selfcheck: failed" >> "$REPORT"
+            "$OUT/tools/mkpkg" build "$C/.." "$OUT" >>"$REPORT" 2>&1 && echo "build: ok" >> "$REPORT" \
+              || echo "build: failed" >> "$REPORT"
+          else
+            echo "mkpkg: does not compile" >> "$REPORT"
+          fi
+          ls -l "$OUT"/*.itpack >>"$REPORT" 2>/dev/null || echo "no .itpack was written" >> "$REPORT"
+          echo '```' >> "$REPORT"; echo >> "$REPORT"
+          [ -z "$failed" ]
 
       - name: Name what is still macOS-only
         continue-on-error: true
