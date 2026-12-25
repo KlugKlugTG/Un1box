@@ -25,6 +25,10 @@
 //! the patched libmis is seen at all. The daemon that comes with them (io.pangu.axe.untether,
 //! com.evad3rs.evasi0n7.untether) runs once at each boot, as on a real unit.
 //!
+//! For now only the dyld pair lands (libmis and the marker): a 7.1.2 image that took all five pieces stopped before
+//! iOS started, and the two that touch every process before anything else runs are the ones to rule in or out first.
+//! The XPC injection and the daemon are [`UNTETHER_HELD_BACK`].
+//!
 //! Cydia's default sources are seeded as its own migration reads them (/var/lib/cydia/metadata.plist, Version 1, so
 //! its first launch adds none of its own): BigBoss, and ModMyi and ZodTTD at the archives SaurikIT serves them from
 //! now, where Cydia 1.1.30 would add hosts that no longer answer and each refresh would fail on them.
@@ -88,6 +92,13 @@ pub const UNTETHER_OVERLAYS: [&str; 3] = [
     XPCD,
     "System/Library/Caches/com.apple.dyld/enable-dylibs-to-override-cache",
 ];
+/// What of the untether is installed at the moment: its signature library and the marker that makes dyld read the
+/// file. The other two files exist for the reason its daemon does — getting the patcher inside a running amfid — and
+/// they wait until an image boots with these two (see the module's note). Turning them back on is this list.
+pub const UNTETHER_INSTALLS: [&str; 2] =
+    ["usr/lib/libmis.dylib", "System/Library/Caches/com.apple.dyld/enable-dylibs-to-override-cache"];
+/// The rest of the archive: the xpcd cache every XPC service would load, and the daemon that runs at each boot.
+pub const UNTETHER_HELD_BACK: [&str; 2] = [XPCD, "the untether daemon and its job"];
 pub const NAME: &str = FILES[0].0;
 pub const NO_STASH: &str = ".cydia_no_stash";
 pub const METADATA: &str = "private/var/lib/cydia/metadata.plist";
@@ -313,6 +324,7 @@ fn find(hay: &[u8], needle: &[u8]) -> Option<usize> {
 }
 
 /// A tar member as extracted: its volume path, type, mode, link target and data.
+#[derive(Clone)]
 struct Member {
     path: String,
     kind: tar::EntryType,
@@ -437,7 +449,11 @@ pub fn install_cydia(system: &mut Editor, bootstrap: &Path, product_type: &str) 
     for (index, path) in &packages {
         let overlay = untether == Some(*index);
         let members = read_tar(path)?;
-        let members = if overlay { untether_members(members, product_type.starts_with("iPod")) } else { members };
+        let members = if overlay {
+            untether_installed(untether_members(members, product_type.starts_with("iPod")))
+        } else {
+            members
+        };
         for m in &members {
             if !m.path.is_empty() && !excluded(&m.path) {
                 entries.push(m.path.clone());
@@ -536,6 +552,15 @@ fn untether_members(members: Vec<Member>, ipod: bool) -> Vec<Member> {
         .into_iter()
         .filter(|m| m.path != skip)
         .map(|m| if m.path == keep { Member { path: XPCD.to_string(), ..m } } else { m })
+        .collect()
+}
+
+/// What of the untether lands: [`UNTETHER_INSTALLS`], and the folders those files are put in (the extraction makes a
+/// folder only where there is none, so a folder member is cheap and the files under them are made by hand).
+fn untether_installed(members: Vec<Member>) -> Vec<Member> {
+    members
+        .into_iter()
+        .filter(|m| UNTETHER_INSTALLS.contains(&m.path.as_str()) || m.kind == tar::EntryType::Directory)
         .collect()
 }
 
@@ -870,44 +895,64 @@ mod tests {
         assert_eq!(std::fs::read_dir(&dir.0).unwrap().count(), 0, "nothing is left in the cache");
     }
 
-    /// 7.x takes the era's untether: Pangu's axe from 7.1, evasi0n7's on 7.0, its libmis and xpcd cache written over
-    /// the firmware's own, and neither on 6.x or 8.x.
+    /// 7.x takes the era's untether, and for now only its dyld pair: the patched signature library over the
+    /// firmware's own and the marker that makes dyld read it. Nothing of its daemon or its XPC injection yet.
     #[test]
     fn the_untether_is_the_era_own() {
         let dir = TempDir::new("untether");
         let archive = bootstrap_in(&dir.0);
-        for (version, program, job) in [
-            ("7.1.2", "panguaxe", "System/Library/LaunchDaemons/panguaxe.plist"),
-            ("7.0.4", "evasi0n7", "System/Library/LaunchDaemons/evasi0n7-untether.plist"),
-        ] {
+        for (version, program) in [("7.1.2", "panguaxe"), ("7.0.4", "evasi0n7")] {
             let (_s, mut ed) = Scratch::new("untether");
             firmware(&mut ed, None, Some(version));
             let r = install_cydia(&mut ed, &archive, "iPhone3,1").unwrap();
-            assert_eq!(ed.read(program).unwrap(), program.as_bytes(), "{version} runs its own {program}");
             assert_eq!(ed.read("usr/lib/libmis.dylib").unwrap(), program.as_bytes(), "{version}: libmis is the patched one");
-            assert_eq!(ed.read(XPCD).unwrap(), b"xpcd phone", "{version}: the iPhone's xpcd cache");
-            assert!(!ed.exists(XPCD_IPOD), "{version}: the iPod's is not left beside it");
             assert!(ed.exists(UNTETHER_OVERLAYS[2]), "{version}: dyld is told to read the file");
-            assert!(ed.exists(job), "{version}: its daemon runs at boot");
-            for rel in [program, "usr/lib/libmis.dylib", XPCD] {
+            assert_eq!(ed.read(XPCD).unwrap(), b"stock xpcd", "{version}: the XPC injection waits");
+            for rel in ["usr/lib/libmis.dylib", UNTETHER_OVERLAYS[2]] {
                 assert!(r.root.iter().any(|p| p == rel), "{version}: {rel} is root's");
+            }
+            for held in [program, "System/Library/LaunchDaemons/panguaxe.plist", "System/Library/LaunchDaemons/evasi0n7-untether.plist"] {
+                assert!(!ed.exists(held), "{version}: {held} is held back");
             }
             assert!(r.line.contains("for the untether"), "{}", r.line);
         }
-        // an iPod takes its own smaller cache, under the name launchd looks for
-        let (_s, mut ed) = Scratch::new("untether-ipod");
-        firmware(&mut ed, None, Some("7.1.2"));
-        install_cydia(&mut ed, &archive, "iPod4,1").unwrap();
-        assert_eq!(ed.read(XPCD).unwrap(), b"xpcd ipod", "the iPod's xpcd cache");
-        assert!(!ed.exists(XPCD_IPOD), "and only under that name");
         // no untether where it would be another era's
         for version in ["6.1.6", "8.4.1"] {
             let (_s, mut ed) = Scratch::new("untether-none");
             firmware(&mut ed, None, Some(version));
             let r = install_cydia(&mut ed, &archive, "iPhone3,1").unwrap();
-            assert!(!ed.exists("panguaxe") && !ed.exists("evasi0n7"), "{version} takes no untether");
             assert_eq!(ed.read("usr/lib/libmis.dylib").unwrap(), b"stock libmis", "{version}: the firmware's own stays");
+            assert!(!ed.exists(UNTETHER_OVERLAYS[2]), "{version}: no marker either");
             assert!(!r.line.contains("for the untether"), "{version}: {}", r.line);
+        }
+    }
+
+    /// The archive carries one xpcd cache per family; a device takes its own, under the name launchd looks for.
+    #[test]
+    fn the_untether_takes_its_familys_cache() {
+        let dir = TempDir::new("untether-members");
+        bootstrap_in(&dir.0);
+        let members = read_tar(&dir.0.join("panguaxe.tar")).unwrap();
+        for (ipod, bytes) in [(false, &b"xpcd phone"[..]), (true, &b"xpcd ipod"[..])] {
+            let taken = untether_members(members.clone(), ipod);
+            assert!(!taken.iter().any(|m| m.path == XPCD_IPOD), "{ipod}: the iPod's own name is never left");
+            let cache = taken.iter().find(|m| m.path == XPCD).expect("the cache launchd looks for");
+            assert_eq!(cache.data, bytes, "{ipod}: and it is this family's");
+        }
+    }
+
+    /// What lands now is the dyld pair: the library and the marker, and nothing of the daemon or the XPC injection.
+    #[test]
+    fn the_untether_installs_its_dyld_pair() {
+        let dir = TempDir::new("untether-installed");
+        bootstrap_in(&dir.0);
+        let members = read_tar(&dir.0.join("panguaxe.tar")).unwrap();
+        let names: Vec<String> = untether_installed(untether_members(members, false)).into_iter().map(|m| m.path).collect();
+        for installed in UNTETHER_INSTALLS {
+            assert!(names.iter().any(|n| n == installed), "{installed} lands");
+        }
+        for held in ["panguaxe", XPCD, "System/Library/LaunchDaemons/panguaxe.plist"] {
+            assert!(!names.iter().any(|n| n == held), "{held} is held back");
         }
     }
 
