@@ -940,12 +940,27 @@ jobs:
           # refuses to unpack anything else.
           OPENSSL_SHA256: 23c666d0edf20f14249b3d8f0368acaee9ab585b09e1de82107c66e1f3ec9533
         run: |
-          set -euo pipefail
           PREFIX="$GITHUB_WORKSPACE/Android/build/openssl/$OPENSSL_VERSION/arm64-v8a"
           if [ -f "$PREFIX/lib/libssl.a" ] && [ -f "$PREFIX/lib/libcrypto.a" ]; then
             echo "OpenSSL $OPENSSL_VERSION already at $PREFIX"
           else
-            ANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" ./Android/scripts/build-openssl-android.sh arm64-v8a
+            # The step's own output is not reachable from where this was written, so a failure says why as annotations.
+            set +e
+            ANDROID_NDK_ROOT="$ANDROID_NDK_ROOT" ./Android/scripts/build-openssl-android.sh arm64-v8a \
+              > "$RUNNER_TEMP/openssl.out" 2> "$RUNNER_TEMP/openssl.err"
+            code=$?
+            if [ $code -ne 0 ]; then
+              echo "::error::build-openssl-android.sh exited $code"
+              tail -6 "$RUNNER_TEMP/openssl.err" | while IFS= read -r line; do
+                echo "::error::${line:0:300}"
+              done
+              for log in "$GITHUB_WORKSPACE"/Android/build/openssl/*/*.log; do
+                [ -f "$log" ] || continue
+                tail -4 "$log" | while IFS= read -r line; do echo "::error::$(basename "$log"): ${line:0:280}"; done
+              done
+              exit $code
+            fi
+            tail -3 "$RUNNER_TEMP/openssl.out"
           fi
           echo "LT_NETWORK_DEPS=$PREFIX" >> "$GITHUB_ENV"
 
