@@ -45,7 +45,7 @@ on:
           recipe: the long run, and the one that says whether anything besides mkpkg still needs macOS
         type: choice
         options: ["false", "true"]
-        default: "false"
+        default: "true"
       cctools_ref:
         description: >-
           cctools-port branch, tag or commit to build ld64 from (it is the only linker that writes
@@ -75,7 +75,9 @@ jobs:
       ENGINE_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.engine_ref || '7d0501f050b1e6ae69ffafc75b477335347eb567' }}
       RECIPE: ${{ github.event_name == 'workflow_dispatch' && inputs.recipe || 'it-status' }}
       CCTOOLS_REF: ${{ github.event_name == 'workflow_dispatch' && inputs.cctools_ref || 'master' }}
-      FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.full || 'false' }}
+      # A dispatch says what it wants; a pull-request run is already the long one, so it defaults to
+      # the whole build (this workflow only ever triggers on changes to itself).
+      FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.full || 'true' }}
       GH_TOKEN: ${{ github.token }}
 
     steps:
