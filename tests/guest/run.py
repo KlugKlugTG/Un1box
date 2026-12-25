@@ -100,15 +100,20 @@ def listing():
     require(files.index('\\"names\\":[') < files.index('\\"entries\\":['), "entries are written before names")
 
 
-@check("a page over the running guest does not pass its taps through")
+@check("a page over the running guest does not pass its taps through, nor swallow its own")
 def touches():
     ios6 = read(ANDROID / "Ios6.kt")
-    require("fun Modifier.blocksGuestTouches()" in ios6, "there is nothing to stop a page's taps reaching the display")
-    require("change.consume()" in ios6, "the page lets the event go unhandled: the view behind it gets the tap")
-    page = ios6.split("internal fun Ios6Page", 1)
-    require(len(page) == 2, "Ios6.kt has no Ios6Page")
-    require(".blocksGuestTouches()" in page[1].split("internal fun Ios6WallpaperPage", 1)[0],
-            "the page does not use it, so opening Control guest still presses things inside iOS")
+    display = read(ANDROID / "GuestDisplay.kt")
+    surface = read(ANDROID / "WorkerGuestSurface.kt")
+    main = read(ANDROID / "MainActivity.kt")
+    # A consuming ancestor sat in the same event path as the page's own rows, and every page stopped
+    # answering: the guard has to live on the display, not on the page.
+    require("blocksGuestTouches" not in ios6.replace("This used to be a pointerInput", ""),
+            "the page consumes its own taps again: nothing inside it can be pressed")
+    require("var inputBlocked" in display, "the display does not know when a page is over it")
+    require("if (inputBlocked)" in display, "a touch a page leaves behind still reaches iOS")
+    require("inputBlocked = inputBlocked" in surface, "the surface never passes the flag down to the display")
+    require("inputBlocked = pageOpen" in main, "nothing tells the display that a page is open")
 
 
 @check("a folder is what the device will list, and an unknown size is not zero")

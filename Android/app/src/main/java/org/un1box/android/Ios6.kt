@@ -195,31 +195,23 @@ internal fun Modifier.ios6CellLacquer(shape: Shape = RoundedCornerShape(10.dp), 
 @Composable
 internal fun Ios6Page(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val dark = Ios6.isDark()
-    Box(modifier.fillMaxSize().ios6Pinstripe(dark).blocksGuestTouches()) {
+    Box(modifier.fillMaxSize().ios6Pinstripe(dark)) {
         content()
         Ios6StatusStrip()
     }
 }
 
-/**
- * Swallows every touch that reached this page without being used by one of its own controls.
+/*
+ * A touch a page leaves over the guest's display is swallowed by the display, not by the page.
  *
- * The guest's display is a SurfaceView behind the Compose view. A page drawn over it that leaves a
- * touch unhandled -- the gap between two cards, the strip under the navigation bar -- has its event
- * returned unhandled, and the view group passes it on to the sibling behind: the guest gets the tap.
- * That is how opening a page over a running device still pressed things inside iOS. Consuming what
- * is left, after the page's own children have had it, ends the event here.
+ * This used to be a pointerInput on the page itself, consuming whatever its children had not used. It
+ * did stop the tap reaching iOS -- and it also took the page's own taps with it: a consuming ancestor
+ * sits in the same event path as the rows under it, and every page (Settings, the device list, the iOS
+ * version list) stopped answering. The page's own controls have to see their events untouched, so the
+ * guard moved to the other side of the seam: GuestDisplay drops a touch while GuestHost.pageOpen says
+ * a page or a sheet is over it (WorkerGuestSurface's inputBlocked). That is where the leak happened in
+ * the first place -- the Compose view handing an unhandled event to the sibling View behind it.
  */
-internal fun Modifier.blocksGuestTouches(): Modifier = this.pointerInput(Unit) {
-    awaitPointerEventScope {
-        while (true) {
-            val event = awaitPointerEvent()
-            for (change in event.changes) {
-                change.consume()
-            }
-        }
-    }
-}
 
 /** The home screen's wallpaper instead of a table page. */
 @Composable

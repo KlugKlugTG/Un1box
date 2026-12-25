@@ -459,6 +459,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                         onCreated = { displayView = it },
                         onReleased = { view -> if (displayView === view) displayView = null },
                         keepScreenOn = active && status in listOf("starting", "running", "stopping"),
+                        // A page or a sheet over the guest owns its touches: what it leaves unhandled is
+                        // swallowed by the display instead of reaching iOS (see GuestDisplay.inputBlocked).
+                        inputBlocked = pageOpen,
                         modifier = modifier.background(Color.Black).testTag("guest_display"))
                 } }
                 val snackbar = remember { SnackbarHostState() }
