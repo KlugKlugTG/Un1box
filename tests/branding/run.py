@@ -99,8 +99,11 @@ def the_native_library_is_built_loaded_and_named_for_the_package():
     require(library is not None, "the app loads no native library")
     name = library.group(1)
     require(name == "un1box_jni", f'the app loads "{name}"')
-    require(f"add_library({name} SHARED {name}.cpp)" in cmake,
-            f"CMake does not build {name} from {name}.cpp")
+    # The library may carry more than its main file (network_jni.cpp is one), but it must be built from it.
+    built = re.search(rf"add_library\({name} SHARED ([^)]*)\)", cmake)
+    require(built is not None, f"CMake does not build {name} at all")
+    require(f"{name}.cpp" in built.group(1).split(),
+            f"CMake does not build {name} from {name}.cpp: {built.group(1).strip()}")
     expected = "Java_" + PACKAGE.replace(".", "_") + "_"
     require(f"Java_org_un1box_android_" in cpp, "the JNI entry points are not named for the app's package")
     require("Java_org_lighttouch_android_" not in cpp,

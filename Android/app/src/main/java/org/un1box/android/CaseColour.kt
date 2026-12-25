@@ -48,9 +48,11 @@ internal fun homeOrnament(colour: CaseColour): HomeOrnament {
     val well = if (pale) listOf(lerp(face, Color.White, 0.45f), lerp(face, Color.Black, 0.18f))
                else listOf(lerp(face, Color.White, 0.20f), lerp(face, Color.Black, 0.62f))
     val glyph = if (pale) Color(0xFF7E8087) else Color(0xFFC9CBD1)
-    // A sweep gradient has to come back where it started, or the ring shows a seam where it closes.
+    // A sweep gradient has to come back where it started, or the ring shows a seam where it closes -- and with three
+    // stops a polished chamfer reads as a flat band, so the case's metal is drawn out to five, as the skins' own ring is.
     val metal = colour.rim.ifEmpty { listOf(lerp(face, Color.White, 0.5f), face, lerp(face, Color.Black, 0.5f)) }
-    return HomeOrnament(well, metal + metal.first(), glyph)
+    val ring = listOf(metal[0], lerp(metal[0], metal[1], 0.5f), metal[1], lerp(metal[1], metal[2], 0.5f), metal[2])
+    return HomeOrnament(well, ring + ring.first(), glyph)
 }
 
 /**

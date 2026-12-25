@@ -82,10 +82,12 @@ class HomeOrnamentTest {
 
     @Test fun aColouredCaseLeavesTheFrontGlassBlack() {
         // The 2G, 3G, 3GS, the iPads and the iPods were only ever sold with a black front: a red case belongs on the
-        // band and the sides, not over the glass.
+        // band and the sides, not over the glass. Each skin keeps the front it was drawn with, which is black glass
+        // but not always the same black.
         for (skin in skins.filter { !it.lightFront }) {
-            assertEquals("a coloured case repainted the front glass", Color(0xFF070708),
-                skin.withCase(CaseColour.RED).front)
+            val front = skin.withCase(CaseColour.RED).front
+            assertEquals("a coloured case repainted a front glass", skin.front, front)
+            assertTrue("a coloured case left the front glass light", lightness(front) < 0.2f)
         }
     }
 
