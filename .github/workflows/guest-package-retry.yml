@@ -6,6 +6,10 @@ name: Retry the guest build while the macOS pool is short
 # by Runner of type hosted even after multiple attempts". That job never ran a single step, so asking
 # for another machine costs nothing but queue position -- which is exactly what this workflow does.
 # A run that failed inside the build is left alone.
+#
+# Note which conclusion GitHub reports for the capacity case: not `failure` but `cancelled`. A job that
+# never acquired a machine is cancelled, and with it the run, which is why the job below accepts both --
+# gating on `failure` alone made this workflow skip exactly the case it exists for.
 on:
   workflow_run:
     workflows: ["Build iOS guest packages"]
@@ -30,7 +34,9 @@ jobs:
     name: Ask for another macOS machine
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 10)
+      ((github.event.workflow_run.conclusion == 'failure' ||
+        github.event.workflow_run.conclusion == 'cancelled') &&
+       github.event.workflow_run.run_attempt < 10)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -43,6 +49,11 @@ jobs:
           set -euo pipefail
           if [ -z "$RUN_ID" ]; then
             echo "nothing to retry"
+            exit 0
+          fi
+          conclusion="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.conclusion')"
+          if [ "$conclusion" != "failure" ] && [ "$conclusion" != "cancelled" ]; then
+            echo "run $RUN_ID concluded '$conclusion'; nothing to retry"
             exit 0
           fi
           repo="$GITHUB_REPOSITORY"

@@ -8,16 +8,28 @@ working), reads only the arguments the name table sends, frees the records with
 the context, answers GL_VERTEX_ARRAY_BINDING_OES, and agrees with vao.c on
 GLESVao's layout.
 
+0021 is checked the same way: the occlusion query ids 634-641 are dispatched on
+every host rather than only where the host has the entry points, the header reaches
+no gl* call at all with GLES_QUERY_HARDWARE 0 (the ANGLE and EAGL builds, which
+have no such functions to reach), the context releases its query table on every
+host, and queries.c restates GLESQuery's layout correctly.
+
 Each check raises with one sentence when it fails, and returns a short note when
 it passes.
 """
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PATCHES = ROOT / "ci" / "engine-patches"
 TEST = ROOT / "tests" / "gles" / "vao.c"
+QUERY_TEST = ROOT / "tests" / "gles" / "queries.c"
 BRIDGE = "hw/arm/gles-host.c"
+QUERY_HEADER = "hw/arm/gles-queries.h"
+CLEANUP = "hw/arm/gles-host-context-cleanup.c.inc"
+QUERY_DISPATCH = re.compile(r"slot\s*>=\s*634\s*&&\s*slot\s*<=\s*641")
 
 # The four entry points in both spellings: the id the guest calls, its GLES_ID
 # macro, its name in gles-names.h, and how many arguments the table sends.
@@ -50,6 +62,7 @@ def patch_with(marker):
 
 
 VAO_PATCH = patch_with("GLES_ID_glBindVertexArrayEXT")
+QUERY_PATCH = patch_with("gles_query_call")
 
 
 def read(relative):
@@ -198,23 +211,116 @@ def the_binding_query_is_answered():
     return "counted for the query, and answered with gh.vao_bound"
 
 
+FIELD = re.compile(r"([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*(?:,|;)")
+
+
+def typedef_fields(text, name):
+    """The field names of `typedef struct [tag] { ... } NAME;`, either spelling of the tag."""
+    match = re.search(r"typedef struct (?:\w+ )?\{([^{}]*)\}\s*" + name + r";", text)
+    if not match:
+        raise AssertionError(f"no {name} in source")
+    return sorted(set(FIELD.findall(match.group(1))))
+
+
 def the_test_restates_the_record_the_engine_declares():
     """vao.c needs GLESVao's layout before the slice arrives, so it must match the engine's."""
     bridge = read_engine_bridge()
     if bridge is None:
         return "skipped: no engine checkout"
-    field = re.compile(r"([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*(?:,|;)")
-
-    def fields(text, name):
-        match = re.search(r"typedef struct " + name + r" \{([^{}]*)\}\s*" + name + r";", text)
-        if not match:
-            raise AssertionError(f"no {name} in source")
-        return sorted(set(field.findall(match.group(1))))
-
-    declared, restated = fields(bridge, "GLESVao"), fields(TEST.read_text(errors="ignore"), "GLESVao")
+    declared = typedef_fields(bridge, "GLESVao")
+    restated = typedef_fields(TEST.read_text(errors="ignore"), "GLESVao")
     if declared != restated:
         raise AssertionError(f"GLESVao in tests/gles/vao.c is {restated}, engine declares {declared}")
     return "GLESVao matches the engine's declaration"
+
+
+def the_query_test_restates_the_record_the_engine_declares():
+    """queries.c holds GLESQuery too: a field the engine adds is a slice that no longer compiles."""
+    bridge = read_engine_bridge()
+    if bridge is None:
+        return "skipped: no engine checkout"
+    declared = typedef_fields(bridge, "GLESQuery")
+    restated = typedef_fields(QUERY_TEST.read_text(errors="ignore"), "GLESQuery")
+    if declared != restated:
+        raise AssertionError(f"GLESQuery in tests/gles/queries.c is {restated}, engine declares {declared}")
+    return "GLESQuery matches the engine's declaration"
+
+
+def queries_are_dispatched_on_every_host():
+    """Ids 634-641 must leave gles_es2_call() through gles_query_call() on ANGLE and EAGL too.
+
+    The dispatch used to sit behind `#if !defined(GLES_HOST_EAGL) && !defined(GLES_HOST_ANGLE)`,
+    which is every host the guest actually runs on: the guest's glGenQueries fell through to
+    the unhandled-slot warning and answered 0."""
+    bridge = read_engine_bridge()
+    if bridge is None:
+        return "skipped: no engine checkout"
+    lines = bridge.splitlines()
+    hits = [number for number, line in enumerate(lines) if QUERY_DISPATCH.search(line)]
+    if len(hits) != 1:
+        raise AssertionError(f"{BRIDGE} dispatches ids 634-641 {len(hits)} times, wanted once")
+    above = lines[max(0, hits[0] - 3):hits[0]]
+    guard = next((line.strip() for line in reversed(above) if line.lstrip().startswith("#if")), None)
+    if guard:
+        raise AssertionError(f"the query dispatch at {BRIDGE}:{hits[0] + 1} is behind `{guard}`")
+    for value in (0, 1):
+        if f"#define GLES_QUERY_HARDWARE {value}" not in bridge:
+            raise AssertionError(f"{BRIDGE} never sets GLES_QUERY_HARDWARE to {value}")
+    return "634-641 are dispatched on every host, with the host's own queries or without"
+
+
+def the_software_build_reaches_no_host_entry_point():
+    """With GLES_QUERY_HARDWARE 0 the header must reach no gl* call at all.
+
+    ANGLE runs an ES1 context and EAGL is the guest's own ES 1.1 context: neither
+    has glGenQueries, and a call would land on a NULL slot rather than fail. So the
+    check is the preprocessed text, not a summary: nothing named glSomething may
+    survive into that build."""
+    if ENGINE_TREE is None:
+        return "skipped: no engine checkout"
+    header = ENGINE_TREE / QUERY_HEADER
+    if not header.is_file():
+        raise AssertionError(f"engine/{QUERY_HEADER} is missing")
+    compiler = shutil.which("cc") or shutil.which("gcc")
+    if not compiler:
+        return "skipped: no C compiler to preprocess with"
+    named = {}
+    for value in (0, 1):
+        run = subprocess.run([compiler, "-E", "-P", "-x", "c", f"-DGLES_QUERY_HARDWARE={value}",
+                              str(header)], capture_output=True, text=True)
+        if run.returncode:
+            raise AssertionError(f"preprocessing {QUERY_HEADER} with GLES_QUERY_HARDWARE={value} failed: "
+                                 + run.stderr.strip()[:300])
+        named[value] = set(re.findall(r"\bgl[A-Z]\w*", run.stdout))
+    if named[0]:
+        raise AssertionError("with no host queries the header still names "
+                             + ", ".join(sorted(named[0])))
+    wanted = {"glGenQueries", "glDeleteQueries", "glBeginQuery", "glEndQuery",
+              "glGetQueryiv", "glGetQueryObjectuiv", "glGetError"}
+    missing = wanted - named[1]
+    if missing:
+        raise AssertionError("where the host has queries the header never uses "
+                             + ", ".join(sorted(missing)))
+    return f"0 names nothing; 1 uses the {len(wanted)} entry points a counting host offers"
+
+
+def the_context_releases_the_queries_on_every_host():
+    """The query table is freed with the context; a guard here would leak it on ANGLE and EAGL."""
+    if ENGINE_TREE is None:
+        return "skipped: no engine checkout"
+    path = ENGINE_TREE / CLEANUP
+    if not path.is_file():
+        raise AssertionError(f"engine/{CLEANUP} is missing")
+    lines = path.read_text(errors="ignore").splitlines()
+    hits = [number for number, line in enumerate(lines) if "gles_queries_free(state);" in line]
+    if len(hits) != 1:
+        raise AssertionError(f"{CLEANUP} calls gles_queries_free {len(hits)} times, wanted once")
+    guard = next((line.strip() for line in reversed(lines[max(0, hits[0] - 3):hits[0]])
+                  if line.lstrip().startswith("#if")), None)
+    if guard:
+        raise AssertionError(f"the call at {CLEANUP}:{hits[0] + 1} is behind `{guard}`: "
+                             f"the other hosts would leave the table behind")
+    return "the context frees its queries wherever it runs"
 
 
 CHECKS = [
@@ -227,4 +333,9 @@ CHECKS = [
     ("engine: the records are released with the context", the_records_are_released_with_the_context),
     ("engine: glGet(GL_VERTEX_ARRAY_BINDING_OES) answers the bound name", the_binding_query_is_answered),
     ("test: GLESVao matches the engine's declaration", the_test_restates_the_record_the_engine_declares),
+    ("engine: the query ids are dispatched on every host", queries_are_dispatched_on_every_host),
+    ("engine: without host queries the header names no gl* entry point",
+     the_software_build_reaches_no_host_entry_point),
+    ("engine: the context releases its queries on every host", the_context_releases_the_queries_on_every_host),
+    ("test: GLESQuery matches the engine's declaration", the_query_test_restates_the_record_the_engine_declares),
 ]
