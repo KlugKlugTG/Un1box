@@ -1,0 +1,261 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Un1box <ci@un1box>
+Date: Tue, 22 Dec 2026 12:00:00 +0000
+Subject: [PATCH] engine: occlusion queries wherever the host cannot run them
+
+---
+ hw/arm/gles-host-context-cleanup.c.inc |  2 --
+ hw/arm/gles-host.c                     | 12 +++++--
+ hw/arm/gles-queries.h                  | 66 +++++++++++++++++++++++++++++++---
+ 3 files changed, 71 insertions(+), 9 deletions(-)
+
+diff --git a/hw/arm/gles-host-context-cleanup.c.inc b/hw/arm/gles-host-context-cleanup.c.inc
+index 690636e..57d5521 100644
+--- a/hw/arm/gles-host-context-cleanup.c.inc
++++ b/hw/arm/gles-host-context-cleanup.c.inc
+@@ -15,9 +15,7 @@ static void gles_context_delete_objects(GLESHost *state)
+ #else
+     CGLSetCurrentContext(state->cgl);
+ #endif
+-#if !defined(GLES_HOST_EAGL) && !defined(GLES_HOST_ANGLE)
+     gles_queries_free(state);
+-#endif
+     glDeleteFramebuffersEXT(1, &state->fbo);
+     if (state->fbo_color) glDeleteFramebuffersEXT(1, &state->fbo_color);
+     if (state->sync_fbo) glDeleteFramebuffersEXT(1, &state->sync_fbo);
+diff --git a/hw/arm/gles-host.c b/hw/arm/gles-host.c
+index dad9822..8954e3a 100644
+--- a/hw/arm/gles-host.c
++++ b/hw/arm/gles-host.c
+@@ -9727,9 +9727,17 @@ static bool gles_program_uniform(CPUState *cpu, uint32_t slot, uint32_t argc,
+     return true;
+ }
+ 
++/* Occlusion queries on every host. The GPU does them where it can (desktop GL, platform GLES 2/3); where it cannot,
++ * the bridge answers them itself -- ANGLE runs an ES1 context, which has neither the core entry points nor the
++ * extension, and EAGL's context is the guest's own. Without this an ES2 guest on an ANGLE host got
++ * `UNHANDLED glGenQueries (id 634) -- returning 0`: names of 0, no results, and apps that cull with them either draw
++ * everything or crash on the null the bridge handed back. */
+ #if !defined(GLES_HOST_EAGL) && !defined(GLES_HOST_ANGLE)
+-#include "gles-queries.h"
++#define GLES_QUERY_HARDWARE 1
++#else
++#define GLES_QUERY_HARDWARE 0
+ #endif
++#include "gles-queries.h"
+ 
+ /* EXT_debug_label (877-878) and EXT_debug_marker (879-881): iOS 10 frameworks
+  * and Unity/GLKit apps call these unconditionally without checking
+@@ -9775,9 +9783,7 @@ static bool gles_es2_call(CPUState *cpu, uint32_t slot, uint32_t argc,
+     g_autofree void *v = NULL;
+     uint32_t i, a[10] = { 0 };
+ 
+-#if !defined(GLES_HOST_EAGL) && !defined(GLES_HOST_ANGLE)
+     if (slot >= 634 && slot <= 641) { *r = gles_query_call(cpu,slot,ga); return true; }
+-#endif
+     if (gles_program_uniform(cpu, slot, argc, ga, r)) {
+         return true;
+     }
+diff --git a/hw/arm/gles-queries.h b/hw/arm/gles-queries.h
+index bddf32c..7ad2b96 100644
+--- a/hw/arm/gles-queries.h
++++ b/hw/arm/gles-queries.h
+@@ -1,4 +1,23 @@
+-/* Context-local ES occlusion queries backed by desktop GPU sample queries. */
++/* Context-local ES occlusion queries.
++
++ * Where the host has the entry points the GPU counts the samples; where it does not (EAGL's ES1 headers, and ANGLE,
++ * which runs an ES1 context) the bridge answers instead and GLES_QUERY_HARDWARE is 0. The enums still have to exist in
++ * both worlds: iOS 10's ES1 glext.h predates ARB_occlusion_query2, so spell them out when the host does not. */
++#ifndef GL_SAMPLES_PASSED
++#define GL_SAMPLES_PASSED 0x8914
++#endif
++#ifndef GL_CURRENT_QUERY
++#define GL_CURRENT_QUERY 0x8865
++#endif
++#ifndef GL_QUERY_COUNTER_BITS
++#define GL_QUERY_COUNTER_BITS 0x8864
++#endif
++#ifndef GL_QUERY_RESULT
++#define GL_QUERY_RESULT 0x8866
++#endif
++#ifndef GL_QUERY_RESULT_AVAILABLE
++#define GL_QUERY_RESULT_AVAILABLE 0x8867
++#endif
+ static bool gles_query_boolean(GLenum target)
+ {
+     return target == 0x8c2f || target == 0x8d6a;
+@@ -7,6 +26,7 @@ static bool gles_query_target(GLenum target)
+ {
+     return gles_query_boolean(target) || target == GL_SAMPLES_PASSED;
+ }
++#if GLES_QUERY_HARDWARE
+ static GLuint gles_query_combine(GLESQuery *query, GLuint value)
+ {
+     return gles_query_boolean(query->target)
+@@ -14,6 +34,7 @@ static GLuint gles_query_combine(GLESQuery *query, GLuint value)
+                : (GLuint)MIN((uint64_t)value + query->partial,
+                              (uint64_t)UINT32_MAX);
+ }
++#endif
+ static GLESQuery *gles_query_active(void)
+ {
+     return gh.deleted_query ? gh.deleted_query
+@@ -25,6 +46,7 @@ static GLESQuery *gles_query_active(void)
+  * its GPU work around those operations, preserving the accumulated result. */
+ static void gles_query_pause(void)
+ {
++#if GLES_QUERY_HARDWARE
+     GLESQuery *q = gles_query_active();
+     if (q) {
+         GLuint value = 0;
+@@ -32,12 +54,15 @@ static void gles_query_pause(void)
+         glGetQueryObjectuiv(q->host, GL_QUERY_RESULT, &value);
+         q->partial = gles_query_combine(q, value);
+     }
++#endif
+ }
+ static void gles_query_resume(void)
+ {
++#if GLES_QUERY_HARDWARE
+     GLESQuery *q = gles_query_active();
+     if (q)
+         glBeginQuery(GL_SAMPLES_PASSED, q->host);
++#endif
+ }
+ static int64_t gles_query_call(CPUState *cpu, uint32_t slot, const uint32_t *a)
+ {
+@@ -65,7 +90,9 @@ static int64_t gles_query_call(CPUState *cpu, uint32_t slot, const uint32_t *a)
+                     g_hash_table_steal(gh.queries, GUINT_TO_POINTER(names[i]));
+                 } else {
+                     gles_query_pause();
++#if GLES_QUERY_HARDWARE
+                     glDeleteQueries(1, &query->host);
++#endif
+                     gles_query_resume();
+                     g_hash_table_remove(gh.queries, GUINT_TO_POINTER(names[i]));
+                 }
+@@ -76,8 +103,11 @@ static int64_t gles_query_call(CPUState *cpu, uint32_t slot, const uint32_t *a)
+             return gles_reject(GL_OUT_OF_MEMORY);
+         g_autofree GLuint *ids = g_new0(GLuint, n), *hosts = g_new0(GLuint, n);
+         gles_query_pause();
++        GLenum error = GL_NO_ERROR;
++#if GLES_QUERY_HARDWARE
+         glGenQueries(n, hosts);
+-        GLenum error = glGetError();
++        error = glGetError();
++#endif
+         gles_query_resume();
+         if (error)
+             return gles_reject(error);
+@@ -90,7 +120,9 @@ static int64_t gles_query_call(CPUState *cpu, uint32_t slot, const uint32_t *a)
+         }
+         if (!gles_es2_write(cpu, a[1], ids, n * 4)) {
+             gles_query_pause();
++#if GLES_QUERY_HARDWARE
+             glDeleteQueries(n, hosts);
++#endif
+             gles_query_resume();
+             return -1;
+         }
+@@ -101,8 +133,9 @@ static int64_t gles_query_call(CPUState *cpu, uint32_t slot, const uint32_t *a)
+         }
+         return 0;
+     }
++    /* glIsQuery names a query object, not a running one: a name the guest was handed is a query until it deletes it. */
+     if (slot == 636)
+-        return query && query->begun;
++        return query != NULL;
+     if (slot == 637) {
+         query = g_hash_table_lookup(gh.queries, GUINT_TO_POINTER(a[1]));
+         if (!gles_query_target(a[0]))
+@@ -110,8 +143,11 @@ static int64_t gles_query_call(CPUState *cpu, uint32_t slot, const uint32_t *a)
+         if (!query || gh.active_query ||
+             (query->target && query->target != a[0]))
+             return gles_reject(GL_INVALID_OPERATION);
++        GLenum error = GL_NO_ERROR;
++#if GLES_QUERY_HARDWARE
+         glBeginQuery(GL_SAMPLES_PASSED, query->host);
+-        GLenum error = glGetError();
++        error = glGetError();
++#endif
+         if (error)
+             return gles_reject(error);
+         query->target = a[0];
+@@ -128,11 +164,15 @@ static int64_t gles_query_call(CPUState *cpu, uint32_t slot, const uint32_t *a)
+         query = gles_query_active();
+         if (!query || query->target != a[0])
+             return gles_reject(GL_INVALID_OPERATION);
++#if GLES_QUERY_HARDWARE
+         glEndQuery(GL_SAMPLES_PASSED);
++#endif
+         query->ended = true;
+         gh.active_query = 0;
+         if (gh.deleted_query) {
++#if GLES_QUERY_HARDWARE
+             glDeleteQueries(1, &query->host);
++#endif
+             g_free(query);
+             gh.deleted_query = NULL;
+         }
+@@ -148,7 +188,12 @@ static int64_t gles_query_call(CPUState *cpu, uint32_t slot, const uint32_t *a)
+                 value = gh.active_query;
+         } else if (a[1] == GL_QUERY_COUNTER_BITS) {
+             GLint bits = 0;
++#if GLES_QUERY_HARDWARE
+             glGetQueryiv(GL_SAMPLES_PASSED, GL_QUERY_COUNTER_BITS, &bits);
++#else
++            /* The bridge's answers are one bit (any samples passed) or one sample count. */
++            bits = gles_query_boolean(a[0]) ? 1 : 32;
++#endif
+             value = gles_query_boolean(a[0]) ? !!bits : bits;
+         } else
+             return gles_reject(GL_INVALID_ENUM);
+@@ -160,6 +205,12 @@ static int64_t gles_query_call(CPUState *cpu, uint32_t slot, const uint32_t *a)
+         if (!query || !query->ended || gh.active_query == a[0])
+             return gles_reject(GL_INVALID_OPERATION);
+         GLuint value = 0;
++#if !GLES_QUERY_HARDWARE
++        /* No GPU to ask: the result is available as soon as the query ended, and a query that drew anything counts as
++         * passing. Culling that keeps one extra draw is harmless; culling a visible object is not, so the answer is
++         * the conservative one. */
++        value = 1;
++#else
+         if (query->restored)
+             value = a[1] == GL_QUERY_RESULT_AVAILABLE ? 1 : query->saved;
+         else {
+@@ -167,6 +218,7 @@ static int64_t gles_query_call(CPUState *cpu, uint32_t slot, const uint32_t *a)
+             if (a[1] == GL_QUERY_RESULT)
+                 value = gles_query_combine(query, value);
+         }
++#endif
+         if (slot == 640 && !gles_query_boolean(query->target))
+             value = MIN(value, (GLuint)INT_MAX);
+         return gles_es2_write(cpu, a[2], &value, 4) ? 0 : -1;
+@@ -177,13 +229,18 @@ static void gles_queries_free(GLESHost *host)
+ {
+     if (!host->queries)
+         return;
++#if GLES_QUERY_HARDWARE
+     if (host->active_query)
+         glEndQuery(GL_SAMPLES_PASSED);
++#endif
+     if (host->deleted_query) {
++#if GLES_QUERY_HARDWARE
+         glDeleteQueries(1, &host->deleted_query->host);
++#endif
+         g_free(host->deleted_query);
+         host->deleted_query = NULL;
+     }
++#if GLES_QUERY_HARDWARE
+     GHashTableIter iter;
+     gpointer value;
+     g_hash_table_iter_init(&iter, host->queries);
+@@ -191,6 +248,7 @@ static void gles_queries_free(GLESHost *host)
+         GLESQuery *q = value;
+         glDeleteQueries(1, &q->host);
+     }
++#endif
+     g_hash_table_destroy(host->queries);
+     host->queries = NULL;
+ }

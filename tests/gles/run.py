@@ -8,6 +8,8 @@
                  mirror, the fetch scratch and GL_ARRAY_BUFFER, which must not
   name table     the ids the guest calls are the ones the bridge dispatches, with
                  the argument counts and the batching the table promises
+  queries        occlusion queries, driven in both configurations: with the host's
+                 entry points and with none at all, which is ANGLE and EAGL
   wiring         the contract around the patch, checked as text
   engine stack   the patches in ci/engine-patches apply to a clean checkout
 
@@ -207,6 +209,17 @@ def main():
                                                scratch))
             report.run("name table: the ids, their argument counts and their batching",
                        lambda: name_table(ENGINE))
+            # The same cases, built twice: with the host's query entry points (desktop GL,
+            # platform GLES 2/3) and without them, which is ANGLE's ES1 context and EAGL.
+            for mode, label in (("0", "no host entry points: the bridge answers, and calls none"),
+                                ("1", "the GPU counts where the host has the entry points")):
+                directory = scratch / f"queries-{mode}"
+                directory.mkdir()
+                report.run(f"occlusion queries: {label}",
+                           lambda mode=mode, directory=directory: compile_and_run(
+                               HERE / "queries.c",
+                               ["-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
+                                f"-DGLES_QUERY_HARDWARE={mode}"], directory))
             report.run("engine stack: the patches apply to a clean checkout", lambda: STACK_NOTE)
 
         print("the contract around the patch")
