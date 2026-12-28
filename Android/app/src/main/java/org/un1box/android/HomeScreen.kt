@@ -73,7 +73,8 @@ internal fun HomeScreen(host: GuestHost, guestSurface: @Composable (Modifier) ->
             Box(Modifier.weight(1f).fillMaxWidth().drawWithContent {
                 val big = 10_000f
                 clipRect(left = -big, top = -8.dp.toPx(), right = size.width + big, bottom = size.height + big) { this@drawWithContent.drawContent() }
-            }.padding(horizontal = 24.dp, vertical = 4.dp), contentAlignment = Alignment.Center) {
+            }.padding(horizontal = (24f * minOf(1f, host.settings.framePercent(host.selected?.board) / 100f)).dp,
+                vertical = 4.dp), contentAlignment = Alignment.Center) {
                 DeviceStage(host) { modifier -> GuestScreen(host, guestSurface, modifier, overlayScale = 0.85f, inDeviceView = true) }
             }
             SessionStats(host)
@@ -142,7 +143,8 @@ private fun DeviceStage(host: GuestHost, screen: @Composable (Modifier) -> Unit)
             drawOval(shadow, topLeft = shadowBox, size = shadowSize)
         }
     }, contentAlignment = Alignment.Center) {
-        DeviceFrame(DeviceSkin.forBoard(host.selected?.board).withCase(host.settings.caseColour).withHome(host.settings.homeColour),
+        DeviceFrame(DeviceSkin.forBoard(host.selected?.board)
+            .withFrame(host.settings.framePercent(host.selected?.board)).withCase(host.settings.caseColour).withHome(host.settings.homeColour),
             enabled = host.running, button = host::button, model3d = host.settings.usesModel3d(host.selected?.board),
             screen = screen, modifier = Modifier.fillMaxSize(), haptics = host.settings.haptics,
             pixels = screenPixels(host.selected?.board).takeIf { host.settings.scaling == ScreenScaling.PIXEL_PERFECT },

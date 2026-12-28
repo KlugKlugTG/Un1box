@@ -50,7 +50,8 @@ import androidx.compose.ui.unit.dp
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun CustomizationScreen(settings: AppSettings, board: String?, onClose: () -> Unit) {
-    val skin = DeviceSkin.forBoard(board)
+    val percent = settings.framePercent(board)
+    val skin = DeviceSkin.forBoard(board).withFrame(percent)
     Ios6Page(Modifier.testTag("customization").semantics { testTagsAsResourceId = true }) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Ios6NavBar(title = "Customize", subtitle = "How this app draws the device",
@@ -63,8 +64,22 @@ internal fun CustomizationScreen(settings: AppSettings, board: String?, onClose:
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     GlassSurface(Modifier.fillMaxWidth()) {
-                        SwitchRow(null, "Enable 3D model", "iPhone 2G only · Drag the frame to rotate. Double-tap it to reset.",
+                        SwitchRow(null, "Enable 3D model", "iPhone 2G and iPad · Drag the frame to rotate. Double-tap to reset.",
                             settings.model3d, tag = "iphone_2g_3d", onChange = settings::enableModel3d)
+                    }
+                }
+                if (board != null && !settings.usesModel3d(board)) item(key = "frame_$board") {
+                    GlassSurface(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("2D frame size", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                                Text("$percent%", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                Text("Reset", Modifier.clickable { settings.setFramePercent(board, 100) }
+                                    .padding(start = 16.dp, top = 6.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.primary)
+                            }
+                            Ios6Slider(percent.toFloat(), { settings.setFramePercent(board, kotlin.math.round(it).toInt()) },
+                                Modifier.testTag("frame_size_2d"), valueRange = 25f..125f)
+                        }
                     }
                 }
                 item { SectionLabel("Case colour", top = 0.dp) }
@@ -146,7 +161,7 @@ private fun DevicePreview(skin: DeviceSkin, model3d: Boolean) {
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val room = DEVICE_MARGIN
         val scale = minOf(maxWidth.value / (skin.width + 2 * room), maxHeight.value / (skin.height + 2 * room))
-        if (model3d) IPhoneModel(skin, scale, null, Modifier, preview = true) {
+        if (model3d) DeviceModel(skin, scale, null, Modifier, preview = true) {
             Box(it.background(Color.Black))
         } else DeviceBody(skin, scale, null, Modifier, controls = false) { screen ->
             Box(screen.background(Color.Black))
