@@ -78,7 +78,7 @@ class GuestConcurrentMediaTest {
                         scenario.onActivity { activity ->
                             val display = requireNotNull(findDisplay(activity.window.decorView)) { "Production GuestDisplay missing" }
                             val input = display.inputObservations()
-                            item.put("androidInput", encode(input)).put("surfaceValid", display.holder.surface.isValid)
+                            item.put("androidInput", encode(input)).put("surfaceValid", display.surfaceValid)
                                 .put("displayRotation", display.display.rotation)
                             if (contactsHeld) assertArrayEquals("Both Android-owned contacts must remain held", intArrayOf(7, 23), input.getIntArray("androidContactIds"))
                         }

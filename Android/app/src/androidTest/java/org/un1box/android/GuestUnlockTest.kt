@@ -169,7 +169,7 @@ class GuestUnlockTest {
                             // ActivityScenario.state waits for idle and must only
                             // be queried from the instrumentation thread.
                             awakePixels(state) && activity.lifecycle.currentState == Lifecycle.State.RESUMED &&
-                                display.holder.surface.isValid && display.hasWindowFocus() &&
+                                display.surfaceValid && display.hasWindowFocus() &&
                                 display.isLaidOut && !display.isLayoutRequested)
                     }
                     fun viewportReceipt(value: GuestUnlockReadiness.Viewport): JSONObject {

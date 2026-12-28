@@ -6,11 +6,25 @@ import android.os.Bundle
 import android.view.MotionEvent
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.Surface
+import android.view.TextureView
+import android.widget.FrameLayout
+import android.graphics.SurfaceTexture
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
 
 /** Pointer IDs survive crossing and index changes. Pixel mapping belongs to native domain. */
 private const val TAG = "Un1boxInput"
 
-class GuestDisplay(context: Context, private val onError: (String) -> Unit = {}, private val isActiveOwner: () -> Boolean = { true }, private val ownerTicket: () -> Long = { 1L }, private val engine: () -> IEngine?) : SurfaceView(context), SurfaceHolder.Callback {
+class GuestDisplay(context: Context, private val onError: (String) -> Unit = {}, private val isActiveOwner: () -> Boolean = { true }, private val ownerTicket: () -> Long = { 1L }, private val texturePlacement: (() -> LayoutCoordinates?)? = null,
+                   private val engine: () -> IEngine?) : FrameLayout(context), SurfaceHolder.Callback {
+    // SurfaceView has a separate compositor plane. Only the rotating phone needs
+    // a texture in the view hierarchy, so normal devices keep their direct path.
+    private val direct = if (texturePlacement == null) SurfaceView(context) else null
+    val holder: SurfaceHolder get() = checkNotNull(direct).holder
+    private var textureSurface: Surface? = null
+    private val output get() = direct?.holder?.surface ?: textureSurface
+    val surfaceValid get() = output?.isValid == true
     // A newly created view cannot continue contacts owned by the previous Surface.
     private var rejectedGesture = true
     private val lease = WorkerDisplayLease()
@@ -42,7 +56,28 @@ class GuestDisplay(context: Context, private val onError: (String) -> Unit = {},
     }
     init {
         contentDescription = "Guest display"
-        holder.addCallback(this)
+        if (direct != null) {
+            addView(direct)
+            holder.addCallback(this)
+        } else {
+            addView(TextureView(context).apply {
+                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+                        textureSurface = Surface(texture)
+                        resizeOutput(width, height)
+                    }
+                    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) =
+                        resizeOutput(width, height)
+                    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+                        detachOutput()
+                        textureSurface?.release()
+                        textureSurface = null
+                        return true
+                    }
+                    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+                }
+            })
+        }
         isFocusable = true
     }
     private fun ownedWorker(): Pair<IEngine, Long>? {
@@ -75,8 +110,8 @@ class GuestDisplay(context: Context, private val onError: (String) -> Unit = {},
                 if (token <= 0) { onError("Guest display ownership was not admitted"); return }
                 leasedWorker = worker; lease.bind(worker.asBinder(), token, ticket)
             }
-            if (!holder.surface.isValid) return // Authority survives Surface loss.
-            val error = worker.attachDisplay(token, holder.surface)
+            val surface = output?.takeIf { it.isValid } ?: return // Authority survives Surface loss.
+            val error = worker.attachDisplay(token, surface)
             if (error.isNotEmpty()) { dropLocalGesture(); onError(error) }
         } catch (failure: RemoteException) {
             dropLocalGesture(); lease.clear(); onError("Guest worker unavailable; display was detached")
@@ -96,14 +131,16 @@ class GuestDisplay(context: Context, private val onError: (String) -> Unit = {},
     internal fun retireDisplay() = releaseOwnedSurface()
     internal fun cancelOwnedGesture() = cancelGesture()
     override fun surfaceCreated(holder: SurfaceHolder) { attachActiveSurface() }
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = resizeOutput(width, height)
+    private fun resizeOutput(width: Int, height: Int) {
         if (surfaceWidth > 0 && surfaceHeight > 0 && (surfaceWidth != width || surfaceHeight != height))
             cancelGesture(releaseWorkerInput = contactIds.isNotEmpty())
         surfaceWidth = width; surfaceHeight = height
         // A callback never claims for a retired Activity/View.
         attachActiveSurface()
     }
-    override fun surfaceDestroyed(holder: SurfaceHolder) {
+    override fun surfaceDestroyed(holder: SurfaceHolder) = detachOutput()
+    private fun detachOutput() {
         dropLocalGesture()
         ownedWorker()?.let { (worker, token) -> try { worker.detachDisplay(token) } catch (_: RemoteException) { } }
         // Keep the captured authority so a following onStop can still pause.
@@ -134,11 +171,21 @@ class GuestDisplay(context: Context, private val onError: (String) -> Unit = {},
         val ids = idsScratch[count]
         val phases = phasesScratch[count]
         val xy = xyScratch[count]
+        // Compose AndroidView dispatch subtracts the origin in root pixels.
+        // Undo the remaining two projected axes before native pixel mapping.
+        val layout = texturePlacement?.invoke()?.takeIf { it.isAttached }
+        val origin = layout?.localToRoot(Offset.Zero) ?: Offset.Zero
+        val u = if (layout == null) Offset(1f, 0f) else (layout.localToRoot(Offset(128f, 0f)) - origin) / 128f
+        val v = if (layout == null) Offset(0f, 1f) else (layout.localToRoot(Offset(0f, 128f)) - origin) / 128f
+        val determinant = u.x * v.y - u.y * v.x
+        if (determinant < 0.001f) { cancelGesture(); return true }
         for (index in 0 until count) {
             ids[index] = event.getPointerId(index)
             phases[index] = 1
-            xy[index * 2] = event.getX(index)
-            xy[index * 2 + 1] = event.getY(index)
+            val x = event.getX(index)
+            val y = event.getY(index)
+            xy[index * 2] = (x * v.y - y * v.x) / determinant
+            xy[index * 2 + 1] = (y * u.x - x * u.y) / determinant
         }
         when (action) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> phases[event.actionIndex] = 0

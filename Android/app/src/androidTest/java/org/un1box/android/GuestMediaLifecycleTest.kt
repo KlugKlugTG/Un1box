@@ -120,7 +120,7 @@ class GuestMediaLifecycleTest {
                             item.put("readBeginElapsedNs", begin).put("readEndElapsedNs", SystemClock.elapsedRealtimeNanos())
                             if (viewAvailable) scenario.onActivity { activity ->
                                 val display = requireNotNull(findDisplay(activity.window.decorView))
-                                item.put("androidInput", encode(display.inputObservations())).put("surfaceValid", display.holder.surface.isValid)
+                                item.put("androidInput", encode(display.inputObservations())).put("surfaceValid", display.surfaceValid)
                                     .put("viewFocused", display.hasWindowFocus())
                             }
                             else item.put("androidInputUnavailableWhileBackgrounded", true)
@@ -157,7 +157,7 @@ class GuestMediaLifecycleTest {
                         val status = worker.status()
                         scenario.onActivity { activity ->
                             val display = requireNotNull(findDisplay(activity.window.decorView))
-                            assertTrue("Production Surface is unavailable", display.holder.surface.isValid)
+                            assertTrue("Production Surface is unavailable", display.surfaceValid)
                             val viewport = GuestTestViewport(status, display.width, display.height)
                             if ((action and MotionEvent.ACTION_MASK) == MotionEvent.ACTION_DOWN) downTime = SystemClock.uptimeMillis()
                             val points = ids.map { viewport.point(if (it == 7) .45f else .55f, .5f) }
@@ -216,7 +216,7 @@ class GuestMediaLifecycleTest {
                         val display = requireNotNull(findDisplay(activity.window.decorView))
                         if (keyboardDisplay == null) keyboardDisplay = display
                         assertSame("Keyboard View changed", keyboardDisplay, display)
-                        assertTrue("Keyboard Surface/focus unavailable", display.holder.surface.isValid && display.hasWindowFocus())
+                        assertTrue("Keyboard Surface/focus unavailable", display.surfaceValid && display.hasWindowFocus())
                         assertEquals(plan.getJSONArray("view").getInt(0), display.width)
                         assertEquals(plan.getJSONArray("view").getInt(1), display.height)
                         assertEquals(plan.getInt("rotation"), display.display.rotation)

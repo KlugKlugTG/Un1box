@@ -57,10 +57,16 @@ internal fun CustomizationScreen(settings: AppSettings, board: String?, onClose:
                 end = { Ios6BarButton(label = "Close", onClick = onClose) })
             Box(Modifier.fillMaxWidth().height(264.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center) {
-                DevicePreview(skin.withCase(settings.caseColour).withHome(settings.homeColour))
+                DevicePreview(skin.withCase(settings.caseColour).withHome(settings.homeColour), settings.usesModel3d(board))
             }
             LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    GlassSurface(Modifier.fillMaxWidth()) {
+                        SwitchRow(null, "Enable 3D model", "iPhone 2G only · Drag the frame to rotate. Double-tap it to reset.",
+                            settings.model3d, tag = "iphone_2g_3d", onChange = settings::enableModel3d)
+                    }
+                }
                 item { SectionLabel("Case colour", top = 0.dp) }
                 items(CaseColour.entries.toList(), key = { it.name }) { colour ->
                     CaseRow(colour, colour == settings.caseColour) { settings.caseColour = colour }
@@ -136,11 +142,13 @@ private fun Swatch(colour: CaseColour) {
 
 /** The device, in a case, as a picture: the device page's own drawing with nothing behind the panel. */
 @Composable
-private fun DevicePreview(skin: DeviceSkin) {
+private fun DevicePreview(skin: DeviceSkin, model3d: Boolean) {
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val room = DEVICE_MARGIN
         val scale = minOf(maxWidth.value / (skin.width + 2 * room), maxHeight.value / (skin.height + 2 * room))
-        DeviceBody(skin, scale, null, Modifier, controls = false) { screen ->
+        if (model3d) IPhoneModel(skin, scale, null, Modifier, preview = true) {
+            Box(it.background(Color.Black))
+        } else DeviceBody(skin, scale, null, Modifier, controls = false) { screen ->
             Box(screen.background(Color.Black))
         }
     }

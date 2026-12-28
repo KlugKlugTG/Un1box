@@ -143,7 +143,7 @@ private fun DeviceStage(host: GuestHost, screen: @Composable (Modifier) -> Unit)
         }
     }, contentAlignment = Alignment.Center) {
         DeviceFrame(DeviceSkin.forBoard(host.selected?.board).withCase(host.settings.caseColour).withHome(host.settings.homeColour),
-            enabled = host.running, button = host::button,
+            enabled = host.running, button = host::button, model3d = host.settings.usesModel3d(host.selected?.board),
             screen = screen, modifier = Modifier.fillMaxSize(), haptics = host.settings.haptics,
             pixels = screenPixels(host.selected?.board).takeIf { host.settings.scaling == ScreenScaling.PIXEL_PERFECT },
             multiple = host.settings.integerScale, realPxPerMm = host.settings.realPxPerMm(host.selected?.board))

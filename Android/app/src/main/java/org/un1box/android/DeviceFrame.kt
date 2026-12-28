@@ -131,7 +131,7 @@ internal data class DeviceSkin(
 @Composable
 internal fun DeviceFrame(skin: DeviceSkin, enabled: Boolean, button: (Int, Boolean) -> Unit, screen: @Composable (Modifier) -> Unit,
                          modifier: Modifier = Modifier, haptics: Boolean = true, pixels: IntSize? = null, multiple: Int = 0,
-                         realPxPerMm: Float? = null) {
+                         realPxPerMm: Float? = null, model3d: Boolean = false) {
     // Not clipped: the device page lets the drawn device run under its dock and off the screen's edges.
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val density = LocalDensity.current.density
@@ -149,7 +149,8 @@ internal fun DeviceFrame(skin: DeviceSkin, enabled: Boolean, button: (Int, Boole
         val haptic = { if (haptics) feedback.performHapticFeedback(HapticFeedbackType.LongPress) }
         // When only the screen fits, the device is drawn around it centred on the screen and cut off at the edges.
         val crop = if (fit.cropped) Modifier.wrapContentSize(unbounded = true).then(centredOnScreen(skin, scale)) else Modifier
-        DeviceBody(skin, scale, screenSize, crop, controls = true, enabled = enabled, button = button, haptic = haptic, screen = screen)
+        if (model3d) IPhoneModel(skin, scale, screenSize, if (fit.cropped) centredOnScreen(skin, scale) else Modifier, enabled = enabled, button = button, haptic = haptic, screen = screen)
+        else DeviceBody(skin, scale, screenSize, crop, controls = true, enabled = enabled, button = button, haptic = haptic, screen = screen)
     }
 }
 
@@ -296,7 +297,7 @@ internal fun Modifier.held(enabled: Boolean, id: Int, button: (Int, Boolean) -> 
 
 /** The earpiece slot: a pill cut into the glass, with the slits of its grille inside it. */
 @Composable
-private fun Earpiece(detail: GlassDetail, rimWidth: Float, scale: Float) {
+internal fun Earpiece(detail: GlassDetail, rimWidth: Float, scale: Float) {
     fun mm(value: Float): Dp = (value * scale).dp
     val shape = RoundedCornerShape(mm(detail.height / 2))
     // The cut's own shadow along its top, the mesh at the bottom: this is what makes the slot read as a hole
@@ -336,7 +337,7 @@ private fun FrontCamera(detail: GlassDetail, rimWidth: Float, scale: Float) {
 }
 
 @Composable
-private fun HomeButton(modifier: Modifier, case: CaseColour, home: HomeColour, controls: Boolean, enabled: Boolean,
+internal fun HomeButton(modifier: Modifier, case: CaseColour, home: HomeColour, controls: Boolean, enabled: Boolean,
                        button: (Int, Boolean) -> Unit, haptic: () -> Unit) {
     val ring = with(LocalDensity.current) { 1.dp }
     // The dished well in the chosen colour (the case's, unless the button was painted on its own), the polished ring
