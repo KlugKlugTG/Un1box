@@ -51,17 +51,26 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun CustomizationScreen(settings: AppSettings, board: String?, onClose: () -> Unit) {
     val skin = DeviceSkin.forBoard(board)
+    // Only a device with a model offers the switch, and only a model is drawn for it: a board without one keeps the
+    // flat drawing whatever the setting says, so a saved preference cannot blank the preview.
+    val modelled = IphoneModel3D.hasModel(board)
+    val solid = modelled && settings.model3d
     Ios6Page(Modifier.testTag("customization").semantics { testTagsAsResourceId = true }) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             Ios6NavBar(title = "Customize", subtitle = "How this app draws the device",
                 end = { Ios6BarButton(label = "Close", onClick = onClose) })
             Box(Modifier.fillMaxWidth().height(264.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center) {
-                DevicePreview(skin.withCase(settings.caseColour).withHome(settings.homeColour))
+                val worn = skin.withCase(settings.caseColour).withHome(settings.homeColour)
+                if (solid) Model3DView(worn, Modifier.fillMaxSize()) else DevicePreview(worn)
             }
             LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { SectionLabel("Case colour", top = 0.dp) }
+                if (modelled) {
+                    item { SectionLabel("3D model", top = 0.dp) }
+                    item { ModelRow(solid) { settings.model3d = it } }
+                }
+                item { SectionLabel("Case colour", top = if (modelled) 12.dp else 0.dp) }
                 items(CaseColour.entries.toList(), key = { it.name }) { colour ->
                     CaseRow(colour, colour == settings.caseColour) { settings.caseColour = colour }
                 }
@@ -75,6 +84,23 @@ internal fun CustomizationScreen(settings: AppSettings, board: String?, onClose:
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+        }
+    }
+}
+
+/** The switch that turns the preview into a model, with a line about what it is for. */
+@Composable
+private fun ModelRow(on: Boolean, onChange: (Boolean) -> Unit) {
+    GlassSurface(Modifier.fillMaxWidth().clickable { onChange(!on) }.testTag("model_3d_row")) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Enable 3D model", style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                Text("Turn the original iPhone over: drag the model to see its back.",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Spacer(Modifier.width(12.dp))
+            Ios6Switch(on, onChange, tag = "model_3d_toggle")
         }
     }
 }

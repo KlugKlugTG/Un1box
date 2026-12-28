@@ -72,6 +72,12 @@ class AppSettings(private val context: Context) {
     var homeColour: HomeColour get() = homeState.value
         set(v) { homeState.value = v; prefs.edit().putString("homeColour", v.name).apply() }
 
+    /* Whether Customize draws the original iPhone as a solid that can be turned, instead of as flat layers. Drawing
+     * only, as the case is: the guest is the same firmware either way. Only boards with a model honour it. */
+    private val model3dState = mutableStateOf(prefs.getBoolean("model3d", false))
+    var model3d: Boolean get() = model3dState.value
+        set(v) { model3dState.value = v; prefs.edit().putBoolean("model3d", v).apply() }
+
     /* The guest's egress: through the app's own proxy -- the live internet or a dated archive -- or off. Read when the
      * device starts (NetworkSession), so a change applies at the next start. */
     private val networkModeState = enumPref("networkMode", GuestNetworkMode.OFF)

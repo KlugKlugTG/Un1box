@@ -9,6 +9,7 @@ find out that the page is not wired at all:
                  leaves the skin exactly as it was
   the setting    the choice is a preference that survives a restart, not a field of the screen
   the drawing    both pages that draw the device take the colour, and the preview does too
+  the model      the original iPhone's solid is there, hollow of firmware, and only that device's
   the page       the tab, the branch and the settings it is handed are all there
 
   python3 tests/customize/run.py [-v]
@@ -99,6 +100,38 @@ def home_button():
             "the Customize page has no Home button section to choose from")
     require("skin.withCase(settings.caseColour).withHome(settings.homeColour)" in page,
             "the page's own preview ignores the button choice")
+
+
+@check("the original iPhone is a solid, and only the original iPhone")
+def model():
+    model_source = read(ANDROID / "IphoneModel3D.kt")
+    # The hardware's own numbers: a model built on guessed ones is a different phone.
+    for number in ["WIDTH = 61f", "HEIGHT = 115f", "THICKNESS = 11.6f", "CORNER = 9.5f"]:
+        require(number in model_source, f"the model does not use the 2G's {number.split('=')[0].strip()}")
+    require("BAND_TOP = 79f" in model_source, "the model has no black plastic foot across the bottom of its back")
+    require("class Camera(" in model_source, "the model has no camera: it could not be turned or show a back")
+    require("fun hasModel(board: String?)" in model_source, "nothing decides which device has a model")
+    gate = model_source.split("fun hasModel(board: String?)", 1)[1].split("}", 1)[0]
+    require('startsWith("m68")' in gate and 'startsWith("n45")' in gate,
+            "the model is not gated on the original iPhone's boards")
+    require("startsWith(\"m" not in gate.replace('startsWith("m68")', ""),
+            "the model claims a board it has no numbers for")
+    # Drawing only: a model that reached for the engine would be a different kind of change altogether.
+    for forbidden in ["Qemu", "qemu", "Engine", "JNI", "System.loadLibrary", "opengl", "GLSurface"]:
+        require(forbidden not in model_source, f"the model reaches outside the drawing ({forbidden})")
+    page = read(ANDROID / "CustomizationScreen.kt")
+    require('"Enable 3D model"' in page, "the Customize page has no Enable 3D model switch")
+    require('"model_3d_toggle"' in page, "the switch has no test tag, so no test could find it")
+    require("IphoneModel3D.hasModel(board)" in page,
+            "the page offers the model without asking the device whether it has one")
+    require("Model3DView(" in page, "the switch turns nothing on: the page never draws the model")
+    require('testTag("model_3d")' in model_source, "the model has no test tag of its own")
+    require("detectDragGestures" in model_source, "the model cannot be turned, so its back cannot be seen")
+    require("BACK_Z" in model_source and "backFace(" in model_source,
+            "the model has no back to turn to")
+    settings = read(ANDROID / "AppSettings.kt")
+    require('prefs.getBoolean("model3d"' in settings, "the switch is not read from the preferences")
+    require('putBoolean("model3d"' in settings, "the switch is never written back")
 
 
 @check("the page is a tab an ordinary build can open")
