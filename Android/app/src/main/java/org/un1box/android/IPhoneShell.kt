@@ -99,7 +99,10 @@ internal class IPhoneShell(skin: DeviceSkin) {
                 val d = next[j]
                 val u = b.point - a.point
                 val v = d.point - a.point
-                if (u.x * v.y - u.y * v.x <= 0f) continue
+                // Clockwise in Android's Y-down plane, advancing from
+                // glass to back. On the right edge u points down and
+                // the visible lip extends right, so the cross is negative.
+                if (u.x * v.y - u.y * v.x >= 0f) continue
                 val nx = (b.y - a.y) * (a.z - d.z)
                 val ny = (a.x - b.x) * (a.z - d.z)
                 val nz = (b.y - a.y) * (d.x - a.x) - (b.x - a.x) * (d.y - a.y)
@@ -174,6 +177,30 @@ internal class IPhoneShell(skin: DeviceSkin) {
         drawCircle(x, y, r, paint)
     }
 
+    // Build outlines at a fixed, large em size. Measuring at 1–5 px
+    // quantizes glyph advances before the canvas applies its mm scale.
+    private fun engraving(text: String, em: Float, baseline: Float, maxWidth: Float): Path {
+        val font = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+            textSize = 128f
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+            hinting = Paint.HINTING_OFF
+        }
+        val width = font.measureText(text)
+        val factor = min(em / font.textSize, maxWidth / width)
+        return Path().apply {
+            font.getTextPath(text, 0, text.length, -width / 2f, 0f, this)
+            transform(Matrix().apply {
+                setScale(factor, factor)
+                postTranslate(0f, baseline)
+            })
+        }
+    }
+
+    private val wordmark = engraving("iPhone", 4.8f, 17f, 16f)
+    private val capacity = engraving("8GB", 2.2f, 21f, 5.4f)
+    private val originLine = engraving("Designed by Apple in California   Assembled in China", 1.32f, 26f, 39f)
+    private val modelLine = engraving("Model No. A1203   FCC ID: BCGA1203   IC: 579C-A1203", 1.32f, 27.85f, 39f)
+
     private fun Canvas.rear(pose: PhonePose) {
         val sheen = .91f + .12f * pose.sy
         paint.shader = LinearGradient(-25f, -40f, 22f, 45f, shade(aluminium, sheen + .16f),
@@ -200,18 +227,14 @@ internal class IPhoneShell(skin: DeviceSkin) {
         path.cubicTo(-.2f, -31f, 1.6f, -33f, 3.4f, -33f)
         path.cubicTo(3.4f, -31f, 2f, -29f, 0f, -29f)
         drawPath(path, paint)
-        paint.textAlign = Paint.Align.CENTER
-        paint.textSize = 4.8f
-        drawText("iPhone", 0f, 17f, paint)
+        drawPath(wordmark, paint)
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = .17f
         drawRoundRect(-3.3f, 18.6f, 3.3f, 21.7f, .65f, .65f, paint)
         paint.style = Paint.Style.FILL
-        paint.textSize = 2.2f
-        drawText("8GB", 0f, 21f, paint)
+        drawPath(capacity, paint)
         paint.color = ink
-        paint.textSize = 1.22f
-        drawText("Designed by Apple in California   Assembled in China", 0f, 26f, paint)
-        drawText("Model No. A1203   FCC ID: BCGA1203   IC: 579C-A1203", 0f, 27.65f, paint)
+        drawPath(originLine, paint)
+        drawPath(modelLine, paint)
     }
 }
