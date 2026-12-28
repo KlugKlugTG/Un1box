@@ -1393,20 +1393,29 @@ jobs:
   # never waiting for this job. Where the two meet is the release: attach-windows puts this artifact in the same
   # pre-release once the APK job has made the tag.
   #
-  # The app is the C# frontend in Windows/, published self-contained for win-x64 with the SDK this repository pins by
-  # URL and SHA-512 (Windows/dotnet-sdk.json), and its unit tests run before the publish. That is the same
-  # Windows/tools/build-ui.sh a release uses, not a second way to build Windows.
+  # Everything here is pinned in the tree, which is what makes a Windows build possible off a release machine:
   #
-  # What this package is not yet: a booting guest. The guest engine worker (Windows/tools/build-engine.sh, a MinGW
-  # cross-build of the engine) and the audited Windows CPython/Tk runtime are release-machine inputs today, and
-  # Windows/tools/stage-shared.py is what stages them. Until those two providers are pinned in the tree, this is the
-  # frontend, and the README inside the ZIP says exactly that.
+  #   .NET SDK 8.0.426   Windows/dotnet-sdk.json, by URL and SHA-512
+  #   MinGW-w64 sysroot  Windows/mingw-dependencies.json, 17 MSYS2 packages by URL and SHA-256
+  #   FFmpeg 9.0.1       build-support/dependencies.json, by URL and SHA-256 (the same archive, and the same
+  #                      hash build-engine.sh checks)
+  #   engine             the same qemu-ios revision and the same ci/engine-patches series the APK is built from
+  #
+  # The package is the self-contained WinForms frontend (dotnet publish win-x64), the engine cross-built for
+  # Windows (Windows/tools/build-engine.sh), and the audited DLL closure beside it (Windows/tools/package-runtime.py)
+  # in runtime/, which is where the frontend looks for qemu-system-arm.exe. No Python or Tk runtime is needed for
+  # this frontend, so nothing here is a private build input.
   windows:
     name: Windows build
     needs: confirm
     if: always() && needs.confirm.result != 'failure' && needs.confirm.result != 'cancelled'
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 330
+    env:
+      LT_JOBS: ${{ inputs.jobs || '4' }}
+      ENGINE_REPO: ${{ inputs.engine_repository || 'KlugKlugTG/qemu-ios' }}
+      ENGINE_REF: ${{ inputs.engine_ref || '7d0501f050b1e6ae69ffafc75b477335347eb567' }}
+      MESON: ${{ github.workspace }}/meson/bin/meson
     steps:
       - name: Check out this fork
         uses: actions/checkout@v4
@@ -1430,35 +1439,148 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$SDK_NAME" -C "$RUNNER_TEMP/dotnet"
           "$RUNNER_TEMP/dotnet/dotnet" --version
 
-      - name: Build the Windows app and run its tests
+      - name: Build the Windows frontend and run its tests
         run: |
           set -euo pipefail
           # Refuses an existing destination, runs LightTouchWin.Tests, then publishes win-x64 self-contained.
-          Windows/tools/build-ui.sh "$RUNNER_TEMP/dotnet/dotnet" "$RUNNER_TEMP/windows-app"
+          Windows/tools/build-ui.sh "$RUNNER_TEMP/dotnet/dotnet" "$RUNNER_TEMP/win-publish"
+
+      - name: Upload the frontend on its own
+        # Before the engine build, so a cross-build failure still leaves a downloadable frontend instead of
+        # nothing at all. The complete package is the artifact below; this one is the frontend alone.
+        uses: actions/upload-artifact@v4
+        with:
+          name: Un1box-windows-frontend-${{ github.sha }}
+          path: ${{ runner.temp }}/win-publish
+          if-no-files-found: error
+
+      - name: Install the MinGW-w64 toolchain and the build tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          # The POSIX-threads MinGW variant: the Windows engine worker is built with pthreads, not win32 threads.
+          sudo apt-get install -y --no-install-recommends             gcc-mingw-w64-x86-64-posix g++-mingw-w64-x86-64-posix binutils-mingw-w64-x86-64             ninja-build pkg-config zstd zip patch make bison flex
+          x86_64-w64-mingw32-gcc-posix --version | head -1
+          x86_64-w64-mingw32-g++-posix --version | head -1
+          ninja --version
+          python3 -m venv meson
+          meson/bin/pip install --quiet --disable-pip-version-check meson==1.10.0 packaging==24.0
+          "$MESON" --version
+          # QEMU's configure finds meson on PATH, and this build does not pass --meson.
+          echo "${{ github.workspace }}/meson/bin" >> "$GITHUB_PATH"
+
+      - name: Check out the engine source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.ENGINE_REPO }}
+          ref: ${{ env.ENGINE_REF }}
+          path: qemu-ios
+          fetch-depth: 1
+
+      - name: Patch the engine exactly as the APK patches it
+        run: |
+          set -euo pipefail
+          git -C qemu-ios apply "$GITHUB_WORKSPACE"/ci/engine-patches/*.patch
+          git -C qemu-ios apply "$GITHUB_WORKSPACE"/ci/engine-fixups/*.patch
+          git -C qemu-ios add -A
+          # build-engine.sh refuses a dirty source tree, and fixed dates keep the revision it records stable.
+          GIT_AUTHOR_DATE=2001-01-01T00:00:00Z GIT_COMMITTER_DATE=2001-01-01T00:00:00Z \
+            git -C qemu-ios -c user.name=ci -c user.email=ci@localhost \
+            commit -q -m "ci: engine patches (slirp DNS, GLES, TCG fast paths, buffer mapping, UI brace)"
+          git -C qemu-ios log --oneline -1
+
+      - name: Stage the pinned MinGW-w64 dependencies
+        run: |
+          set -euo pipefail
+          python3 Windows/tools/stage-mingw.py \
+            --manifest Windows/mingw-dependencies.json --destination "$RUNNER_TEMP/win-deps"
+
+      - name: Fetch the pinned FFmpeg
+        run: |
+          set -euo pipefail
+          read -r FFMPEG_URL FFMPEG_SHA FFMPEG_NAME < <(python3 - <<'PY'
+          import json
+          for package in json.load(open('build-support/dependencies.json'))['packages']:
+              if package['name'] == 'ffmpeg':
+                  print(package['url'], package['sha256'], package['archive'])
+          PY
+          )
+          echo "Pinned $FFMPEG_NAME from $FFMPEG_URL"
+          curl -fsSL "$FFMPEG_URL" -o "$RUNNER_TEMP/$FFMPEG_NAME"
+          printf '%s  %s\n' "$FFMPEG_SHA" "$RUNNER_TEMP/$FFMPEG_NAME" | sha256sum -c -
+          echo "FFMPEG_ARCHIVE=$RUNNER_TEMP/$FFMPEG_NAME" >> "$GITHUB_ENV"
+
+      - name: Cross-build the engine for Windows
+        run: |
+          set -euo pipefail
+          # FFmpeg's decoders and then the engine, both cross-compiled; the script keeps logs in its output.
+          Windows/tools/build-engine.sh qemu-ios "$RUNNER_TEMP/win-deps" "$RUNNER_TEMP/win-cross" \
+            "$FFMPEG_ARCHIVE"
+
+      - name: Collect the native DLL closure
+        run: |
+          set -euo pipefail
+          python3 Windows/tools/package-runtime.py \
+            --engine "$RUNNER_TEMP/win-cross/engine/qemu-system-arm.exe" \
+            --dll-dir "$RUNNER_TEMP/win-deps/sysroot/mingw64/bin" \
+            --dll-dir "$RUNNER_TEMP/win-deps/sysroot/codec/bin" \
+            --destination "$RUNNER_TEMP/win-publish/runtime"
 
       - name: Package the Windows build
         run: |
           set -euo pipefail
           SHORT="$(git rev-parse --short HEAD)"
+          ENGINE_SHORT="$(git -C qemu-ios rev-parse --short HEAD)"
           NAME="Un1box-windows-$SHORT-x86_64"
-          mkdir -p "ci/$NAME"
-          cp -a "$RUNNER_TEMP/windows-app/." "ci/$NAME/"
-          cat > "ci/$NAME/README.txt" <<EOF
-          Un1box for Windows x86_64 ($SHORT).
+          DIR="ci/$NAME"
+          mkdir -p "$DIR"
+          cp -a "$RUNNER_TEMP/win-publish/." "$DIR/"
+          # Licences and provenance travel with the binaries: QEMU, FFmpeg and the MinGW runtime are all in here.
+          mkdir -p "$DIR/licenses" "$DIR/provenance"
+          cp LICENSE "$DIR/licenses/Un1box-LICENSE.txt"
+          for name in LICENSE COPYING COPYING.LIB; do
+            if [ -f "qemu-ios/$name" ]; then cp "qemu-ios/$name" "$DIR/licenses/qemu-ios-$name.txt"; fi
+          done
+          for name in LICENSE.md COPYING.LGPLv2.1; do
+            if [ -f "$RUNNER_TEMP/win-cross/ffmpeg-9.0.1/$name" ]; then
+              cp "$RUNNER_TEMP/win-cross/ffmpeg-9.0.1/$name" "$DIR/licenses/ffmpeg-$name"
+            fi
+          done
+          if [ -d "$RUNNER_TEMP/win-deps/sysroot/mingw64/share/licenses" ]; then
+            cp -a "$RUNNER_TEMP/win-deps/sysroot/mingw64/share/licenses" "$DIR/licenses/mingw-runtime"
+          fi
+          cp "$RUNNER_TEMP/win-cross/ENGINE-SHA256.txt" "$DIR/provenance/"
+          cp "$RUNNER_TEMP/win-cross/PE-IMPORTS.txt" "$DIR/provenance/"
+          cp "$RUNNER_TEMP/win-deps/STAGED.json" "$DIR/provenance/mingw-packages.json"
+          python3 - "$DIR/provenance/SOURCE-PROVENANCE.json" "$SHORT" "$ENGINE_SHORT" <<'PY'
+          import json, sys
+          path, app_revision, engine_revision = sys.argv[1:4]
+          json.dump(dict(app_revision=app_revision, engine_revision=engine_revision,
+                         engine_patches='ci/engine-patches + ci/engine-fixups',
+                         dotnet_sdk='Windows/dotnet-sdk.json', ffmpeg='build-support/dependencies.json',
+                         mingw='Windows/mingw-dependencies.json', guest_qualified=False), open(path, 'w'), indent=2)
+          PY
+          cat > "$DIR/README.txt" <<EOF
+          Un1box for Windows x86_64 ($SHORT, engine $ENGINE_SHORT).
 
-          This is the Windows frontend: LightTouchWin.exe, published self-contained, so no .NET installation is
-          needed. It is the reference Windows UI around the engine.
+          Start LightTouchWin.exe. It is self-contained -- no .NET installation is needed -- and it runs the guest
+          with the Windows engine in runtime/qemu-system-arm.exe, built from the same source and patches as the
+          Android APK in this release.
 
-          It is not yet a booting guest. The guest engine worker and the audited Windows CPython/Tk runtime are
-          inputs of the full release (Windows/tools/stage-shared.py, or Desktop/build.py --target
-          windows-shared-x86_64 --action stage) and are not produced by this build. A guest needs them beside the
-          app, and the shared launcher, before Start can boot anything.
+          A guest still needs a prepared device: import a prepared folder or a .itbase, select the matching guest
+          tools .itpack, and for n72 the matching SecureROM. Nothing of that is in this package and no firmware,
+          guest assets or saves are included.
 
-          Built by the Build Un1box workflow from the same commit as the Android APK in this release.
+          The Qt/WGL guest display uses the host's OpenGL 2.1 compatibility driver: there is no software renderer
+          bundled, so a machine without a real GPU driver will start the window and fail to draw the guest.
+
+          Licences for Un1box, QEMU, FFmpeg and every bundled MinGW runtime are in licenses/; the revisions and
+          checksums this was built from are in provenance/.
           EOF
           ( cd ci && zip -qr "$NAME.zip" "$NAME" )
           sha256sum "ci/$NAME.zip" > "ci/$NAME.zip.sha256"
           cat "ci/$NAME.zip.sha256"
+          ls -l "ci/$NAME/runtime" | head
 
       - name: Upload the Windows build
         uses: actions/upload-artifact@v4

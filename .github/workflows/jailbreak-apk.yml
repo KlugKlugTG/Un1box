@@ -4,9 +4,9 @@ name: Jailbreak build
 # packages, NDK tools, signing key and checks as the normal build, with every preparation passing --jailbreak.
 # The normal APK is android-perf-apk.yml's business; this workflow neither builds it nor changes it.
 #
-# The Windows asset in this release is the stock Windows frontend, because preparation is where jailbreaking
-# lives and the Windows launcher does not have that switch yet: it is not a jailbreaking Windows build, and
-# the README inside the ZIP says so. It is here so one build carries both platforms, not to claim otherwise.
+# The Windows asset in this release is a working Windows build of the same engine and the same frontend, but
+# not a jailbreaking one: preparation is where jailbreaking lives, and the Windows frontend has no such switch
+# yet. The README inside the ZIP does not claim otherwise -- it is here so one build carries both platforms.
 #
 # It calls that workflow instead of copying it. The engine build, the dependency and engine caches, the
 # guest-package pairing, the keystore and the APK checks are exactly the parts a second copy would drift

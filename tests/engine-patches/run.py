@@ -44,7 +44,9 @@ def main():
     parser.add_argument('--engine', type=Path)
     args = parser.parse_args()
     workflows = ROOT / '.github/workflows'
-    for name, count in [('android-perf-apk.yml', 3), ('guest-package.yml', 2),
+    # android-perf-apk.yml pins the engine twice on purpose: the APK job and the Windows job each build from
+    # it, and both must name the same commit -- a count keeps a third, different pin from sneaking in.
+    for name, count in [('android-perf-apk.yml', 4), ('guest-package.yml', 2),
                         ('jailbreak-apk.yml', 1)]:
         text = (workflows / name).read_text()
         assert text.count(PIN) == count, f'{name}: inconsistent engine pin'
