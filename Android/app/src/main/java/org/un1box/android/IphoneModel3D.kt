@@ -597,10 +597,13 @@ internal fun Model3DView(
 
         // Turn to a view and hold it there. One job, so a finger on the glass always wins over a spring.
         fun spin(yawTo: Float, pitchTo: Float, stiffness: Float) {
+            val spec = spring<Float>(dampingRatio = 0.78f, stiffness = stiffness)
             slide?.cancel()
             slide = scope.launch {
-                launch { animate(pitch, pitchTo, spring(dampingRatio = 0.78f, stiffness = stiffness)) { v, _ -> pitch = v } }
-                animate(yaw, yawTo, spring(dampingRatio = 0.78f, stiffness = stiffness)) { v, _ -> yaw = v }
+                launch {
+                    animate(pitch, pitchTo, animationSpec = spec) { v: Float, _: Float -> pitch = v }
+                }
+                animate(yaw, yawTo, animationSpec = spec) { v: Float, _: Float -> yaw = v }
             }
         }
 
