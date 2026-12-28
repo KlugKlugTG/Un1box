@@ -127,11 +127,15 @@ internal data class DeviceSkin(
  * The guest screen inside a drawn device, scaled to the largest size that fits, with its
  * Home, Sleep/Wake and volume buttons as real controls (press and hold is forwarded as
  * held, so the power-off slider and screenshots work as on hardware).
+ *
+ * [solid] draws the device as a 3D model instead ([Model3DView]) -- the same skin, the same fit, the same panel: the
+ * guest's surface is laid on the model's glass while it faces the viewer, and the phone can be turned over to its back
+ * with two taps on the air around it.
  */
 @Composable
 internal fun DeviceFrame(skin: DeviceSkin, enabled: Boolean, button: (Int, Boolean) -> Unit, screen: @Composable (Modifier) -> Unit,
                          modifier: Modifier = Modifier, haptics: Boolean = true, pixels: IntSize? = null, multiple: Int = 0,
-                         realPxPerMm: Float? = null) {
+                         realPxPerMm: Float? = null, solid: Boolean = false) {
     // Not clipped: the device page lets the drawn device run under its dock and off the screen's edges.
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val density = LocalDensity.current.density
@@ -147,6 +151,13 @@ internal fun DeviceFrame(skin: DeviceSkin, enabled: Boolean, button: (Int, Boole
         val screenSize = if (whole > 0) with(LocalDensity.current) { (whole * pixels!!.width).toDp() to (whole * pixels.height).toDp() } else null
         val feedback = LocalHapticFeedback.current
         val haptic = { if (haptics) feedback.performHapticFeedback(HapticFeedbackType.LongPress) }
+        if (solid) {
+            // The same scale the flat drawing would use, so the model stands exactly where the device page has always
+            // put it and the panel lands on the model's own glass instead of beside it.
+            Model3DView(skin, Modifier.fillMaxSize(), scale = scale, centredOnScreen = fit.cropped, screen = screen,
+                screenSize = screenSize, controls = true, enabled = enabled, button = button, haptic = haptic)
+            return@BoxWithConstraints
+        }
         // When only the screen fits, the device is drawn around it centred on the screen and cut off at the edges.
         val crop = if (fit.cropped) Modifier.wrapContentSize(unbounded = true).then(centredOnScreen(skin, scale)) else Modifier
         DeviceBody(skin, scale, screenSize, crop, controls = true, enabled = enabled, button = button, haptic = haptic, screen = screen)

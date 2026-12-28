@@ -62,7 +62,10 @@ internal fun CustomizationScreen(settings: AppSettings, board: String?, onClose:
             Box(Modifier.fillMaxWidth().height(264.dp).padding(horizontal = 12.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center) {
                 val worn = skin.withCase(settings.caseColour).withHome(settings.homeColour)
-                if (solid) Model3DView(worn, Modifier.fillMaxSize()) else DevicePreview(worn)
+                // The model starts three-quarters on: the switch is on the page to show the phone is a solid, and a
+                // model that began dead-on would look like the drawing it replaced.
+                if (solid) Model3DView(worn, Modifier.fillMaxSize(), startYaw = -26f, startPitch = -9f)
+                else DevicePreview(worn)
             }
             LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {

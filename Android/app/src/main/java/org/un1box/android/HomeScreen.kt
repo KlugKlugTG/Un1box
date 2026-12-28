@@ -144,6 +144,9 @@ private fun DeviceStage(host: GuestHost, screen: @Composable (Modifier) -> Unit)
     }, contentAlignment = Alignment.Center) {
         DeviceFrame(DeviceSkin.forBoard(host.selected?.board).withCase(host.settings.caseColour).withHome(host.settings.homeColour),
             enabled = host.running, button = host::button,
+            // The 2G is the one device with a model: asked for, it stands here instead of the flat drawing, and the
+            // guest's own screen is laid on its glass.
+            solid = host.settings.model3d && IphoneModel3D.hasModel(host.selected?.board),
             screen = screen, modifier = Modifier.fillMaxSize(), haptics = host.settings.haptics,
             pixels = screenPixels(host.selected?.board).takeIf { host.settings.scaling == ScreenScaling.PIXEL_PERFECT },
             multiple = host.settings.integerScale, realPxPerMm = host.settings.realPxPerMm(host.selected?.board))

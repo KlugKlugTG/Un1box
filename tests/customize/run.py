@@ -129,6 +129,26 @@ def model():
     require("detectDragGestures" in model_source, "the model cannot be turned, so its back cannot be seen")
     require("BACK_Z" in model_source and "backFace(" in model_source,
             "the model has no back to turn to")
+    # The solid stands where the flat drawing stood, with the guest's own surface for a screen.
+    frame = read(ANDROID / "DeviceFrame.kt")
+    require("solid: Boolean = false" in frame, "the device frame cannot be asked for the solid")
+    require("if (solid) {" in frame and "Model3DView(skin" in frame,
+            "asking for the solid draws nothing in place of the flat device")
+    solid = frame.split("if (solid) {", 1)[1].split("return@BoxWithConstraints", 1)[0]
+    for part in ["screen = screen", "controls = true", "enabled = enabled", "button = button"]:
+        require(part in solid, f"the solid is not wired into the app ({part})")
+    home = read(ANDROID / "HomeScreen.kt")
+    require("solid = host.settings.model3d && IphoneModel3D.hasModel(host.selected?.board)" in home,
+            "the device page never asks for the solid, or asks on a device that has none")
+    require("screen: (@Composable (Modifier) -> Unit)? = null" in model_source,
+            "the model has nowhere to put the guest's screen")
+    require('testTag("model_panel")' in model_source, "the panel laid on the glass has no test tag")
+    require("val facing = cos(" in model_source and "if (screen != null && facing)" in model_source,
+            "the panel would be drawn on the back of a turned phone")
+    require("skin.screenLeft + skin.screenWidth / 2f" in model_source,
+            "the panel is not placed from the skin's own screen")
+    require("onDoubleTap" in model_source and "overBody(camera, position)" in model_source,
+            "the phone cannot be turned over with two taps on the air around it")
     settings = read(ANDROID / "AppSettings.kt")
     require('prefs.getBoolean("model3d"' in settings, "the switch is not read from the preferences")
     require('putBoolean("model3d"' in settings, "the switch is never written back")
