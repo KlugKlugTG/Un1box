@@ -1,4 +1,4 @@
-name: Android perf APK
+name: Build Un1box
 
 # Builds an installable arm64 APK from this fork with an engine built here from
 # source, so a newer engine branch (qemu-ios dev/perf) can be tested on a phone
@@ -224,6 +224,10 @@ jobs:
     needs: confirm
     # A skipped confirmation (a manual run) is fine; a rejected or cancelled one is not.
     if: always() && needs.confirm.result != 'failure' && needs.confirm.result != 'cancelled'
+    # The pre-release this run created, or empty when it created none. The Windows half attaches to it, so both
+    # halves of one build land in one place.
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
@@ -1336,7 +1340,7 @@ jobs:
               echo "  and libjbBz2.so is staged for decompressing BigBoss .bz2 package indexes"
             else
               echo "- application: org.un1box.android, signed with the debug keystore ($LT_SIGNER_SHA256)"
-              echo "- jailbreak build: no (preparations are stock; use the Jailbreak APK workflow for one)"
+              echo "- jailbreak build: no (preparations are stock; use the Jailbreak build workflow for one)"
             fi
             echo
             echo "## Engine commits in $ENGINE_REF that are not in main"
@@ -1363,6 +1367,7 @@ jobs:
             ci/PROVENANCE.txt
 
       - name: Attach the APK to a pre-release
+        id: release
         if: (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.create_release == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -1379,4 +1384,109 @@ jobs:
               --prerelease --title "$TAG" --notes-file ci/PROVENANCE.txt
           }
           create || { echo "::warning::attaching $TAG failed; trying once more"; sleep 20; create; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+  # The Windows half of the same build.
+  #
+  # It runs beside the APK rather than after it, from the same commit, so the two halves of one release cannot
+  # disagree about what they were built from -- and a Windows hiccup never costs a working APK, because the APK is
+  # never waiting for this job. Where the two meet is the release: attach-windows puts this artifact in the same
+  # pre-release once the APK job has made the tag.
+  #
+  # The app is the C# frontend in Windows/, published self-contained for win-x64 with the SDK this repository pins by
+  # URL and SHA-512 (Windows/dotnet-sdk.json), and its unit tests run before the publish. That is the same
+  # Windows/tools/build-ui.sh a release uses, not a second way to build Windows.
+  #
+  # What this package is not yet: a booting guest. The guest engine worker (Windows/tools/build-engine.sh, a MinGW
+  # cross-build of the engine) and the audited Windows CPython/Tk runtime are release-machine inputs today, and
+  # Windows/tools/stage-shared.py is what stages them. Until those two providers are pinned in the tree, this is the
+  # frontend, and the README inside the ZIP says exactly that.
+  windows:
+    name: Windows build
+    needs: confirm
+    if: always() && needs.confirm.result != 'failure' && needs.confirm.result != 'cancelled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out this fork
+        uses: actions/checkout@v4
+
+      - name: Install the pinned .NET SDK
+        run: |
+          set -euo pipefail
+          eval "$(python3 - <<'PY'
+          import json
+          pin = json.load(open('Windows/dotnet-sdk.json'))
+          print('SDK_URL=%s' % pin['url'])
+          print('SDK_SHA512=%s' % pin['hash'])
+          print('SDK_NAME=%s' % pin['name'])
+          PY
+          )"
+          echo "Pinned SDK $SDK_NAME from $SDK_URL"
+          curl -fsSL "$SDK_URL" -o "$RUNNER_TEMP/$SDK_NAME"
+          # The hash is in the tree, so a substituted download is caught before anything runs it.
+          printf '%s  %s\n' "$SDK_SHA512" "$RUNNER_TEMP/$SDK_NAME" | sha512sum -c -
+          mkdir -p "$RUNNER_TEMP/dotnet"
+          tar -xzf "$RUNNER_TEMP/$SDK_NAME" -C "$RUNNER_TEMP/dotnet"
+          "$RUNNER_TEMP/dotnet/dotnet" --version
+
+      - name: Build the Windows app and run its tests
+        run: |
+          set -euo pipefail
+          # Refuses an existing destination, runs LightTouchWin.Tests, then publishes win-x64 self-contained.
+          Windows/tools/build-ui.sh "$RUNNER_TEMP/dotnet/dotnet" "$RUNNER_TEMP/windows-app"
+
+      - name: Package the Windows build
+        run: |
+          set -euo pipefail
+          SHORT="$(git rev-parse --short HEAD)"
+          NAME="Un1box-windows-$SHORT-x86_64"
+          mkdir -p "ci/$NAME"
+          cp -a "$RUNNER_TEMP/windows-app/." "ci/$NAME/"
+          cat > "ci/$NAME/README.txt" <<EOF
+          Un1box for Windows x86_64 ($SHORT).
+
+          This is the Windows frontend: LightTouchWin.exe, published self-contained, so no .NET installation is
+          needed. It is the reference Windows UI around the engine.
+
+          It is not yet a booting guest. The guest engine worker and the audited Windows CPython/Tk runtime are
+          inputs of the full release (Windows/tools/stage-shared.py, or Desktop/build.py --target
+          windows-shared-x86_64 --action stage) and are not produced by this build. A guest needs them beside the
+          app, and the shared launcher, before Start can boot anything.
+
+          Built by the Build Un1box workflow from the same commit as the Android APK in this release.
+          EOF
+          ( cd ci && zip -qr "$NAME.zip" "$NAME" )
+          sha256sum "ci/$NAME.zip" > "ci/$NAME.zip.sha256"
+          cat "ci/$NAME.zip.sha256"
+
+      - name: Upload the Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Un1box-windows-${{ needs.perf-apk.outputs.tag || github.sha }}
+          path: |
+            ci/Un1box-windows-*.zip
+            ci/Un1box-windows-*.zip.sha256
+
+  attach-windows:
+    name: Attach the Windows build
+    needs: [perf-apk, windows]
+    if: needs.windows.result == 'success' && needs.perf-apk.outputs.tag != ''
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download the Windows build
+        uses: actions/download-artifact@v4
+        with:
+          name: Un1box-windows-${{ needs.perf-apk.outputs.tag }}
+          path: ci
+
+      - name: Attach it to the pre-release the APK made
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.perf-apk.outputs.tag }}
+        run: |
+          set -euo pipefail
+          ls -l ci
+          gh release upload "$TAG" ci/Un1box-windows-*.zip ci/Un1box-windows-*.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --clobber
           echo "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
