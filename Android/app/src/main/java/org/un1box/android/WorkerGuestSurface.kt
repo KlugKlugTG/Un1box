@@ -1,37 +1,40 @@
 package org.un1box.android
 
+import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 
-/** A worker incarnation owns its SurfaceView/BufferQueue as well as its lease.
+/** A worker incarnation owns its SurfaceView/BufferQueue (or TextureView/SurfaceTexture) as well as its lease.
  * A mutable engine closure must never hand a retired producer's Surface to the
  * next process before Compose disposes the old View. Same-worker recomposition
  * preserves the View; worker replacement constructs a new one.
  */
 @Composable
 internal fun WorkerGuestSurface(
-    worker: IEngine?, currentWorker: () -> IEngine?, mayClaim: (GuestDisplay) -> Boolean,
+    worker: IEngine?, currentWorker: () -> IEngine?, mayClaim: (GuestDisplayHost) -> Boolean,
     ownerTicket: () -> Long, onError: (String) -> Unit,
-    onCreated: (GuestDisplay) -> Unit, onReleased: (GuestDisplay) -> Unit,
-    keepScreenOn: Boolean, modifier: Modifier = Modifier
+    onCreated: (GuestDisplayHost) -> Unit, onReleased: (GuestDisplayHost) -> Unit,
+    keepScreenOn: Boolean, textured: Boolean = false, modifier: Modifier = Modifier
 ) {
     val identity = WorkerSurfaceIdentity(worker?.asBinder())
-    key(identity) {
+    // The presentation is part of the view's identity: a SurfaceView and a TextureView own different BufferQueues, so
+    // switching between them is a new incarnation, lease and all, never a view that changes its mind.
+    key(identity, textured) {
         AndroidView(factory = { context ->
-            lateinit var view: GuestDisplay
-            view = GuestDisplay(context,
-                onError = { message -> if (identity.matches(currentWorker()?.asBinder())) onError(message) },
-                isActiveOwner = { identity.matches(currentWorker()?.asBinder()) && mayClaim(view) },
-                // Cleanup retains A's captured Binder/token after replacement.
-                // Admission above cannot attach/touch B from this retired View.
-                ownerTicket = ownerTicket) { worker }
+            lateinit var view: GuestDisplayHost
+            val onSurfaceError = { message: String -> if (identity.matches(currentWorker()?.asBinder())) onError(message) }
+            val active = { identity.matches(currentWorker()?.asBinder()) && mayClaim(view) }
+            view = if (textured) GuestTextureDisplay(context, onSurfaceError, active, ownerTicket) { worker }
+            else GuestDisplay(context, onSurfaceError, active, ownerTicket) { worker }
+            // Cleanup retains A's captured Binder/token after replacement.
+            // Admission above cannot attach/touch B from this retired View.
             onCreated(view)
-            view
+            view as View
         }, modifier = modifier, onReset = null, onRelease = { view ->
-            view.retireDisplay()
-            onReleased(view)
-        }, update = { it.keepScreenOn = keepScreenOn })
+            (view as GuestDisplayHost).retireDisplay()
+            onReleased(view as GuestDisplayHost)
+        }, update = { (it as GuestDisplayHost).keepAwake(keepScreenOn) })
     }
 }

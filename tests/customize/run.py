@@ -163,8 +163,17 @@ def model():
             "the panel would be drawn on the back of a turned phone")
     require("skin.screenLeft + skin.screenWidth / 2f" in model_source,
             "the panel is not placed from the skin's own screen")
-    require("fun settle()" in model_source and "spin(" in model_source,
-            "the phone does not come back square when the finger lifts, so the screen is left hanging off it")
+    # The panel is turned with the glass: a TextureView, which Compose can rotate, not a SurfaceView.
+    require("rotationY = yaw" in model_source and "cameraDistance" in model_source,
+            "the panel is a flat rectangle on a turned phone rather than part of its glass")
+    texture = read(ANDROID / "GuestTextureDisplay.kt")
+    require("TextureView(context)" in texture and "SurfaceTextureListener" in texture,
+            "there is no surface that Compose could turn with the glass")
+    require("GuestTextureDisplay(context, onSurfaceError, active, ownerTicket)" in read(ANDROID / "WorkerGuestSurface.kt"),
+            "the textured presenter is never built, so nothing can turn")
+    main = read(ANDROID / "MainActivity.kt")
+    require("textured = settings.model3d && IphoneModel3D.hasModel(selected?.board)" in main,
+            "the textured presenter is not tied to the solid, or is used where there is no model")
     require("onDoubleTap" in model_source and "IphoneModel3D.overBody(cam, position)" in model_source,
             "the phone cannot be turned over with two taps on the air around it")
     settings = read(ANDROID / "AppSettings.kt")

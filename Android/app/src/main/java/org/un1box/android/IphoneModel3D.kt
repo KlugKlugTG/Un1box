@@ -21,8 +21,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -588,9 +590,9 @@ internal fun Model3DView(
         val path = remember { Path() }
         val feedback = LocalHapticFeedback.current
         val buzz = { if (controls) feedback.performHapticFeedback(HapticFeedbackType.LongPress) }
-        // Near enough square that the panel's own rectangle is still the glass's rectangle: past this the phone is
-        // turned and the app's surface would have to be a decal, which a SurfaceView cannot be.
-        val facing = abs(((yaw + 180f) % 360f + 360f) % 360f - 180f) < 24f && abs(pitch) < 14f
+        // The panel is a TextureView, so it can be turned *with* the glass: it stays on the phone until the glass has
+        // gone round the edge, where it would be the back of a screen rather than a screen.
+        val facing = abs(((yaw + 180f) % 360f + 360f) % 360f - 180f) < 78f && abs(pitch) < 72f
         val camera = IphoneModel3D.Camera(yaw, pitch, pxPerMm, origin)
 
         // Turn to a view and hold it there. One job, so a finger on the glass always wins over a spring.
@@ -602,12 +604,6 @@ internal fun Model3DView(
             }
         }
 
-        // Settle on the nearest honest view when the finger lifts: face on, or back on.
-        fun settle() {
-            val back = abs(((yaw + 180f) % 360f + 360f) % 360f) > 90f
-            val target = if (back) 180f else 0f
-            spin(((yaw - target) / 360f).roundToInt() * 360f + target, 0f, 340f)
-        }
 
         Canvas(Modifier.fillMaxSize().testTag("model_3d").semantics {
             contentDescription = "The emulated iPhone as a 3D model; turn it with a drag, turn it over with a double tap"
@@ -635,11 +631,7 @@ internal fun Model3DView(
                 }
             })
         }.pointerInput(Unit) {
-            detectDragGestures(
-                onDragStart = { slide?.cancel() },
-                onDragEnd = { settle() },
-                onDragCancel = { settle() },
-            ) { change, drag ->
+            detectDragGestures(onDragStart = { slide?.cancel() }) { change, drag ->
                 change.consume()
                 yaw += drag.x / density.density * IphoneModel3D.YAW_PER_DP
                 pitch = (pitch + drag.y / density.density * IphoneModel3D.PITCH_PER_DP)
@@ -700,8 +692,17 @@ internal fun Model3DView(
                 IphoneModel3D.V3(skin.screenLeft + skin.screenWidth / 2f - IphoneModel3D.WIDTH / 2f,
                     skin.screenTop + skin.screenHeight / 2f - IphoneModel3D.HEIGHT / 2f,
                     IphoneModel3D.HALF + 0.06f))
+            // The same rotation the body is drawn with, about the panel's own middle: the layer's perspective camera
+            // sits exactly where the model's does, so the glass and the screen in it are one surface, not two.
+            val turn = Modifier.graphicsLayer {
+                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                rotationY = yaw
+                rotationX = pitch
+                cameraDistance = IphoneModel3D.DEPTH * pxPerMm / density.density
+            }
             Box(Modifier.offset { IntOffset((centre.x - w / 2f).roundToInt(), (centre.y - h / 2f).roundToInt()) }
                 .size(with(density) { w.toDp() }, with(density) { h.toDp() })
+                .then(turn)
                 .testTag("model_panel")) {
                 screen(Modifier.fillMaxSize())
             }

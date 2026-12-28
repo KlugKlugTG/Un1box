@@ -258,7 +258,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
     private fun ownsDisplay() = active && DisplayOwners.active.owns(this, displayOwnerTicket)
     private fun mayClaimDisplay() = active && displayResumed && DisplayOwners.active.canClaim(this, displayOwnerTicket)
     private var bound = false
-    private var displayView: GuestDisplay? = null
+    private var displayView: GuestDisplayHost? = null
     private val handler = Handler(Looper.getMainLooper())
     private val sensors by lazy { getSystemService(SensorManager::class.java) }
     private val connection = object : ServiceConnection {
@@ -333,7 +333,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                             appServicesError = b.getString("appServicesError") ?: ""
                             cameraStatus = b.getString("cameraStatus") ?: ""
                             microphoneStatus = b.getString("microphoneStatus") ?: ""
-                            displayView?.keepScreenOn = status in listOf("starting", "running", "stopping")
+                            displayView?.keepAwake(status in listOf("starting", "running", "stopping"))
                             if (status == "running") startSensors() else stopSensors()
                         }
                         engineFailure?.let { workerExited(); if (!engineExpectedExit) error = "Guest worker unavailable: $it. Writable state retained; Start creates a fresh worker." }
@@ -451,9 +451,12 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                         isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false
                     }
                 }
-                // One SurfaceView moves between the device and full-screen layouts, keeping its display lease.
+                // One guest surface moves between the device and full-screen layouts, keeping its display lease.
                 val guestSurface = remember { movableContentOf { modifier: Modifier ->
                     WorkerGuestSurface(worker = engine, currentWorker = { engine },
+                        // The solid body is the one presentation that has to be able to turn its screen: a
+                        // TextureView is the only surface Compose can rotate, so the model gets one.
+                        textured = settings.model3d && IphoneModel3D.hasModel(selected?.board),
                         mayClaim = { view -> mayClaimDisplay() && displayView === view },
                         ownerTicket = { displayOwnerTicket }, onError = { error = it },
                         onCreated = { displayView = it },
@@ -1456,7 +1459,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
         val unexpected = !engineExpectedExit && (guestStartRequested || sessionOwned || status in listOf("running", "starting", "paused"))
         val exitedPid = workerPid
         profileRecording = false; profileBusy = false
-        engine = null; workerPid = 0; sessionOwned = false; displayAsleep = false; stopSensors(); displayView?.keepScreenOn = false
+        engine = null; workerPid = 0; sessionOwned = false; displayAsleep = false; stopSensors(); displayView?.keepAwake(false)
         status = if (unexpected) "failed" else "stopped"
         detail = ""
         if (unexpected) error = "The emulator stopped unexpectedly. The device's data is kept; press Start to run it again."
@@ -1707,7 +1710,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
         if (muxSocket.isNotEmpty()) store.refreshGuest()
     }
     override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
-    override fun onStart() { super.onStart(); active = true; installer.visible = true; DownloadService.clearFinished(this); DisplayOwners.active.started(this); displayView?.keepScreenOn = status in listOf("starting", "running", "stopping"); handler.post(poll) }
+    override fun onStart() { super.onStart(); active = true; installer.visible = true; DownloadService.clearFinished(this); DisplayOwners.active.started(this); displayView?.keepAwake(status in listOf("starting", "running", "stopping")); handler.post(poll) }
     override fun onResume() {
         super.onResume(); displayResumed = true
         displayOwnerTicket = DisplayOwners.active.resumed(this, hasWindowFocus())
@@ -1736,7 +1739,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
     }
     override fun onStop() {
         val wasOwner = ownsDisplay()
-        active = false; displayView?.keepScreenOn = false; stopSensors()
+        active = false; displayView?.keepAwake(false); stopSensors()
         // Owner validation also occurs inside the native guard; a handoff after
         // this UI check still cannot make old A pause/cancel/detach new B.
         installer.visible = false
