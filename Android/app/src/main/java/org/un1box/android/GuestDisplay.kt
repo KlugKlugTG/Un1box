@@ -10,23 +10,7 @@ import android.view.SurfaceView
 /** Pointer IDs survive crossing and index changes. Pixel mapping belongs to native domain. */
 private const val TAG = "Un1boxInput"
 
-/**
- * What the activity needs from whichever view is showing the guest: one display, two ways to present it.
- *
- * [GuestDisplay] is a SurfaceView -- the cheapest surface, but the system composites it itself, so nothing can turn
- * it in space. [GuestTextureDisplay] is a TextureView: it costs one more copy, and in exchange Compose can rotate it
- * with the 3D body, which is the only way the screen can stay glued to a phone that is being turned.
- */
-internal interface GuestDisplayHost {
-    fun keepAwake(on: Boolean)
-    fun attachActiveSurface()
-    fun backgroundOwnedDisplay()
-    fun retireDisplay()
-    fun cancelOwnedGesture()
-    fun inputObservations(): Bundle
-}
-
-internal class GuestDisplay(context: Context, private val onError: (String) -> Unit = {}, private val isActiveOwner: () -> Boolean = { true }, private val ownerTicket: () -> Long = { 1L }, private val engine: () -> IEngine?) : SurfaceView(context), SurfaceHolder.Callback, GuestDisplayHost {
+class GuestDisplay(context: Context, private val onError: (String) -> Unit = {}, private val isActiveOwner: () -> Boolean = { true }, private val ownerTicket: () -> Long = { 1L }, private val engine: () -> IEngine?) : SurfaceView(context), SurfaceHolder.Callback {
     // A newly created view cannot continue contacts owned by the previous Surface.
     private var rejectedGesture = true
     private val lease = WorkerDisplayLease()
@@ -46,7 +30,7 @@ internal class GuestDisplay(context: Context, private val onError: (String) -> U
     private val phasesScratch = Array(9) { IntArray(it) }
     private val xyScratch = Array(9) { FloatArray(it * 2) }
     /** Main-thread observations of Android admission, never guest delivery proof. */
-    override fun inputObservations(): Bundle = Bundle().apply {
+    internal fun inputObservations(): Bundle = Bundle().apply {
         putLong("forwardedBatches", forwardedBatches)
         putLong("rejectedBatches", rejectedBatches)
         putLong("cancellationRequests", cancellationRequests)
@@ -76,7 +60,7 @@ internal class GuestDisplay(context: Context, private val onError: (String) -> U
         }
     }
     /** Only an explicit current foreground/focused owner can acquire a lease. */
-    override fun attachActiveSurface() {
+    internal fun attachActiveSurface() {
         if (!isActiveOwner() || !hasWindowFocus()) return
         val worker = engine() ?: return
         try {
@@ -104,14 +88,13 @@ internal class GuestDisplay(context: Context, private val onError: (String) -> U
         leasedWorker = null; lease.clear()
     }
     /** A late old Activity stop cannot pause the new native owner. */
-    override fun backgroundOwnedDisplay() {
+    internal fun backgroundOwnedDisplay() {
         dropLocalGesture()
         ownedWorker()?.let { (worker, token) -> try { worker.backgroundDisplay(token) } catch (_: RemoteException) { } }
         releaseOwnedSurface()
     }
-    override fun retireDisplay() = releaseOwnedSurface()
-    override fun cancelOwnedGesture() = cancelGesture()
-    override fun keepAwake(on: Boolean) { keepScreenOn = on }
+    internal fun retireDisplay() = releaseOwnedSurface()
+    internal fun cancelOwnedGesture() = cancelGesture()
     override fun surfaceCreated(holder: SurfaceHolder) { attachActiveSurface() }
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         if (surfaceWidth > 0 && surfaceHeight > 0 && (surfaceWidth != width || surfaceHeight != height))
