@@ -60,7 +60,27 @@ internal data class DeviceSkin(
     val lightFront: Boolean = false,
     /** What the Home button is painted with: the case's own family, or a colour of its own. */
     val home: HomeColour = HomeColour.FOLLOWS,
+    val tablet: Boolean = false,
 ) {
+    /** Resize the material around the panel without changing the guest aspect or pixel grid. */
+    fun withFrame(percent: Int): DeviceSkin {
+        if (percent == 100) return this
+        val f = percent / 100f
+        val w = screenWidth + (width - screenWidth) * f
+        val h = screenHeight + (height - screenHeight) * f
+        val detailScale = minOf(f, 1f)
+        val widthRatio = w / width
+        fun GlassDetail.fit() = copy(x = x * widthRatio, y = y * f,
+            width = this.width * detailScale, height = this.height * detailScale)
+        return copy(width = w, height = h, corner = corner * detailScale,
+            screenLeft = screenLeft * f, screenTop = screenTop * f,
+            homeCenterY = h - (height - homeCenterY) * f,
+            homeDiameter = minOf(homeDiameter, (height - screenTop - screenHeight) * f * .72f),
+            bezel = bezel * detailScale, rimWidth = rimWidth * detailScale,
+            earpiece = earpiece?.fit(), frontCamera = frontCamera?.fit(),
+            power = power?.let { it.first * widthRatio to it.second })
+    }
+
     companion object {
         /** Polished stainless: the iPhone 2G's bezel, the chrome rim of the iPods. */
         private val CHROME = listOf(Color(0xFFFBFBFD), Color(0xFF8E9098), Color(0xFF26262E))
@@ -99,7 +119,7 @@ internal data class DeviceSkin(
         // iPad (first generation): 242.8 x 189.7 mm, 9.7" 4:3 panel (197.1 x 147.8 mm) centred in the glass, a wide
         // aluminium rim, Sleep/Wake at the top right and the volume rocker on the right edge below the side switch.
         val ipad = DeviceSkin(189.7f, 242.8f, 13f, 20.95f, 22.85f, 147.8f, 197.1f, 231.4f, 11.5f,
-            Color(0xFF070708), ALUMINIUM, rimWidth = 1f, bezel = 2.6f,
+            Color(0xFF070708), ALUMINIUM, tablet = true, rimWidth = 1f, bezel = 2.6f,
             power = 156f to 12f, volumeRight = true, volumeUp = 45f to 12f, volumeDown = 57.5f to 12f)
         // iPod touch 2nd generation and 3rd (n72ap, n18ap): 110 x 61.8 mm, 3.5" 320x480 panel, black glass, a thin
         // chrome rim -- the polished back seen edge-on.
@@ -131,7 +151,7 @@ internal data class DeviceSkin(
 @Composable
 internal fun DeviceFrame(skin: DeviceSkin, enabled: Boolean, button: (Int, Boolean) -> Unit, screen: @Composable (Modifier) -> Unit,
                          modifier: Modifier = Modifier, haptics: Boolean = true, pixels: IntSize? = null, multiple: Int = 0,
-                         realPxPerMm: Float? = null) {
+                         realPxPerMm: Float? = null, model3d: Boolean = false) {
     // Not clipped: the device page lets the drawn device run under its dock and off the screen's edges.
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val density = LocalDensity.current.density
@@ -149,7 +169,8 @@ internal fun DeviceFrame(skin: DeviceSkin, enabled: Boolean, button: (Int, Boole
         val haptic = { if (haptics) feedback.performHapticFeedback(HapticFeedbackType.LongPress) }
         // When only the screen fits, the device is drawn around it centred on the screen and cut off at the edges.
         val crop = if (fit.cropped) Modifier.wrapContentSize(unbounded = true).then(centredOnScreen(skin, scale)) else Modifier
-        DeviceBody(skin, scale, screenSize, crop, controls = true, enabled = enabled, button = button, haptic = haptic, screen = screen)
+        if (model3d) DeviceModel(skin, scale, screenSize, if (fit.cropped) centredOnScreen(skin, scale) else Modifier, enabled = enabled, button = button, haptic = haptic, screen = screen)
+        else DeviceBody(skin, scale, screenSize, crop, controls = true, enabled = enabled, button = button, haptic = haptic, screen = screen)
     }
 }
 
@@ -250,9 +271,12 @@ internal fun DeviceBody(skin: DeviceSkin, scale: Float, screenSize: Pair<Dp, Dp>
             HomeButton(Modifier.offset(mm(skin.width / 2 - skin.homeDiameter / 2 - skin.rimWidth), mm(skin.homeCenterY - skin.homeDiameter / 2 - skin.rimWidth))
                 .size(mm(skin.homeDiameter)), skin.case, skin.home, controls, enabled, button, haptic)
         }
-        // A drawn side button is a few millimetres; its touch target is at least 48dp, centred on it.
+        // Centre each hit area on the physical key and keep it outside the panel.
         if (controls) for (b in buttons) {
-            val w = maxOf(mm(b.width), 48.dp); val h = maxOf(mm(b.height), 48.dp)
+            val top = b.id == GuestButton.POWER
+            // A slim frame must not put an invisible volume key over the screen.
+            val w = if (top) 48.dp else minOf(48.dp, mm(2 * skin.screenLeft))
+            val h = if (top) minOf(48.dp, mm(2 * skin.screenTop)) else 48.dp
             Box(Modifier.offset(mm(b.left + b.width / 2) - w / 2, mm(b.top + b.height / 2) - h / 2).size(w, h)
                 .semantics { contentDescription = b.label; role = Role.Button }
                 .testTag(b.tag)
@@ -296,7 +320,7 @@ internal fun Modifier.held(enabled: Boolean, id: Int, button: (Int, Boolean) -> 
 
 /** The earpiece slot: a pill cut into the glass, with the slits of its grille inside it. */
 @Composable
-private fun Earpiece(detail: GlassDetail, rimWidth: Float, scale: Float) {
+internal fun Earpiece(detail: GlassDetail, rimWidth: Float, scale: Float) {
     fun mm(value: Float): Dp = (value * scale).dp
     val shape = RoundedCornerShape(mm(detail.height / 2))
     // The cut's own shadow along its top, the mesh at the bottom: this is what makes the slot read as a hole
@@ -336,7 +360,7 @@ private fun FrontCamera(detail: GlassDetail, rimWidth: Float, scale: Float) {
 }
 
 @Composable
-private fun HomeButton(modifier: Modifier, case: CaseColour, home: HomeColour, controls: Boolean, enabled: Boolean,
+internal fun HomeButton(modifier: Modifier, case: CaseColour, home: HomeColour, controls: Boolean, enabled: Boolean,
                        button: (Int, Boolean) -> Unit, haptic: () -> Unit) {
     val ring = with(LocalDensity.current) { 1.dp }
     // The dished well in the chosen colour (the case's, unless the button was painted on its own), the polished ring

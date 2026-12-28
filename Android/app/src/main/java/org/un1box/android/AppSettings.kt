@@ -63,6 +63,25 @@ class AppSettings(private val context: Context) {
     var language: UiLanguage get() = languageState.value; set(v) { languageState.value = v; prefs.edit().putString("language", v.name).apply() }
 
     /* The case the device page draws the emulated device in. Drawing only: the guest is the same. */
+    var model3d by mutableStateOf(prefs.getBoolean("iphone2g3d", false))
+        private set
+    fun enableModel3d(value: Boolean) {
+        model3d = value
+        prefs.edit().putBoolean("iphone2g3d", value).apply()
+    }
+    fun usesModel3d(board: String?) = model3d && (board == "m68ap" || board == "k48ap")
+
+    private val frameSizes = androidx.compose.runtime.mutableStateMapOf<String, Int>()
+    fun framePercent(board: String?): Int = if (board == null || usesModel3d(board)) 100
+        else frameSizes[board] ?: prefs.getInt("frame2d.$board", 100).coerceIn(25, 125)
+
+    fun setFramePercent(board: String, percent: Int) {
+        val value = percent.coerceIn(25, 125)
+        if (value == framePercent(board) || usesModel3d(board)) return
+        frameSizes[board] = value
+        prefs.edit().putInt("frame2d.$board", value).apply()
+    }
+
     private val caseState = enumPref("caseColour", CaseColour.ORIGINAL)
     var caseColour: CaseColour get() = caseState.value
         set(v) { caseState.value = v; prefs.edit().putString("caseColour", v.name).apply() }

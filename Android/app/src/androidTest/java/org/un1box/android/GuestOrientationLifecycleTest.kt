@@ -95,7 +95,7 @@ class GuestOrientationLifecycleTest {
                             var display: GuestDisplay? = null
                             scenario.onActivity { activity ->
                                 if (expectedOrientation == null || activity.resources.configuration.orientation == expectedOrientation) {
-                                    findDisplay(activity.window.decorView)?.takeIf { it.width > 0 && it.height > 0 && it.holder.surface.isValid }?.let { display = it }
+                                    findDisplay(activity.window.decorView)?.takeIf { it.width > 0 && it.height > 0 && it.surfaceValid }?.let { display = it }
                                 }
                             }
                             display?.let { return it }
@@ -113,7 +113,7 @@ class GuestOrientationLifecycleTest {
                             val display = requireNotNull(findDisplay(activity.window.decorView))
                             item.put("activityIdentity", System.identityHashCode(activity)).put("requestedOrientation", activity.requestedOrientation)
                                 .put("configurationOrientation", activity.resources.configuration.orientation).put("displayRotation", display.display.rotation)
-                                .put("viewWidth", display.width).put("viewHeight", display.height).put("surfaceValid", display.holder.surface.isValid)
+                                .put("viewWidth", display.width).put("viewHeight", display.height).put("surfaceValid", display.surfaceValid)
                                 .put("androidInput", encode(display.inputObservations()))
                         }
                         observations.put(item); persist()

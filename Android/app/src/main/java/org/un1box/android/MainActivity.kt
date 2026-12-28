@@ -451,9 +451,9 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                         isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false
                     }
                 }
-                // One SurfaceView moves between the device and full-screen layouts, keeping its display lease.
+                // One display moves between the device and full-screen layouts, keeping its display lease.
                 val guestSurface = remember { movableContentOf { modifier: Modifier ->
-                    WorkerGuestSurface(worker = engine, currentWorker = { engine },
+                    WorkerGuestSurface(worker = engine, textured = settings.usesModel3d(selected?.board), currentWorker = { engine },
                         mayClaim = { view -> mayClaimDisplay() && displayView === view },
                         ownerTicket = { displayOwnerTicket }, onError = { error = it },
                         onCreated = { displayView = it },
