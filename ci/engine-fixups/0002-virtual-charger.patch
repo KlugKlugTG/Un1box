@@ -213,6 +213,39 @@ index c04d0fc..b1cd5f1 100644
      if (reg == s->usb_status_reg) {
          // The live cable level ("usb-status-reg"/"-bits"): the D1759's power-source
          // status 0x04 bit 3 (2.x+), the PCF50633's MBCS1 0x4b USBPRES|USBOK (1.x,
+diff --git a/hw/arm/ipod_touch_usb_otg.c b/hw/arm/ipod_touch_usb_otg.c
+index f2202d0..924c20a 100644
+--- a/hw/arm/ipod_touch_usb_otg.c
++++ b/hw/arm/ipod_touch_usb_otg.c
+@@ -1497,7 +1497,28 @@ void synopsys_usb_host_rearm(synopsys_usb_state *state, int64_t delay_ms)
+ 
+ void synopsys_usb_set_cable(synopsys_usb_state *state, bool attached)
+ {
++    bool edge = state->cable_attached != attached;
++
+     state->cable_attached = attached;
++    if (edge) {
++        /* Changing GOTGCTL's session-valid level alone leaves a sleeping
++         * USB driver unaware of the loss of VBUS until the next bus reset.
++         * Latch both edges, honour the guest masks and leave acknowledgement
++         * to the existing GOTGINT/GINTSTS write-one-to-clear handlers. */
++        if (attached) {
++            state->gintsts |= GINTMSK_SESSREQ;
++        } else {
++            state->gotgint |= GOTGINT_SESENDDET;
++            state->gintsts |= GINTMSK_DISCONNECT;
++            /* A new cable session must enumerate from address zero. A stale
++             * DCFG address tells the bridge to adopt a restored session. */
++            state->dcfg &= ~DCFG_DEVICEADDRMSK;
++        }
++        synopsys_usb_update_irq(state);
++        fprintf(stderr, "[dock] %s gotgint=%08x gintsts=%08x gintmsk=%08x gahbcfg=%08x\n",
++                attached ? "attach" : "detach", state->gotgint,
++                state->gintsts, state->gintmsk, state->gahbcfg);
++    }
+     if (!attached && state->tcp_connected) {
+         tcp_usb_cleanup(&state->tcp_state);
+         state->tcp_connected = false;
 diff --git a/hw/arm/s5l8920.c b/hw/arm/s5l8920.c
 index 096ea53..789cba3 100644
 --- a/hw/arm/s5l8920.c
@@ -352,6 +385,18 @@ index 7498bff..d71fc8a 100644
  static void a6_pmu_set_ap_power(A6PMU *s, bool on)
  {
      if (!s->ap_power || s->ap_off != on) {
+diff --git a/include/hw/arm/ipod_touch_usb_otg.h b/include/hw/arm/ipod_touch_usb_otg.h
+index 03b4b1d..995133e 100644
+--- a/include/hw/arm/ipod_touch_usb_otg.h
++++ b/include/hw/arm/ipod_touch_usb_otg.h
+@@ -111,6 +111,7 @@ OBJECT_DECLARE_SIMPLE_TYPE(synopsys_usb_state, S5L8900USBOTG)
+ #define GINTMSK_OEP         (1 << 19)
+ #define GINTMSK_CONIDSTSCHNG (1 << 28)
+ #define GINTMSK_DISCONNECT  (1 << 29)
++#define GINTMSK_SESSREQ     (1u << 30)
+ #define GINTMSK_RESUME      (1 << 31)
+ 
+ #define GOTGINT_SESENDDET	(1 << 2)
 diff --git a/include/hw/arm/s5l8930.h b/include/hw/arm/s5l8930.h
 index 04dc0d7..cf119d6 100644
 --- a/include/hw/arm/s5l8930.h
