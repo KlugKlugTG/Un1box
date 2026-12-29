@@ -9,6 +9,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
@@ -71,9 +74,11 @@ internal fun DeviceModel(
             alpha = if (front) 1f else 0f
         }.graphicsLayer { rotationZ = pose.inner }) {
             val shape = RoundedCornerShape(mm(skin.corner - hardware.lip + .08f))
-            Box(Modifier.padding(mm(hardware.lip - .08f)).fillMaxSize().background(skin.front, shape)
-                .background(Brush.linearGradient(listOf(Color(0x302F3843), Color(0x38545A62),
-                    Color(0x07000000), Color(0x60000000))), shape))
+            val glass = remember {
+                Brush.linearGradient(listOf(Color(0x302F3843), Color(0x38545A62), Color(0x07000000), Color(0x60000000)))
+            }
+            Box(Modifier.padding(mm(hardware.lip - .08f)).fillMaxSize()
+                .background(skin.front, shape).background(glass, shape))
             skin.earpiece?.let { Earpiece(it, 0f, scale) }
             skin.frontCamera?.let { FrontCamera(it, 0f, scale) }
             if (hardware == DeviceHardware.PAD || hardware == DeviceHardware.PHONE_4) {
@@ -89,14 +94,18 @@ internal fun DeviceModel(
                 .size(screenSize?.first ?: mm(skin.screenWidth), screenSize?.second ?: mm(skin.screenHeight)))
             // The broad studio reflection tracks the glass, including the
             // live panel. No pointer handler sits above the guest.
-            Box(Modifier.padding(mm(hardware.lip)).fillMaxSize().drawBehind {
-                val x = size.width * (.3f + pose.sy * .92f)
+            val tilt = rememberUpdatedState(pose.sy)
+            Box(Modifier.padding(mm(hardware.lip)).fillMaxSize().clip(shape).drawWithCache {
                 val width = size.width * .55f
-                drawRoundRect(Brush.linearGradient(
-                    0f to Color.Transparent, .46f to Color.White.copy(alpha = .035f + .055f * abs(pose.sy)),
-                    .51f to Color.White.copy(alpha = .012f), 1f to Color.Transparent,
-                    start = Offset(x - width, 0f), end = Offset(x + width, width * .78f)),
-                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(mm(skin.corner - hardware.lip).toPx()))
+                val highlight = Brush.linearGradient(
+                    0f to Color.Transparent, .46f to Color.White, .51f to Color.White.copy(alpha = .18f),
+                    1f to Color.Transparent, start = Offset(-width, 0f), end = Offset(width, width * .78f))
+                onDrawBehind {
+                    val x = size.width * (.3f + tilt.value * .92f)
+                    translate(left = x) {
+                        drawRect(highlight, topLeft = Offset(-x, 0f), size = size, alpha = .035f + .055f * abs(tilt.value))
+                    }
+                }
             })
             HomeButton(Modifier.offset(mm((skin.width - skin.homeDiameter) / 2), mm(skin.homeCenterY - skin.homeDiameter / 2))
                 .size(mm(skin.homeDiameter)), skin.case, skin.home, !preview && front, enabled, button, haptic)

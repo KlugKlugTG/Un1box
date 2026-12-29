@@ -43,6 +43,33 @@ class DeviceShellTest {
         }
     }
 
+    @Test fun silverBackFlowsIntoTheSidesWithoutAnInsetOrDarkStripe() {
+        val back = render(DeviceHardware.PHONE, PI.toFloat())
+        // Clear of the logo and lettering. Check both edges of the old inset.
+        for (x in 293..507) {
+            val r = Color.red(back.getPixel(x, 520))
+            assertTrue("Unexpected 2G back colour at $x: $r", r in 100..208)
+            assertTrue(kotlin.math.abs(r - Color.red(back.getPixel(x + 1, 520))) < 12)
+        }
+        back.recycle()
+        val side = render(DeviceHardware.PHONE, (PI / 2).toFloat())
+        for (x in 395..415) assertTrue(Color.red(side.getPixel(x, 520)) > 80)
+        side.recycle()
+    }
+
+    @Test fun upperAntennaBreakClearsMuteSwitch() {
+        for (hw in listOf(DeviceHardware.PHONE_4, DeviceHardware.PHONE_5)) {
+            val side = render(hw, (PI / 2).toFloat())
+            val centerY = center.y + 4f * (checkNotNull(hw.volumeY) - 12.15f)
+            // The orange indicator should be uninterrupted through the middle.
+            for (dy in -6..6) {
+                val pixel = side.getPixel(396, centerY.roundToInt() + dy)
+                assertTrue("${hw.board} mute indicator", Color.red(pixel) > Color.blue(pixel) + 60)
+            }
+            side.recycle()
+        }
+    }
+
     @Test fun hardwareKeysFollowTheBoard() {
         assertNull(DeviceHardware.forBoard("unknown"))
         for (hw in DeviceHardware.entries) {

@@ -27,7 +27,11 @@ internal class DeviceShell(skin: DeviceSkin, private val hw: DeviceHardware) {
             add(Key(GuestButton.VOLUME_DOWN, "Volume down", "device_volume_down", keyX, y + volumeStep, hw.keyDepth))
         }
     }
-    private val aluminium = if (skin.case == CaseColour.ORIGINAL) 0xffc7cacf.toInt() else skin.rim[1].toArgb()
+    private val aluminium = when {
+        skin.case != CaseColour.ORIGINAL -> skin.rim[1].toArgb()
+        hw == DeviceHardware.PHONE -> 0xffa7a9a7.toInt()
+        else -> 0xffc7cacf.toInt()
+    }
     private val chrome = if (skin.case == CaseColour.ORIGINAL) 0xffe6ebf2.toInt() else skin.rim.first().toArgb()
     private val black = 0xff17191d.toInt()
     private val ink = 0xff37393c.toInt()
@@ -45,56 +49,71 @@ internal class DeviceShell(skin: DeviceSkin, private val hw: DeviceHardware) {
     private val path = Path()
     private val matrix = Matrix()
     private val values = FloatArray(9)
-    private class Vertex(val x: Float, val y: Float, val z: Float) {
+    // Share an analytic normal between adjoining curved faces. Each vertex
+    // stores its unrotated position and normal; only the projected attributes
+    // change during a drag.
+    private class Vertex(
+        val x: Float, val y: Float, val z: Float,
+        val nx: Float, val ny: Float, val nz: Float,
+    ) {
         var point = Offset.Zero
+        var light = 0f
+        var facing = 0f
     }
-    private fun section(inset: Float, depth: Float) = buildList {
+
+    private fun section(inset: Float, depth: Float, radial: Float = 1f, axial: Float = 0f) = buildList {
         val r = radius - inset
+        val length = sqrt(radial * radial + axial * axial)
+        val side = radial / length
+        val normalZ = axial / length
         repeat(4) { corner ->
             val x = (halfWidth - radius) * (if (corner == 0 || corner == 3) 1f else -1f)
             val y = (halfHeight - radius) * (if (corner < 2) 1f else -1f)
             if (hw == DeviceHardware.PHONE && (corner == 0 || corner == 2)) {
-                val edge = x + sign(x) * r
-                add(Vertex(edge, 35.5f, depth))
+                add(Vertex(x + sign(x) * r, antennaY, depth, sign(x) * side, 0f, normalZ))
             }
-            for (step in 0..18) {
-                val a = (corner + step / 18f) * PI.toFloat() / 2
-                add(Vertex(x + r * cos(a), y + r * sin(a), depth))
+            for (step in 0..24) {
+                val angle = (corner + step / 24f) * PI.toFloat() / 2
+                val u = cos(angle)
+                val v = sin(angle)
+                add(Vertex(x + r * u, y + r * v, depth, u * side, v * side, normalZ))
             }
         }
     }
-    // A1219 Wi-Fi, 189.7 × 242.8 × 13.4 mm. The aluminium shoulder
-    // rolls into a shallow back, with no camera or antenna insert.
-    // https://www.ifixit.com/Teardown/iPad+Wi-Fi+Teardown/2183
+
+    private val antennaY = 35.5f
     private val sections = buildList {
         val d = frontDepth
-        add(section(hw.lip, d))
+        add(section(hw.lip, d, 0f, 1f))
         if (hw.flat) {
-            // Machined bevel on the 5, recessed steel band on the 4.
             val bevel = if (hw == DeviceHardware.PHONE_4) 1.15f else .56f
-            add(section(hw.lip - .15f, d - .08f))
-            add(section(.12f, d - bevel + .13f))
+            add(section(hw.lip - .15f, d - .08f, .5f, .86f))
+            add(section(.12f, d - bevel + .13f, .83f, .55f))
             add(section(0f, d - bevel))
             add(section(0f, -d + bevel))
-            add(section(.12f, -d + bevel - .13f))
-            add(section(hw.shoulder, -d))
+            add(section(.12f, -d + bevel - .13f, .83f, -.55f))
+            add(section(hw.shoulder, -d, 0f, -1f))
         } else {
-            add(section(hw.lip * .79f, d - .03f))
-            add(section(hw.lip * .32f, d - .21f))
-            add(section(.09f, d - .49f))
+            add(section(hw.lip * .79f, d - .03f, .25f, .97f))
+            add(section(hw.lip * .32f, d - .21f, .63f, .78f))
+            add(section(.09f, d - .49f, .92f, .39f))
             add(section(0f, d - .91f))
             val bend = when {
                 tablet -> -1.2f
                 hw == DeviceHardware.TOUCH -> -1.45f
                 hw.isPod -> 1.25f
                 hw.plastic -> 2.45f
-                else -> .8f
+                else -> -.9f
             }
-            if (!tablet && !hw.isPod) add(section(0f, d - 2.46f))
+            if (hw.plastic) add(section(0f, d - 2.46f))
             add(section(0f, bend))
-            for (i in 1..18) {
-                val theta = i * PI.toFloat() / 36
-                add(section(hw.shoulder * (1f - cos(theta)), bend - (d + bend) * sin(theta)))
+            // The profile is elliptical. Its normal follows the derivative
+            // of the profile and is tangent to the back at the last ring.
+            for (i in 1..24) {
+                val theta = i * PI.toFloat() / 48
+                val u = cos(theta)
+                val v = sin(theta)
+                add(section(hw.shoulder * (1f - u), bend - (d + bend) * v, (d + bend) * u, -hw.shoulder * v))
             }
         }
     }
@@ -105,6 +124,94 @@ internal class DeviceShell(skin: DeviceSkin, private val hw: DeviceHardware) {
         fun channel(value: Int) = (value * factor + specular).roundToInt().coerceIn(0, 255)
         return Color.rgb(channel(Color.red(base)), channel(Color.green(base)), channel(Color.blue(base)))
     }
+
+    // Reuse the attribute arrays. A single triangle batch gives continuous
+    // colour interpolation across the arcs, without a stroke on each quad.
+    private val positions = FloatArray(sections.size * sections.first().size * 12)
+    private val colours = IntArray(positions.size / 2)
+    private var count = 0
+    private val meshPaint = Paint().apply { color = Color.WHITE }
+
+    private fun emit(v: Vertex, colour: Int) {
+        positions[count * 2] = v.point.x
+        positions[count * 2 + 1] = v.point.y
+        colours[count++] = colour
+    }
+
+    private fun metal(v: Vertex, antenna: Boolean): Int {
+        val light = v.light
+        val slope = .038f * v.x / halfWidth - .061f * v.y / halfHeight
+        if (antenna) return shade(black, .87f + .18f * v.facing + light * .51f + slope)
+        return shade(aluminium, .78f + .18f * v.facing + .23f * light + slope)
+    }
+
+    private fun surfaceColour(v: Vertex, strip: Int, antenna: Boolean): Int {
+        val light = v.light
+        if (strip == 0) return ink
+        if (hw == DeviceHardware.PHONE && strip >= 4) return metal(v, antenna)
+        if (tablet) return metal(v, false)
+        val band = exp(-40f * (light - .16f).pow(2))
+        if (hw.flat && strip == 3) return shade(body, .92f + light * .34f + .08f * band)
+        if (hw == DeviceHardware.PHONE_4 && (strip == 1 || strip == 5)) return black
+        if (hw.plastic && strip >= 5) return highlight(body, .88f + light * .46f, 42f * band)
+        val polish = .71f + .31f * light + .26f * band + .09f * sin(13f * light)
+        return shade(chrome, polish)
+    }
+
+    private fun drawHull(canvas: Canvas, pose: PhonePose) {
+        count = 0
+        for (ring in sections) for (v in ring) {
+            v.point = pose.project(v.x, v.y, v.z)
+            val normal = pose.project(v.nx, v.ny, v.nz)
+            v.light = -.34f * normal.x - .52f * normal.y
+            v.facing = (pose.sp * v.ny + pose.cp * (pose.cy * v.nz - pose.sy * v.nx)).coerceAtLeast(0f)
+        }
+        for (i in 0 until sections.lastIndex) {
+            val ring = sections[i]
+            val next = sections[i + 1]
+            for (j in ring.indices) {
+                val k = (j + 1) % ring.size
+                val a = ring[j]
+                val b = ring[k]
+                val c = next[k]
+                val d = next[j]
+                val u = b.point - a.point
+                val v = d.point - a.point
+                if (u.x * v.y - u.y * v.x >= 0f) continue
+                val antenna = hw == DeviceHardware.PHONE && (a.y + b.y) / 2 > antennaY
+                val ca = surfaceColour(a, i, antenna)
+                val cc = surfaceColour(c, i, antenna)
+                emit(a, ca)
+                emit(b, surfaceColour(b, i, antenna))
+                emit(c, cc)
+                emit(a, ca)
+                emit(c, cc)
+                emit(d, surfaceColour(d, i, antenna))
+            }
+        }
+        // Close the back using the exact boundary vertices of the shoulder.
+        // On the 2G the fan centre sits on the seam, so no triangle crosses
+        // from the aluminium into the black antenna cover.
+        if (pose.facing < 0f) {
+            val rim = sections.last()
+            val hub = rearHub
+            hub.point = pose.project(0f, hub.y, hub.z)
+            hub.light = .34f * pose.sy - .52f * pose.sp * pose.cy
+            hub.facing = -pose.facing
+            for (j in rim.indices) {
+                val a = rim[j]
+                val b = rim[(j + 1) % rim.size]
+                val antenna = hw == DeviceHardware.PHONE && (a.y + b.y) / 2 > antennaY
+                emit(hub, metal(hub, antenna))
+                emit(a, metal(a, antenna))
+                emit(b, metal(b, antenna))
+            }
+        }
+        if (count > 0) canvas.drawVertices(Canvas.VertexMode.TRIANGLES, count * 2, positions, 0,
+            null, 0, colours, 0, null, 0, 0, meshPaint)
+    }
+
+    private val rearHub = Vertex(0f, if (hw == DeviceHardware.PHONE) antennaY else 0f, -frontDepth, 0f, 0f, -1f)
 
     fun draw(canvas: Canvas, center: Offset, px: Float, pose: PhonePose) {
         canvas.save()
@@ -132,56 +239,7 @@ internal class DeviceShell(skin: DeviceSkin, private val hw: DeviceHardware) {
             }
             if (!hw.isPod) raised(edge, volume - (if (tablet) 23.6f else 14.4f), 0f, if (tablet) 8f else 4.8f)
         }
-        for (ring in sections) for (v in ring) v.point = pose.project(v.x, v.y, v.z)
-        // The hull is convex. Rejecting away-facing quads gives the visible
-        // surface without a depth buffer, including at the exact side view.
-        paint.style = Paint.Style.FILL_AND_STROKE
-        paint.strokeWidth = .85f / px
-        paint.strokeJoin = Paint.Join.ROUND
-        for (i in 0 until sections.lastIndex) {
-            val ring = sections[i]
-            val next = sections[i + 1]
-            for (j in ring.indices) {
-                val k = (j + 1) % ring.size
-                val a = ring[j]
-                val b = ring[k]
-                val c = next[k]
-                val d = next[j]
-                val u = b.point - a.point
-                val v = d.point - a.point
-                // Clockwise in Android's Y-down plane, advancing from
-                // glass to back. On the right edge u points down and
-                // the visible lip extends right, so the cross is negative.
-                if (u.x * v.y - u.y * v.x >= 0f) continue
-                val nx = (b.y - a.y) * (a.z - d.z)
-                val ny = (a.x - b.x) * (a.z - d.z)
-                val nz = (b.y - a.y) * (d.x - a.x) - (b.x - a.x) * (d.y - a.y)
-                val normal = pose.project(nx, ny, nz) / sqrt(nx * nx + ny * ny + nz * nz)
-                val light = -.34f * normal.x - .52f * normal.y
-                val band = exp(-85f * (light - .16f).pow(2))
-                val antenna = hw == DeviceHardware.PHONE && (a.y + b.y) / 2 > 35.5f
-                val polish = .68f + light * .48f + .5f * band + .17f * sin(18f * light)
-                paint.color = when {
-                    i == 0 -> ink
-                    tablet -> shade(aluminium, .93f + light * .32f + .11f * band)
-                    hw.isPod -> shade(chrome, polish)
-                    hw.flat && i == 3 -> shade(body, .92f + light * .37f + .1f * band)
-                    hw.flat && hw == DeviceHardware.PHONE_4 && (i == 1 || i == 5) -> black
-                    hw.flat || i < 5 -> shade(chrome, polish)
-                    i == 5 -> ink
-                    hw.plastic -> highlight(body, .86f + light * .55f, 55f * band)
-                    antenna -> shade(black, 1.12f + light + .58f * band)
-                    else -> shade(aluminium, .85f + light * .46f + .1f * band)
-                }
-                path.rewind()
-                path.moveTo(a.point.x, a.point.y)
-                path.lineTo(b.point.x, b.point.y)
-                path.lineTo(c.point.x, c.point.y)
-                path.lineTo(d.point.x, d.point.y)
-                path.close()
-                canvas.drawPath(path, paint)
-            }
-        }
+        drawHull(canvas, pose)
         paint.style = Paint.Style.FILL
         // Draw fittings in local tangent planes. Each basis includes the
         // same rotation and depth as the vertex positions above.
@@ -199,7 +257,7 @@ internal class DeviceShell(skin: DeviceSkin, private val hw: DeviceHardware) {
         val y = pose.project(0f, 1f, 0f)
         val z = pose.project(0f, 0f, 1f)
         if (tablet) {
-            if (pose.facing < 0f) plane(z * -frontDepth, -x, y) { tabletRear(pose) }
+            if (pose.facing < 0f) plane(z * -frontDepth, -x, y) { tabletRear() }
             if (pose.sy < 0f) plane(x * halfWidth, z, y) {
                 pill(.1f, -95f, 4.3f, -85f, black)
                 pill(.6f, -94f, 3.8f, -89f, ink)
@@ -235,13 +293,13 @@ internal class DeviceShell(skin: DeviceSkin, private val hw: DeviceHardware) {
     private fun Canvas.leftSide() {
         val volume = hw.volumeY ?: return
         val z = hw.keyDepth
+        if (hw.flat) antennaBreaks()
         if (!hw.isPod) {
             pill(z - 1.8f, volume - 15.3f, z + 1.8f, volume - 9f, Color.BLACK)
             pill(z - 1.42f, volume - 15f, z + 1.4f, volume - 9.3f, keyMetal)
             pill(z - 1.1f, volume - 14.5f, z - .65f, volume - 9.8f, 0xffe9692c.toInt())
         }
         if (hw.flat) {
-            antennaBreaks()
             repeat(2) { index ->
                 val y = volume + index * volumeStep
                 dot(0f, y, 2.77f, black)
@@ -266,8 +324,11 @@ internal class DeviceShell(skin: DeviceSkin, private val hw: DeviceHardware) {
     private fun Canvas.antennaBreaks() {
         val span = frontDepth - if (hw == DeviceHardware.PHONE_4) 1.1f else .5f
         paint.color = black
-        for (y in floatArrayOf(halfHeight - 11.6f, -halfHeight + 10.8f))
-            drawRect(-span, y - .47f, span, y + .47f, paint)
+        // The upper split belongs above the mute rocker, clear of its well.
+        val upper = min(-halfHeight + 10.8f, checkNotNull(hw.volumeY) - 17f)
+        val lower = halfHeight - 11.6f
+        drawRect(-span, upper - .38f, span, upper + .38f, paint)
+        drawRect(-span, lower - .38f, span, lower + .38f, paint)
     }
 
     private fun Canvas.simSlot() {
@@ -395,13 +456,7 @@ internal class DeviceShell(skin: DeviceSkin, private val hw: DeviceHardware) {
     private val tabletOrigin by lazy { engraving("Designed by Apple in California   Assembled in China", 2f, 96f, 65f) }
     private val tabletModel by lazy { engraving("Model A1219   FCC ID: BCG-E2381A   IC: 579C-E2381A", 2f, 99f, 65f) }
 
-    private fun Canvas.tabletRear(pose: PhonePose) {
-        rearOutline.rewind()
-        rearOutline.addRoundRect(-84f, -110.55f, 84f, 110.55f, 2f, 2f, Path.Direction.CW)
-        save()
-        clipPath(rearOutline)
-        finish(pose, 84f, 110.55f, aluminium, false)
-        restore()
+    private fun Canvas.tabletRear() {
         save()
         scale(2.35f, 2.35f)
         translate(0f, 24.7f)
@@ -495,11 +550,6 @@ internal class DeviceShell(skin: DeviceSkin, private val hw: DeviceHardware) {
         }
         when (hw) {
             DeviceHardware.PHONE -> {
-                finish(pose, w, h, aluminium, false)
-                paint.color = black
-                drawRect(-w, 35.5f, w, h, paint)
-                paint.color = 0xff08090a.toInt()
-                drawRect(-w, 35.4f, w, 35.69f, paint)
                 // Coordinates are already in the rear basis. Negative X
                 // is the viewer's left when looking at the back.
                 lens(-20.45f, -47.45f, 2.55f)
