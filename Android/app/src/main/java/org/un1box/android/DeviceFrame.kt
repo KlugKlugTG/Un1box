@@ -151,7 +151,7 @@ internal data class DeviceSkin(
 @Composable
 internal fun DeviceFrame(skin: DeviceSkin, enabled: Boolean, button: (Int, Boolean) -> Unit, screen: @Composable (Modifier) -> Unit,
                          modifier: Modifier = Modifier, haptics: Boolean = true, pixels: IntSize? = null, multiple: Int = 0,
-                         realPxPerMm: Float? = null, model3d: Boolean = false) {
+                         realPxPerMm: Float? = null, hardware: DeviceHardware? = null) {
     // Not clipped: the device page lets the drawn device run under its dock and off the screen's edges.
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val density = LocalDensity.current.density
@@ -169,7 +169,7 @@ internal fun DeviceFrame(skin: DeviceSkin, enabled: Boolean, button: (Int, Boole
         val haptic = { if (haptics) feedback.performHapticFeedback(HapticFeedbackType.LongPress) }
         // When only the screen fits, the device is drawn around it centred on the screen and cut off at the edges.
         val crop = if (fit.cropped) Modifier.wrapContentSize(unbounded = true).then(centredOnScreen(skin, scale)) else Modifier
-        if (model3d) DeviceModel(skin, scale, screenSize, if (fit.cropped) centredOnScreen(skin, scale) else Modifier, enabled = enabled, button = button, haptic = haptic, screen = screen)
+        if (hardware != null) DeviceModel(hardware, skin, scale, screenSize, if (fit.cropped) centredOnScreen(skin, scale) else Modifier, enabled = enabled, button = button, haptic = haptic, screen = screen)
         else DeviceBody(skin, scale, screenSize, crop, controls = true, enabled = enabled, button = button, haptic = haptic, screen = screen)
     }
 }
@@ -343,7 +343,7 @@ internal fun Earpiece(detail: GlassDetail, rimWidth: Float, scale: Float) {
 
 /** The front camera: a lens set into the glass, with the one catch of light a lens shows from straight on. */
 @Composable
-private fun FrontCamera(detail: GlassDetail, rimWidth: Float, scale: Float) {
+internal fun FrontCamera(detail: GlassDetail, rimWidth: Float, scale: Float) {
     fun mm(value: Float): Dp = (value * scale).dp
     val lens = remember { Brush.radialGradient(listOf(Color(0xFF35485E), Color(0xFF080A10))) }
     Box(Modifier.offset(mm(detail.x - detail.width / 2 - rimWidth), mm(detail.y - detail.height / 2 - rimWidth))
