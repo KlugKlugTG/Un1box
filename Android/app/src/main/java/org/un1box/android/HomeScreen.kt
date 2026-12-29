@@ -144,10 +144,15 @@ private fun DeviceStage(host: GuestHost, screen: @Composable (Modifier) -> Unit)
         }
     }, contentAlignment = Alignment.Center) {
         val hardware = host.settings.hardware3d(host.selected?.board)
+        val animate = host.active && host.settings.chargerAnimation && host.chargerState != -1
+        // Reserve the same space plugged and unplugged. Toggling USB must never re-fit the guest.
+        val room = if (animate) Modifier.fillMaxWidth().fillMaxHeight(.84f).align(Alignment.TopCenter) else Modifier.fillMaxSize()
         DeviceFrame((hardware?.skin ?: DeviceSkin.forBoard(host.selected?.board))
             .withFrame(host.settings.framePercent(host.selected?.board)).withCase(host.settings.caseColour).withHome(host.settings.homeColour),
             enabled = host.running, button = host::button, hardware = hardware,
-            screen = screen, modifier = Modifier.fillMaxSize(), haptics = host.settings.haptics,
+            charging = if (animate) host.chargerState == 1 else null,
+            lightning = host.selected?.board == DeviceHardware.PHONE_5.board,
+            screen = screen, modifier = room, haptics = host.settings.haptics,
             pixels = screenPixels(host.selected?.board).takeIf { host.settings.scaling == ScreenScaling.PIXEL_PERFECT },
             multiple = host.settings.integerScale, realPxPerMm = host.settings.realPxPerMm(host.selected?.board))
     }
@@ -296,6 +301,7 @@ private fun SessionDock(host: GuestHost, onHeight: (Int) -> Unit, onHide: () -> 
                 if (host.settings.screenshotButton) DockButton(LtIcons.Camera, "Screenshot", host::screenshot, Modifier.weight(1f), enabled = canControl, tag = "screenshot_button")
                 if (host.settings.hitchButton) DockButton(LtIcons.Timeline, "Inspect", host::openHitch, Modifier.weight(1f), enabled = canControl, tag = "hitch_button")
                 if (host.carrierButton) CarrierDockButton(host, Modifier.weight(1f))
+                GuestTools(host, false, onStop, Modifier.weight(1f))
                 DockButton(LtIcons.Stop, if (host.status == "stopping") "Force stop" else "Stop", onStop, Modifier.weight(1f),
                     enabled = host.sessionOwned, tint = LtColors.Danger, tag = "stop_guest")
                 Box(Modifier.width(30.dp).height(52.dp).clip(RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp)).clickable(onClick = tuck)

@@ -92,13 +92,6 @@ internal fun FullscreenScreen(host: GuestHost, guestSurface: @Composable (Modifi
 
 @Composable
 private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Unit = {}, onStop: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
-    var fakeCall by remember { mutableStateOf(false) }
-    var fakeSms by remember { mutableStateOf(false) }
-    var fakeBattery by remember { mutableStateOf(false) }
-    var enterText by remember { mutableStateOf(false) }
-    // The cellular drives need a modem: the iPhone boards have one, the iPods and the iPad not.
-    val cellular = host.selected?.board in setOf("m68ap", "n82ap", "n88ap", "n90ap")
     val enabled = host.running
     Row(modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         // Volume on the left, like the device's left edge.
@@ -119,46 +112,99 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
             }
             HardwareKey(LtIcons.Power, "Sleep/Wake", GuestButton.POWER, host, enabled, onInteract, tag = "power_button")
             Spacer(Modifier.width(8.dp))
-            Box {
-                SmallKey(Icons.Filled.MoreVert, "More", { onInteract(); menu = true }, true, tag = "fullscreen_menu")
-                if (fakeCall) FakeCallDialog(host) { fakeCall = false }
-                if (FAKE_SMS_OFFERED && fakeSms) FakeSmsDialog(host) { fakeSms = false }
-                if (FAKE_BATTERY_OFFERED && fakeBattery) FakeBatteryDialog(host) { fakeBattery = false }
-                if (enterText) TypeTextDialog(host) { enterText = false }
-                DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem(text = { Text("Exit full screen") }, leadingIcon = { Icon(LtIcons.FullscreenExit, null) },
-                        onClick = { menu = false; host.navigate(Screen.HOME) }, modifier = Modifier.testTag("exit_fullscreen"))
-                    DropdownMenuItem(text = { Text(if (host.paused) "Resume" else "Pause") }, leadingIcon = { Icon(if (host.paused) LtIcons.Play else LtIcons.Pause, null) },
-                        onClick = { menu = false; host.setPaused(!host.paused) }, enabled = host.status in listOf("running", "paused"))
-                    DropdownMenuItem(text = { Text("Screenshot") }, leadingIcon = { Icon(LtIcons.Camera, null) },
-                        onClick = { menu = false; host.screenshot() }, enabled = host.status in listOf("running", "paused"))
-                    DropdownMenuItem(text = { Text("Type text…") }, leadingIcon = { Icon(LtIcons.Code, null) },
-                        onClick = { menu = false; enterText = true }, enabled = host.running, modifier = Modifier.testTag("type_guest_text"))
-                    if (cellular) {
-                        DropdownMenuItem(text = { Text("Fake call") }, leadingIcon = { Icon(LtIcons.Phone, null) },
-                            onClick = { menu = false; fakeCall = true }, enabled = host.status in listOf("running", "paused"), modifier = Modifier.testTag("fake_call"))
-                        if (FAKE_SMS_OFFERED) {
-                            DropdownMenuItem(text = { Text("Fake SMS") }, leadingIcon = { Icon(LtIcons.Message, null) },
-                                onClick = { menu = false; fakeSms = true }, enabled = host.status in listOf("running", "paused"), modifier = Modifier.testTag("fake_sms"))
-                        }
-                    }
-                    if (FAKE_BATTERY_OFFERED) {
-                        DropdownMenuItem(text = { Text("Fake battery") }, leadingIcon = { Icon(LtIcons.Battery, null) },
-                            onClick = { menu = false; fakeBattery = true }, enabled = host.status in listOf("running", "paused"), modifier = Modifier.testTag("fake_battery"))
-                    }
-                    DropdownMenuItem(text = { Text("Inspect frames") }, leadingIcon = { Icon(LtIcons.Timeline, null) },
-                        onClick = { menu = false; host.openHitch() }, enabled = host.status in listOf("running", "paused"))
-                    DropdownMenuItem(text = { Text("Performance overlay: ${host.settings.overlay.label}") }, leadingIcon = { Icon(LtIcons.Speed, null) },
-                        onClick = { host.settings.overlay = OverlayLevel.entries[(host.settings.overlay.ordinal + 1) % OverlayLevel.entries.size] })
-                    DropdownMenuItem(text = { Text("Settings") }, leadingIcon = { Icon(Icons.Filled.Settings, null) },
-                        onClick = { menu = false; host.navigate(Screen.SETTINGS) })
-                    HorizontalDivider()
-                    DropdownMenuItem(text = { Text(if (host.status == "stopping") "Force stop" else "Stop", color = LtColors.Danger) }, leadingIcon = { Icon(LtIcons.Stop, null, tint = LtColors.Danger) },
-                        onClick = { menu = false; onStop() }, enabled = host.sessionOwned)
+            GuestTools(host, true, onStop, onInteract = onInteract)
+        }
+    }
+}
+
+@Composable
+internal fun GuestTools(host: GuestHost, fullscreen: Boolean, onStop: () -> Unit,
+                        modifier: Modifier = Modifier, onInteract: () -> Unit = {}) {
+    var charger by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var fakeCall by remember { mutableStateOf(false) }
+    var fakeSms by remember { mutableStateOf(false) }
+    var fakeBattery by remember { mutableStateOf(false) }
+    var enterText by remember { mutableStateOf(false) }
+    // The cellular drives need a modem: the iPhone boards have one, the iPods and the iPad not.
+    val cellular = host.selected?.board in setOf("m68ap", "n82ap", "n88ap", "n90ap")
+    Box(modifier, contentAlignment = Alignment.Center) {
+        if (fullscreen) {
+            SmallKey(Icons.Filled.MoreVert, "More", { onInteract(); menu = true }, true, tag = "fullscreen_menu")
+        } else {
+            DockButton(Icons.Filled.MoreVert, "Tools", { menu = true }, Modifier.fillMaxWidth(), tag = "device_tools")
+        }
+        if (charger) ChargingDialog(host) { charger = false }
+        if (fakeCall) FakeCallDialog(host) { fakeCall = false }
+        if (FAKE_SMS_OFFERED && fakeSms) FakeSmsDialog(host) { fakeSms = false }
+        if (FAKE_BATTERY_OFFERED && fakeBattery) FakeBatteryDialog(host) { fakeBattery = false }
+        if (enterText) TypeTextDialog(host) { enterText = false }
+        DropdownMenu(menu, { menu = false }) {
+            if (fullscreen) DropdownMenuItem(text = { Text("Exit full screen") }, leadingIcon = { Icon(LtIcons.FullscreenExit, null) },
+                onClick = { menu = false; host.navigate(Screen.HOME) }, modifier = Modifier.testTag("exit_fullscreen"))
+            if (fullscreen) DropdownMenuItem(text = { Text(if (host.paused) "Resume" else "Pause") }, leadingIcon = { Icon(if (host.paused) LtIcons.Play else LtIcons.Pause, null) },
+                onClick = { menu = false; host.setPaused(!host.paused) }, enabled = host.status in listOf("running", "paused"))
+            DropdownMenuItem(text = { Text("Screenshot") }, leadingIcon = { Icon(LtIcons.Camera, null) },
+                onClick = { menu = false; host.screenshot() }, enabled = host.status in listOf("running", "paused"))
+            DropdownMenuItem(text = { Text("Type text…") }, leadingIcon = { Icon(LtIcons.Code, null) },
+                onClick = { menu = false; enterText = true }, enabled = host.running, modifier = Modifier.testTag("type_guest_text"))
+            if (cellular) {
+                DropdownMenuItem(text = { Text("Fake call") }, leadingIcon = { Icon(LtIcons.Phone, null) },
+                    onClick = { menu = false; fakeCall = true }, enabled = host.status in listOf("running", "paused"), modifier = Modifier.testTag("fake_call"))
+                if (FAKE_SMS_OFFERED) {
+                    DropdownMenuItem(text = { Text("Fake SMS") }, leadingIcon = { Icon(LtIcons.Message, null) },
+                        onClick = { menu = false; fakeSms = true }, enabled = host.status in listOf("running", "paused"), modifier = Modifier.testTag("fake_sms"))
                 }
+            }
+            DropdownMenuItem(text = { Text("Fake charging") }, leadingIcon = { Icon(LtIcons.Battery, null) },
+                onClick = { menu = false; charger = true }, enabled = host.running || host.paused,
+                modifier = Modifier.testTag("fake_charging"))
+            if (FAKE_BATTERY_OFFERED) {
+                DropdownMenuItem(text = { Text("Fake battery") }, leadingIcon = { Icon(LtIcons.Battery, null) },
+                    onClick = { menu = false; fakeBattery = true }, enabled = host.status in listOf("running", "paused"), modifier = Modifier.testTag("fake_battery"))
+            }
+            DropdownMenuItem(text = { Text("Inspect frames") }, leadingIcon = { Icon(LtIcons.Timeline, null) },
+                onClick = { menu = false; host.openHitch() }, enabled = host.status in listOf("running", "paused"))
+            DropdownMenuItem(text = { Text("Performance overlay: ${host.settings.overlay.label}") }, leadingIcon = { Icon(LtIcons.Speed, null) },
+                onClick = {
+                    val level = OverlayLevel.entries[(host.settings.overlay.ordinal + 1) % OverlayLevel.entries.size]
+                    host.settings.overlay = level
+                    if (!fullscreen && level != OverlayLevel.OFF) host.settings.overlayInDeviceView = true
+                })
+            DropdownMenuItem(text = { Text("Settings") }, leadingIcon = { Icon(Icons.Filled.Settings, null) },
+                onClick = { menu = false; host.navigate(Screen.SETTINGS) })
+            if (fullscreen) {
+                HorizontalDivider()
+                DropdownMenuItem(text = { Text(if (host.status == "stopping") "Force stop" else "Stop", color = LtColors.Danger) }, leadingIcon = { Icon(LtIcons.Stop, null, tint = LtColors.Danger) },
+                    onClick = { menu = false; onStop() }, enabled = host.sessionOwned)
             }
         }
     }
+}
+
+@Composable
+private fun ChargingDialog(host: GuestHost, onDismiss: () -> Unit) {
+    val state = host.chargerState
+    AlertDialog(onDismissRequest = onDismiss, modifier = DialogTags,
+        title = { Text("Fake charging") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Unplugging may disconnect USB services in iOS. Your Android battery is unaffected.",
+                    style = MaterialTheme.typography.bodyMedium)
+                when (state) {
+                    -1 -> Text("Charging control is unavailable for this device.")
+                    0 -> Text("Waiting for the device…")
+                    else -> {
+                        if (state < 0) Text("Could not change the cable connection.", color = LtColors.Danger)
+                        Ios6Segmented(listOf("Off", "On"), when (state) { 1 -> 1; 2 -> 0; else -> -1 }, {
+                            if (state != (if (it == 1) 1 else 2)) host.setCharging(it == 1)
+                            onDismiss()
+                        }, tags = mapOf(0 to "charger_off", 1 to "charger_on"))
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
 }
 
 @Composable

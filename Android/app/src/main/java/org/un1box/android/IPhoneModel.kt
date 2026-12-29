@@ -40,7 +40,7 @@ internal class PhonePose(yaw: Float, pitch: Float) {
 @Composable
 internal fun DeviceModel(
     hardware: DeviceHardware, skin: DeviceSkin, scale: Float, screenSize: Pair<Dp, Dp>?, modifier: Modifier,
-    preview: Boolean = false, enabled: Boolean = false,
+    preview: Boolean = false, enabled: Boolean = false, charging: Boolean? = null,
     button: (Int, Boolean) -> Unit = { _, _ -> }, haptic: () -> Unit = {},
     screen: @Composable (Modifier) -> Unit
 ) {
@@ -50,6 +50,9 @@ internal fun DeviceModel(
     fun mm(n: Float) = (n * scale).dp
     val front = pose.facing > .006f
     Box(modifier.fillMaxSize().testTag("model_${hardware.board}"), contentAlignment = Alignment.Center) {
+        if (charging != null) {
+            ChargerCable(charging, hardware == DeviceHardware.PHONE_5, skin, scale, pose, hardware.portDepth)
+        }
         // A sibling behind the screen never takes a drag that began in iOS.
         Box(Modifier.matchParentSize().pointerInput(Unit) {
             detectTapGestures(onDoubleTap = { angles = Offset.Zero })
@@ -80,7 +83,7 @@ internal fun DeviceModel(
             Box(Modifier.padding(mm(hardware.lip - .08f)).fillMaxSize()
                 .background(skin.front, shape).background(glass, shape))
             skin.earpiece?.let { Earpiece(it, 0f, scale) }
-            skin.frontCamera?.let { FrontCamera(it, 0f, scale) }
+            skin.frontCamera?.let { FrontCamera(it, 0f, scale, pose) }
             if (hardware == DeviceHardware.PAD || hardware == DeviceHardware.PHONE_4) {
                 val sensorX = if (skin.tablet) skin.width / 2 else skin.width / 2 + 8.5f
                 Box(Modifier.offset(mm(sensorX - .65f), mm(if (skin.tablet) 9f else 8.1f))

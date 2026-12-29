@@ -1,0 +1,133 @@
+diff --git a/contrib/ios-app/qemu-ios-ui.c b/contrib/ios-app/qemu-ios-ui.c
+index 617a85f..3102c76 100644
+--- a/contrib/ios-app/qemu-ios-ui.c
++++ b/contrib/ios-app/qemu-ios-ui.c
+@@ -2233,6 +2233,49 @@ static bool portable_prop_write(Object *object, const char *name, char *value)
+     return true;
+ }
+ 
++/* One guest per portable worker. Keep all QOM access on its main loop.
++ * 0 = unknown, 1 = plugged, 2 = unplugged, 3 = pending, negative = error. */
++static int charger_state;
++
++static void portable_charger_bh(void *opaque)
++{
++    Object *machine = qdev_get_machine();
++    int request = GPOINTER_TO_INT(opaque);
++    Error *err = NULL;
++    int state = -1;
++
++    if (object_property_find(machine, "usb-attached")) {
++        if (request) {
++            object_property_set_bool(machine, "usb-attached", request == 1, &err);
++        }
++        if (!err) {
++            state = object_property_get_bool(machine, "usb-attached", &err) ? 1 : 2;
++        }
++        if (err || (request && request != state)) {
++            error_free(err);
++            state = -2;
++        }
++    }
++    qatomic_set(&charger_state, state);
++}
++
++int qemu_ios_ui_charger(int request)
++{
++    int state = qatomic_read(&charger_state);
++
++    if (!qemu_ios_ui_ready() || state == 3) {
++        return 0;
++    }
++    if (!request && state) {
++        return state;
++    }
++    if (qatomic_cmpxchg(&charger_state, state, 3) == state) {
++        aio_bh_schedule_oneshot(qemu_get_aio_context(), portable_charger_bh,
++                                GINT_TO_POINTER(request));
++    }
++    return 0;
++}
++
+ bool qemu_ios_ui_battery_set(int level, int charging)
+ {
+     static const char *const modes[] = { "auto", "on", "off" };
+diff --git a/contrib/ios-app/qemu-ios-ui.h b/contrib/ios-app/qemu-ios-ui.h
+index 97077ea..8dc6157 100644
+--- a/contrib/ios-app/qemu-ios-ui.h
++++ b/contrib/ios-app/qemu-ios-ui.h
+@@ -314,6 +314,7 @@ int qemu_ios_portable_key(uint32_t usage, bool down);
+  * string form: incoming-call, remote-answer, remote-hangup or incoming-sms
+  * ("<number>|<text>") for the fake call and message, plus carrier, mcc-mnc,
+  * signal-dbm, registered and the rest of that object's properties. */
++int qemu_ios_ui_charger(int request);
+ bool qemu_ios_ui_battery_set(int level, int charging);
+ bool qemu_ios_ui_modem_write(const char *property, const char *value);
+ 
+diff --git a/hw/arm/s5l8950.c b/hw/arm/s5l8950.c
+index 7498bff..e3110bd 100644
+--- a/hw/arm/s5l8950.c
++++ b/hw/arm/s5l8950.c
+@@ -245,6 +245,7 @@ struct S5L8950State {
+     uint32_t ae2_regs[0x2000 / 4];
+     DeviceState *gpio;
+     DeviceState *pmu;
++    synopsys_usb_state *usb_otg;
+     QEMUTimer *ap_off_timer;
+     bool resume_boot;
+     bool button_down[IPOD_TOUCH_BUTTON_VOLDOWN + 1];
+@@ -2269,6 +2270,7 @@ static void a6_init(MachineState *machine)
+         uint32_t hwcfg[] = {0, 0x7a8f60d0, 0x082000e8, 0x01f08024};
+         usb = ipod_touch_init_usb_otg(qemu_allocate_irq(a6_irq, s, 11), hwcfg);
+         synopsys_usb_state *otg = S5L8900USBOTG(usb);
++        s->usb_otg = otg;
+         synopsys_usb_set_tcp_addr(otg, s->usb_tcp_addr);
+         otg->builtin_host = !otg->server_host && !getenv("IT_USB_TCP");
+         otg->host_charge = true;
+@@ -2812,10 +2814,15 @@ static GlobalProperty a6_device_defaults[] = {
+     { TYPE_EXYNOS4210_EHCI, "skip-idle-periodic-qh", "on" },
+ };
+ 
++static bool a6_get_usb_attached(Object *obj, Error **errp);
++static void a6_set_usb_attached(Object *obj, bool value, Error **errp);
++
+ static void a6_class_init(ObjectClass *klass, const void *data)
+ {
+     MachineClass *mc = MACHINE_CLASS(klass);
+     compat_props_add(mc->compat_props, a6_device_defaults, G_N_ELEMENTS(a6_device_defaults));
++    object_class_property_add_bool(klass, "usb-attached", a6_get_usb_attached,
++                                   a6_set_usb_attached);
+     mc->desc = "iPhone 5 (N42AP, S5L8950/A6)";
+     mc->init = a6_init;
+     mc->reset = a6_machine_reset;
+@@ -2980,6 +2987,30 @@ typedef struct A6PMU {
+     bool ap_off, ap_waking;
+     QEMUTimer *adc_timer;
+ } A6PMU;
++
++static bool a6_get_usb_attached(Object *obj, Error **errp)
++{
++    A6PMU *pmu = (A6PMU *)S5L8950_MACHINE(obj)->pmu;
++    return pmu ? pmu->usb_power : true;
++}
++
++static void a6_set_usb_attached(Object *obj, bool value, Error **errp)
++{
++    S5L8950State *s = S5L8950_MACHINE(obj);
++    A6PMU *pmu = (A6PMU *)s->pmu;
++
++    if (!pmu || !s->usb_otg) {
++        error_setg(errp, "A6 USB is not ready");
++        return;
++    }
++    /* Keep D1972 VBUS, the optional fixed-capacity gauge and OTG in sync. */
++    pmu->usb_power = value;
++    if (s->gauge) {
++        s5l8930_hdq_set_battery(s->gauge, 100, value);
++    }
++    synopsys_usb_set_cable(s->usb_otg, value);
++}
++
+ static void a6_pmu_set_ap_power(A6PMU *s, bool on)
+ {
+     if (!s->ap_power || s->ap_off != on) {

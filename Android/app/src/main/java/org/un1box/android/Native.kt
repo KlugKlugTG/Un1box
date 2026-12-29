@@ -59,6 +59,7 @@ internal object Native {
     external fun debugQmpSnapshot(): Array<String>
     external fun button(button: Int, down: Boolean): String
     /** Fake drives for the fullscreen menu: "" or the engine's refusal. */
+    external fun charger(request: Int): Int
     external fun setBattery(level: Int, charging: Int): String
     external fun modemCommand(property: String, value: String): String
     external fun touch(time: Long, ids: IntArray, phases: IntArray, xy: FloatArray, width: Int, height: Int, rotation: Int): String

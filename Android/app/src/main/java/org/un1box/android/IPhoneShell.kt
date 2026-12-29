@@ -272,7 +272,7 @@ internal class DeviceShell(skin: DeviceSkin, private val hw: DeviceHardware) {
                 pill(62.65f, 0f, 75.65f, 4.2f, black)
             }
             if (pose.sp > 0f) plane(y * halfHeight, x, z) {
-                dock(1.9f)
+                dock(hw.portDepth)
                 for (i in 0..2) {
                     val left = 43f + i * 11f
                     pill(left, .5f, left + 9.8f, 3.6f, ink)
@@ -363,7 +363,7 @@ internal class DeviceShell(skin: DeviceSkin, private val hw: DeviceHardware) {
     }
 
     private fun Canvas.bottomEdge() {
-        val z = hw.keyDepth
+        val z = hw.portDepth
         if (hw == DeviceHardware.PHONE_5) {
             jack(-21.7f, 0f)
             pill(-4.5f, -1.7f, 4.5f, 1.7f, chrome)
@@ -503,23 +503,7 @@ internal class DeviceShell(skin: DeviceSkin, private val hw: DeviceHardware) {
         restore()
     }
 
-    private fun Canvas.lens(x: Float, y: Float, radius: Float, flash: Boolean = false) {
-        dot(x, y, radius, 0xff242529.toInt())
-        dot(x, y, radius * .95f, 0xffadb2b8.toInt())
-        dot(x, y, radius * .86f, Color.BLACK)
-        dot(x, y, radius * .65f, 0xff202535.toInt())
-        dot(x, y, radius * .46f, 0xff080c13.toInt())
-        dot(x - radius * .22f, y - radius * .25f, radius * .13f, 0xff7796c1.toInt())
-        dot(x + radius * .24f, y + radius * .26f, radius * .08f, 0xff54529a.toInt())
-        if (flash) {
-            val fx = x + if (hw == DeviceHardware.PHONE_5) 8.7f else 6.1f
-            if (hw == DeviceHardware.PHONE_5) dot(x + 4.68f, y, .49f, 0xff565963.toInt())
-            dot(fx, y, 1.93f, ink)
-            dot(fx, y, 1.66f, 0xffedeae1.toInt())
-            dot(fx, y, 1.04f, 0xffd5c898.toInt())
-            dot(fx - .35f, y - .4f, .4f, Color.WHITE)
-        }
-    }
+    private val optics by lazy { CameraOptics() }
 
     /** Long reflected light panels travel across the polished back as it turns. */
     private fun Canvas.finish(pose: PhonePose, w: Float, h: Float, base: Int, polished: Boolean) {
@@ -552,15 +536,16 @@ internal class DeviceShell(skin: DeviceSkin, private val hw: DeviceHardware) {
             DeviceHardware.PHONE -> {
                 // Coordinates are already in the rear basis. Negative X
                 // is the viewer's left when looking at the back.
-                lens(-20.45f, -47.45f, 2.55f)
+                optics.lens(this, -20.45f, -47.45f, 2.55f, pose, .115f)
             }
             DeviceHardware.PHONE_3G, DeviceHardware.PHONE_3GS -> {
                 finish(pose, w, h, body, true)
-                lens(-20.15f, -46.75f, 2.85f)
+                optics.lens(this, -20.15f, -46.75f, 2.85f, pose, .13f)
             }
             DeviceHardware.PHONE_4 -> {
                 finish(pose, w, h, 0xff090a0d.toInt(), true)
-                lens(-22.2f, -50.2f, 3.08f, flash = true)
+                optics.lens(this, -22.2f, -50.2f, 2.95f, pose, .105f)
+                optics.flash(this, -16.1f, -50.2f, 1.77f, pose)
             }
             DeviceHardware.PHONE_5 -> {
                 finish(pose, w, h, body, false)
@@ -572,7 +557,9 @@ internal class DeviceShell(skin: DeviceSkin, private val hw: DeviceHardware) {
                     finish(pose, w, h, 0xff090a0d.toInt(), true)
                     restore()
                 }
-                lens(-21.95f, -55.55f, 3.16f, flash = true)
+                optics.lens(this, -21.95f, -55.55f, 2.96f, pose, .055f)
+                optics.microphone(this, -17.27f, -55.55f, .47f)
+                optics.flash(this, -13.25f, -55.55f, 1.8f, pose)
             }
             DeviceHardware.TOUCH, DeviceHardware.TOUCH_2, DeviceHardware.TOUCH_3, DeviceHardware.TOUCH_4 -> {
                 finish(pose, w, h, chrome, true)
@@ -582,8 +569,8 @@ internal class DeviceShell(skin: DeviceSkin, private val hw: DeviceHardware) {
                         drawRoundRect(-w - 2f, -h - 2f, -9f, -h + 8.6f, .75f, .75f, paint)
                     }
                     DeviceHardware.TOUCH_4 -> {
-                        lens(-20.9f, -47.25f, 2.35f)
-                        dot(-15.75f, -47.25f, .61f, ink)
+                        optics.lens(this, -20.9f, -47.25f, 2.35f, pose, .075f)
+                        optics.microphone(this, -15.75f, -47.25f, .57f)
                     }
                     else -> pill(-w, -h, -w + 21.6f, -h + 7.3f, black)
                 }

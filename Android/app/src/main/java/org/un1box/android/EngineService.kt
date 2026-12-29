@@ -318,6 +318,9 @@ class EngineService : Service() {
                 putInt("uid", Process.myUid())
                 putString("usbMuxSocket", usb.muxSocket ?: "")
                 putString("appServicesError", usbError)
+                if (s.firstOrNull() == "running" || s.firstOrNull() == "paused") {
+                    putInt("charger", Native.charger(0))
+                }
                 putBoolean("sessionStarted", started.isConsumed())
                 putBundle("observations", observations())
             }
@@ -376,6 +379,7 @@ class EngineService : Service() {
             else if (button in 0..1) (if (down) buttonDownAdmissions else buttonUpAdmissions).incrementAndGet(button)
         }
         /** Fake drives: "" when the engine queued the write, else what to show. */
+        override fun charger(request: Int): Int = Native.charger(request)
         override fun setBattery(level: Int, charging: Int): String = Native.setBattery(level, charging).also {
             if (it.isNotEmpty()) error = it
         }

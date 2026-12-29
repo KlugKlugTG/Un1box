@@ -150,6 +150,7 @@ struct Engine {
     decltype(&qemu_ios_ui_vibrator) vibrator = nullptr;
     void (*storage_sync_hold)(bool) = nullptr;  // qemu_ios_storage_sync_hold; typed here so older headers build
     // Optional: the battery level/charging control.
+    int (*charger)(int) = nullptr;
     decltype(&qemu_ios_ui_battery) battery_set = nullptr;
     template <class F> F symbol(const char *n) {
         auto p = dlsym(library, n);
@@ -227,6 +228,7 @@ struct Engine {
             vibrator = reinterpret_cast<decltype(vibrator)>(dlsym(library, "qemu_ios_ui_vibrator"));
             storage_sync_hold =
                 reinterpret_cast<decltype(storage_sync_hold)>(dlsym(library, "qemu_ios_storage_sync_hold"));
+            charger = reinterpret_cast<decltype(charger)>(dlsym(library, "qemu_ios_ui_charger"));
             battery_set = reinterpret_cast<decltype(battery_set)>(dlsym(library, "qemu_ios_ui_battery"));
         } catch (...) {
             dlclose(library);
@@ -1182,6 +1184,13 @@ lt_status lt_runtime_motion(lt_runtime *r, const lt_motion *m, lt_error *e) {
         lt::result(r->engine->motion(&sample));
         r->motion_clock.commit(m->kinds, m->timestamp_ns);
     });
+}
+int lt_runtime_charger(lt_runtime *r, int request) {
+    if (!r || !r->started || r->done || r->stopping)
+        return 0;
+    if (request < 0 || request > 2)
+        return -2;
+    return r->engine->charger ? r->engine->charger(request) : -1;
 }
 lt_status lt_runtime_battery(lt_runtime *r, uint32_t level, uint32_t charging, lt_error *e) {
     return lt::guard(e, [&] {

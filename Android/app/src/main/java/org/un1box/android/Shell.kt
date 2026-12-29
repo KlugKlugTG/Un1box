@@ -72,6 +72,8 @@ interface GuestHost {
     /** Save the picture staged as [stagingId] to the guest's Saved Photos, the same way. */
     fun addToPhoto(stagingId: String, cancelled: () -> Boolean): Import
     /** Fake drives for the fullscreen menu: "" when the engine queued the write, else what to show. */
+    val chargerState: Int get() = 0
+    fun setCharging(connected: Boolean) {}
     fun setBattery(level: Int, charging: Int): String
     fun fakeCall(number: String): String
     fun endFakeCall(): String

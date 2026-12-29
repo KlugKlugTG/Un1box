@@ -386,6 +386,9 @@ typedef struct {
     double acceleration[3], angular_velocity[3];
 } lt_motion;
 lt_status lt_runtime_motion(lt_runtime *, const lt_motion *, lt_error *);
+/* Virtual dock cable. Request 0 reads, 1 connects, 2 disconnects.
+ * Returns 0 pending, 1 connected, 2 disconnected, -1 unsupported, -2 failed. */
+int lt_runtime_charger(lt_runtime *, int request);
 /* Set the board's battery level (0..100) and charging state (0 auto, 1 charging, 2 not charging). */
 lt_status lt_runtime_battery(lt_runtime *, uint32_t level, uint32_t charging, lt_error *);
 /* Display mapping excludes letterboxes; rotation 0/90/180/270 clockwise. */

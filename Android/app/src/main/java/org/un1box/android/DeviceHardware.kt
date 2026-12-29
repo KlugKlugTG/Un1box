@@ -32,6 +32,7 @@ internal enum class DeviceHardware(
         isPod -> .75f
         else -> 1f
     }
+    val portDepth get() = if (this == PAD) 1.9f else keyDepth
     val skin: DeviceSkin get() = when (this) {
         PHONE -> DeviceSkin.iphone2g.copy(earpiece = GlassDetail(30.5f, 11.6f, 11f, 1.65f))
         PHONE_3G, PHONE_3GS -> DeviceSkin.iphone3g

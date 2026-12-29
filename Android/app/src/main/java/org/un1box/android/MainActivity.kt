@@ -315,6 +315,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                     if (engine?.asBinder() == observedEngine?.asBinder()) {
                         engineState?.let { b ->
                             status = b.getString("state") ?: "Unknown"
+                            val cable = b.getInt("charger")
+                            if (cable != 0 || status !in listOf("running", "paused")) chargerState = cable
                             carrier.follow(selected)
                             carrierLive = status in listOf("running", "paused") && selected?.cellular == true
                             detail = b.getString("detail") ?: ""
@@ -565,6 +567,19 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
         try { worker.pause(paused) } catch (_: RemoteException) { error = "Guest worker unavailable" }
     }
     override fun button(id: Int, down: Boolean) = sendButton(id, down)
+    override var chargerState by mutableIntStateOf(0)
+        private set
+
+    override fun setCharging(connected: Boolean) {
+        val worker = engine ?: return
+        try {
+            worker.charger(if (connected) 1 else 2)
+            // Keep the previous pose until the next status poll reads the board back.
+        } catch (_: RemoteException) {
+            error = "Guest worker unavailable"
+        }
+    }
+
     override fun setBattery(level: Int, charging: Int): String {
         val worker = engine ?: return "No active session"
         return try { worker.setBattery(level, charging) } catch (_: RemoteException) { "Guest worker unavailable" }
@@ -1452,6 +1467,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
         bound = bindService(Intent(this, EngineService::class.java), connection, BIND_AUTO_CREATE or BIND_IMPORTANT)
     }
     private fun workerExited() {
+        chargerState = 0
         val evidenceGeneration = workerEvidenceDelivery.retire(engine != null || workerPid != 0) ?: return
         val unexpected = !engineExpectedExit && (guestStartRequested || sessionOwned || status in listOf("running", "starting", "paused"))
         val exitedPid = workerPid
