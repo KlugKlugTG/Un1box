@@ -143,9 +143,10 @@ private fun DeviceStage(host: GuestHost, screen: @Composable (Modifier) -> Unit)
             drawOval(shadow, topLeft = shadowBox, size = shadowSize)
         }
     }, contentAlignment = Alignment.Center) {
-        DeviceFrame(DeviceSkin.forBoard(host.selected?.board)
+        val hardware = host.settings.hardware3d(host.selected?.board)
+        DeviceFrame((hardware?.skin ?: DeviceSkin.forBoard(host.selected?.board))
             .withFrame(host.settings.framePercent(host.selected?.board)).withCase(host.settings.caseColour).withHome(host.settings.homeColour),
-            enabled = host.running, button = host::button, model3d = host.settings.usesModel3d(host.selected?.board),
+            enabled = host.running, button = host::button, hardware = hardware,
             screen = screen, modifier = Modifier.fillMaxSize(), haptics = host.settings.haptics,
             pixels = screenPixels(host.selected?.board).takeIf { host.settings.scaling == ScreenScaling.PIXEL_PERFECT },
             multiple = host.settings.integerScale, realPxPerMm = host.settings.realPxPerMm(host.selected?.board))

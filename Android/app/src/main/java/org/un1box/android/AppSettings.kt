@@ -69,7 +69,8 @@ class AppSettings(private val context: Context) {
         model3d = value
         prefs.edit().putBoolean("iphone2g3d", value).apply()
     }
-    fun usesModel3d(board: String?) = model3d && (board == "m68ap" || board == "k48ap")
+    internal fun hardware3d(board: String?) = if (model3d) DeviceHardware.forBoard(board) else null
+    fun usesModel3d(board: String?) = hardware3d(board) != null
 
     private val frameSizes = androidx.compose.runtime.mutableStateMapOf<String, Int>()
     fun framePercent(board: String?): Int = if (board == null || usesModel3d(board)) 100

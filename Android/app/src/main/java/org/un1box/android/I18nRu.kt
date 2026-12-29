@@ -1018,7 +1018,7 @@ internal object I18nRu {
         put("Rotate", "Повернуть")
         put("Customize", "Кастомизация")
         put("Enable 3D model", "Включить 3D-модель")
-        put("iPhone 2G and iPad · Drag the frame to rotate. Double-tap to reset.", "iPhone 2G и iPad · Вращайте за рамку. Двойное касание вернёт вид спереди.")
+        put("Drag the frame to rotate. Double-tap to reset.", "Вращайте за рамку. Двойное касание вернёт вид спереди.")
         put("2D frame size", "Размер 2D-рамки")
         put("Reset", "Сброс")
         put("Case colour", "Цвет корпуса")
