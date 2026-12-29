@@ -10,6 +10,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -109,13 +111,13 @@ internal data class DeviceSkin(
         val iphone4 = DeviceSkin(58.6f, 115.2f, 9f, 4.35f, 20.2f, 49.9f, 74.8f, 104f, 10.4f,
             Color(0xFF070708), STEEL, rimWidth = 0.9f, bezel = 2.2f, lightFront = true,
             power = 34f to 10f, volumeUp = 21f to 7f, volumeDown = 30f to 7f,
-            earpiece = GlassDetail(34.6f, 8.8f, 11f, 1.9f), frontCamera = GlassDetail(21.6f, 8.8f, 1.7f, 1.7f))
+            earpiece = GlassDetail(29.3f, 8.8f, 11f, 1.9f), frontCamera = GlassDetail(19.6f, 8.8f, 1.7f, 1.7f))
         // iPhone 5 (n42ap): 123.8 x 58.6 mm, a 4" 640x1136 panel at 326 ppi (49.9 x 88.5 mm), black glass, slate
-        // band, the earpiece slot centred above the panel with the camera to its left.
+        // band, the earpiece slot centred above the panel with the camera above it.
         val iphone5 = DeviceSkin(58.6f, 123.8f, 8.5f, 4.35f, 17.65f, 49.9f, 88.5f, 115f, 10.9f,
             Color(0xFF070708), SLATE, rimWidth = 0.6f, bezel = 1.8f, lightFront = true,
             power = 38f to 11.5f, volumeUp = 22f to 7.5f, volumeDown = 32f to 7.5f,
-            earpiece = GlassDetail(29.3f, 9.3f, 13f, 1.6f), frontCamera = GlassDetail(21.2f, 9.3f, 1.8f, 1.8f))
+            earpiece = GlassDetail(29.3f, 9.3f, 13f, 1.6f), frontCamera = GlassDetail(29.3f, 4.65f, 1.95f, 1.95f))
         // iPad (first generation): 242.8 x 189.7 mm, 9.7" 4:3 panel (197.1 x 147.8 mm) centred in the glass, a wide
         // aluminium rim, Sleep/Wake at the top right and the volume rocker on the right edge below the side switch.
         val ipad = DeviceSkin(189.7f, 242.8f, 13f, 20.95f, 22.85f, 147.8f, 197.1f, 231.4f, 11.5f,
@@ -151,7 +153,8 @@ internal data class DeviceSkin(
 @Composable
 internal fun DeviceFrame(skin: DeviceSkin, enabled: Boolean, button: (Int, Boolean) -> Unit, screen: @Composable (Modifier) -> Unit,
                          modifier: Modifier = Modifier, haptics: Boolean = true, pixels: IntSize? = null, multiple: Int = 0,
-                         realPxPerMm: Float? = null, hardware: DeviceHardware? = null) {
+                         realPxPerMm: Float? = null, hardware: DeviceHardware? = null,
+                         charging: State<Float>? = null, lightning: Boolean = false) {
     // Not clipped: the device page lets the drawn device run under its dock and off the screen's edges.
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val density = LocalDensity.current.density
@@ -169,8 +172,14 @@ internal fun DeviceFrame(skin: DeviceSkin, enabled: Boolean, button: (Int, Boole
         val haptic = { if (haptics) feedback.performHapticFeedback(HapticFeedbackType.LongPress) }
         // When only the screen fits, the device is drawn around it centred on the screen and cut off at the edges.
         val crop = if (fit.cropped) Modifier.wrapContentSize(unbounded = true).then(centredOnScreen(skin, scale)) else Modifier
-        if (hardware != null) DeviceModel(hardware, skin, scale, screenSize, if (fit.cropped) centredOnScreen(skin, scale) else Modifier, enabled = enabled, button = button, haptic = haptic, screen = screen)
-        else DeviceBody(skin, scale, screenSize, crop, controls = true, enabled = enabled, button = button, haptic = haptic, screen = screen)
+        val shift = if (fit.cropped) centredOnScreen(skin, scale) else Modifier
+        if (hardware != null) {
+            DeviceModel(hardware, skin, scale, screenSize, shift, enabled = enabled, charging = charging,
+                button = button, haptic = haptic, screen = screen)
+        } else {
+            if (charging != null) ChargerCable(charging, lightning, skin, scale, offset = shift)
+            DeviceBody(skin, scale, screenSize, crop, controls = true, enabled = enabled, button = button, haptic = haptic, screen = screen)
+        }
     }
 }
 
@@ -341,22 +350,14 @@ internal fun Earpiece(detail: GlassDetail, rimWidth: Float, scale: Float) {
     }
 }
 
-/** The front camera: a lens set into the glass, with the one catch of light a lens shows from straight on. */
 @Composable
-internal fun FrontCamera(detail: GlassDetail, rimWidth: Float, scale: Float) {
+internal fun FrontCamera(detail: GlassDetail, rimWidth: Float, scale: Float, pose: PhonePose? = null) {
     fun mm(value: Float): Dp = (value * scale).dp
-    val lens = remember { Brush.radialGradient(listOf(Color(0xFF35485E), Color(0xFF080A10))) }
+    val optics = remember { CameraOptics() }
     Box(Modifier.offset(mm(detail.x - detail.width / 2 - rimWidth), mm(detail.y - detail.height / 2 - rimWidth))
-        .size(mm(detail.width), mm(detail.height))
-        .background(lens, CircleShape)
-        .border(BorderStroke(mm(0.1f), Color(0xFF0C0C10)), CircleShape)
-        .padding(mm(0.22f))
-        .background(Color(0xFF06070A), CircleShape),
-        contentAlignment = Alignment.TopStart) {
-        Box(Modifier.offset(mm(detail.width * 0.22f), mm(detail.height * 0.22f))
-            .size(mm(detail.width * 0.26f))
-            .background(Color.White.copy(alpha = 0.55f), CircleShape))
-    }
+        .size(mm(detail.width), mm(detail.height)).drawBehind {
+            optics.lens(drawContext.canvas.nativeCanvas, center.x, center.y, size.minDimension / 2f, pose)
+        })
 }
 
 @Composable

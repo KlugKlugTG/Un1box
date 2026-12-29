@@ -55,6 +55,7 @@ DAEMON_PATCHES = (  # applied in this order
     ('private-qemu-config', APP / 'Linux/packaging/patches/usbmuxd-private-qemu-config.patch'),
     ('android-parent-death', HERE / 'patches/usbmuxd-android-parent-death.patch'),
     # 32760-byte transactions: twice the data per guest turnaround (docs/STORAGE.md, "USB uploads").
+    ('ipad-power', HERE / 'patches/usbmuxd-ipad-power.patch'),
     ('large-transactions', APP / 'build-support/patches/usbmuxd-qemu-large-transactions.patch'),
 )
 HELPER = APP / 'Android/native-services/lt_appservice.c'

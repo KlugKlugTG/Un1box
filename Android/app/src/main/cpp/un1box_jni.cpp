@@ -1203,6 +1203,10 @@ JNI(button) jstring JNICALL Java_org_un1box_android_Native_button(JNIEnv *env,jo
     std::lock_guard<std::mutex> lock(guard);lt_error error=LT_INIT(lt_error);
     return string(env,runtime?result(lt_runtime_button(runtime,button,down,&error),error):"No active session");
 }
+JNI(charger) jint JNICALL Java_org_un1box_android_Native_charger(JNIEnv *,jobject,jint request) {
+    std::lock_guard<std::mutex> lock(guard);
+    return lt_runtime_charger(runtime,request);
+}
 JNI(setBattery) jstring JNICALL Java_org_un1box_android_Native_setBattery(JNIEnv *env,jobject,jint level,jint charging) {
     std::lock_guard<std::mutex> lock(guard);lt_error error=LT_INIT(lt_error);
     if(!runtime)return string(env,"No active session");

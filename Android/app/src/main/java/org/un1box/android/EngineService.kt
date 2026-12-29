@@ -222,6 +222,7 @@ class EngineService : Service() {
             foreground()
             // Before the engine starts: its USB controller dials the bridge when the guest brings the port up.
             usbError = usbThread.submit<String?> { usb.start(recordId, appPairs = row?.getOrNull(2) == "n42ap",
+                ipadPower = row?.getOrNull(2) == "k48ap",
                 pairingSeed = File(libraryRoot, "records/$recordId/base/pairing").takeIf { it.isDirectory }) }.get() ?: ""
             val reduceAppSwitchPauses = getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
                 .getBoolean("reduceAppSwitchPauses", true)
@@ -318,6 +319,9 @@ class EngineService : Service() {
                 putInt("uid", Process.myUid())
                 putString("usbMuxSocket", usb.muxSocket ?: "")
                 putString("appServicesError", usbError)
+                if (s.firstOrNull() == "running" || s.firstOrNull() == "paused") {
+                    putInt("charger", Native.charger(0))
+                }
                 putBoolean("sessionStarted", started.isConsumed())
                 putBundle("observations", observations())
             }
@@ -376,6 +380,7 @@ class EngineService : Service() {
             else if (button in 0..1) (if (down) buttonDownAdmissions else buttonUpAdmissions).incrementAndGet(button)
         }
         /** Fake drives: "" when the engine queued the write, else what to show. */
+        override fun charger(request: Int): Int = Native.charger(request)
         override fun setBattery(level: Int, charging: Int): String = Native.setBattery(level, charging).also {
             if (it.isNotEmpty()) error = it
         }

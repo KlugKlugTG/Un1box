@@ -63,6 +63,14 @@ class AppSettings(private val context: Context) {
     var language: UiLanguage get() = languageState.value; set(v) { languageState.value = v; prefs.edit().putString("language", v.name).apply() }
 
     /* The case the device page draws the emulated device in. Drawing only: the guest is the same. */
+    private val chargerAnimationState = mutableStateOf(prefs.getBoolean("chargerAnimation", true))
+    var chargerAnimation: Boolean
+        get() = chargerAnimationState.value
+        set(value) {
+            chargerAnimationState.value = value
+            prefs.edit().putBoolean("chargerAnimation", value).apply()
+        }
+
     var model3d by mutableStateOf(prefs.getBoolean("iphone2g3d", false))
         private set
     fun enableModel3d(value: Boolean) {
