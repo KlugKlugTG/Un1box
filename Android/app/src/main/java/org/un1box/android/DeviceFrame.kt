@@ -154,7 +154,7 @@ internal data class DeviceSkin(
 internal fun DeviceFrame(skin: DeviceSkin, enabled: Boolean, button: (Int, Boolean) -> Unit, screen: @Composable (Modifier) -> Unit,
                          modifier: Modifier = Modifier, haptics: Boolean = true, pixels: IntSize? = null, multiple: Int = 0,
                          realPxPerMm: Float? = null, hardware: DeviceHardware? = null,
-                         charging: Boolean? = null, lightning: Boolean = false) {
+                         charging: State<Float>? = null, lightning: Boolean = false) {
     // Not clipped: the device page lets the drawn device run under its dock and off the screen's edges.
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val density = LocalDensity.current.density

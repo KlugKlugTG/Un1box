@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.nativeCanvas
@@ -25,15 +26,16 @@ import kotlin.math.*
 private val straightOn = PhonePose(0f, 0f)
 private val pull = CubicBezierEasing(.085f, .34f, .5f, .68f)
 
-/** Animate in connector space. Only this drawing layer reads the animation clock. */
+/** Owned by the session, so replacing the device view cannot replay a plug event. */
 @Composable
-internal fun BoxScope.ChargerCable(connected: Boolean, lightning: Boolean, skin: DeviceSkin,
-                                   scale: Float, pose: PhonePose = straightOn, depth: Float = 0f,
-                                   offset: Modifier = Modifier) {
-    val cable = remember(lightning) { CableDrawing(lightning) }
-    val travel = remember(cable) { Animatable(0f) }
-    LaunchedEffect(connected, cable) {
+internal fun rememberCableTravel(connected: Boolean, fullscreen: Boolean = false): State<Float> {
+    val travel = remember { Animatable(0f) }
+    LaunchedEffect(connected, fullscreen) {
         val target = if (connected) 1f else 0f
+        if (fullscreen) {
+            travel.snapTo(target)
+            return@LaunchedEffect
+        }
         val duration = if (connected) 1460 else 880
         val distance = abs(target - travel.value)
         if (distance > 0f) {
@@ -41,6 +43,15 @@ internal fun BoxScope.ChargerCable(connected: Boolean, lightning: Boolean, skin:
             travel.animateTo(target, tween((duration * distance).roundToInt().coerceAtLeast(1), easing = easing))
         }
     }
+    return travel.asState()
+}
+
+/** Animate in connector space. Only this drawing layer reads the animation clock. */
+@Composable
+internal fun BoxScope.ChargerCable(travel: State<Float>, lightning: Boolean, skin: DeviceSkin,
+                                   scale: Float, pose: PhonePose = straightOn, depth: Float = 0f,
+                                   offset: Modifier = Modifier) {
+    val cable = remember(lightning) { CableDrawing(lightning) }
     // A downward-facing port is hidden by the case when the top edge turns towards us.
     Box(Modifier.matchParentSize().then(offset).zIndex(if (pose.sp > 0f) 1f else -1f).drawBehind {
         val t = travel.value

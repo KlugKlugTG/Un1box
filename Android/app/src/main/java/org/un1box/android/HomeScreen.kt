@@ -62,17 +62,20 @@ import kotlinx.coroutines.launch
  */
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-internal fun HomeScreen(host: GuestHost, guestSurface: @Composable (Modifier) -> Unit) {
+internal fun HomeScreen(host: GuestHost, guestSurface: @Composable (Modifier) -> Unit, travel: State<Float>? = null) {
     var confirmStop by remember { mutableStateOf(false) }
     var dockHeight by remember { mutableStateOf(0) }
     Ios6WallpaperPage(Modifier.semantics { testTagsAsResourceId = true }) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             HomeTopBar(host)
+            // Re-fit only at the two endpoints, never resize the live surface on every frame.
+            val movingOrSeated by remember(travel) { derivedStateOf { (travel?.value ?: 0f) > 0f } }
+            val reserve = travel != null && (host.chargerState == 1 || movingOrSeated)
             val cableEnd = if (host.settings.dockHidden) 14.dp else 7.dp
             // Let the cord run behind the stats and meet the top of the dock,
             // without emerging between the dock, tab bar and Android navigation.
             Column(Modifier.weight(1f).fillMaxWidth().drawWithContent {
-                val bottom = if (host.active && host.settings.chargerAnimation) size.height + cableEnd.toPx() else size.height + 10_000f
+                val bottom = if (reserve) size.height + cableEnd.toPx() else size.height + 10_000f
                 clipRect(left = -10_000f, top = -8.dp.toPx(), right = size.width + 10_000f, bottom = bottom) {
                     this@drawWithContent.drawContent()
                 }
@@ -80,7 +83,7 @@ internal fun HomeScreen(host: GuestHost, guestSurface: @Composable (Modifier) ->
                 Box(Modifier.weight(1f).fillMaxWidth().padding(
                     horizontal = (24f * minOf(1f, host.settings.framePercent(host.selected?.board) / 100f)).dp,
                     vertical = 4.dp), contentAlignment = Alignment.Center) {
-                    DeviceStage(host) { modifier -> GuestScreen(host, guestSurface, modifier, overlayScale = 0.85f, inDeviceView = true) }
+                    DeviceStage(host, if (reserve) travel else null) { modifier -> GuestScreen(host, guestSurface, modifier, overlayScale = 0.85f, inDeviceView = true) }
                 }
                 SessionStats(host)
             }
@@ -125,7 +128,7 @@ private fun HomeTopBar(host: GuestHost) {
  * machine on a desk, and a breathing glow is an effect, not a state.
  */
 @Composable
-private fun DeviceStage(host: GuestHost, screen: @Composable (Modifier) -> Unit) {
+private fun DeviceStage(host: GuestHost, travel: State<Float>?, screen: @Composable (Modifier) -> Unit) {
     val glow = when (host.status) {
         "running" -> Ios6.Blue
         "starting", "stopping" -> LtColors.Warning
@@ -150,13 +153,11 @@ private fun DeviceStage(host: GuestHost, screen: @Composable (Modifier) -> Unit)
         }
     }, contentAlignment = Alignment.Center) {
         val hardware = host.settings.hardware3d(host.selected?.board)
-        val animate = host.active && host.settings.chargerAnimation && host.chargerState != -1
-        // Reserve the same space plugged and unplugged. Toggling USB must never re-fit the guest.
-        val room = if (animate) Modifier.fillMaxWidth().fillMaxHeight(.84f).align(Alignment.TopCenter) else Modifier.fillMaxSize()
+        val room = if (travel != null) Modifier.fillMaxWidth().fillMaxHeight(.84f).align(Alignment.TopCenter) else Modifier.fillMaxSize()
         DeviceFrame((hardware?.skin ?: DeviceSkin.forBoard(host.selected?.board))
             .withFrame(host.settings.framePercent(host.selected?.board)).withCase(host.settings.caseColour).withHome(host.settings.homeColour),
             enabled = host.running, button = host::button, hardware = hardware,
-            charging = if (animate) host.chargerState == 1 else null,
+            charging = travel,
             lightning = host.selected?.board == DeviceHardware.PHONE_5.board,
             screen = screen, modifier = room, haptics = host.settings.haptics,
             pixels = screenPixels(host.selected?.board).takeIf { host.settings.scaling == ScreenScaling.PIXEL_PERFECT },

@@ -470,7 +470,12 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
                 CompositionLocalProvider(LocalIosBottomInset provides systemBottom) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     // The guest layout stays composed under full-page overlays so its Surface and lease survive them.
-                    if (base == Screen.FULLSCREEN) FullscreenScreen(this@MainActivity, guestSurface) else HomeScreen(this@MainActivity, guestSurface)
+                    val fullscreen = base == Screen.FULLSCREEN
+                    val travel = if (settings.chargerAnimation && (this@MainActivity.running || this@MainActivity.paused)) {
+                        rememberCableTravel(chargerState == 1, fullscreen)
+                    } else null
+                    if (fullscreen) FullscreenScreen(this@MainActivity, guestSurface)
+                    else HomeScreen(this@MainActivity, guestSurface, travel)
                     // Pages rise into place rather than appearing: the guest keeps running behind them.
                     AnimatedContent(overlay, Modifier.fillMaxSize(), transitionSpec = {
                         (fadeIn(tween(190)) + slideInVertically(tween(190)) { it / 28 }) togetherWith fadeOut(tween(120))

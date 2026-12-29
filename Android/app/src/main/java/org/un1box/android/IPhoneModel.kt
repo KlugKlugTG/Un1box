@@ -40,7 +40,7 @@ internal class PhonePose(yaw: Float, pitch: Float) {
 @Composable
 internal fun DeviceModel(
     hardware: DeviceHardware, skin: DeviceSkin, scale: Float, screenSize: Pair<Dp, Dp>?, modifier: Modifier,
-    preview: Boolean = false, enabled: Boolean = false, charging: Boolean? = null,
+    preview: Boolean = false, enabled: Boolean = false, charging: State<Float>? = null,
     button: (Int, Boolean) -> Unit = { _, _ -> }, haptic: () -> Unit = {},
     screen: @Composable (Modifier) -> Unit
 ) {

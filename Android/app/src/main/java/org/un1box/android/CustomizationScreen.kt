@@ -191,14 +191,15 @@ private fun Swatch(colour: CaseColour) {
 /** The device, in a case, as a picture: the device page's own drawing with nothing behind the panel. */
 @Composable
 private fun DevicePreview(skin: DeviceSkin, hardware: DeviceHardware?, charging: Boolean?, lightning: Boolean) {
+    val travel = if (charging != null) rememberCableTravel(charging) else null
     val modifier = if (charging != null) Modifier.padding(bottom = 48.dp) else Modifier
     BoxWithConstraints(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val room = DEVICE_MARGIN
         val scale = minOf(maxWidth.value / (skin.width + 2 * room), maxHeight.value / (skin.height + 2 * room))
-        if (hardware != null) DeviceModel(hardware, skin, scale, null, Modifier, preview = true, charging = charging) {
+        if (hardware != null) DeviceModel(hardware, skin, scale, null, Modifier, preview = true, charging = travel) {
             Box(it.background(Color.Black))
         } else {
-            if (charging != null) ChargerCable(charging, lightning, skin, scale)
+            if (travel != null) ChargerCable(travel, lightning, skin, scale)
             DeviceBody(skin, scale, null, Modifier, controls = false) { screen ->
                 Box(screen.background(Color.Black))
             }
