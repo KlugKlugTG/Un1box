@@ -25,7 +25,7 @@ internal class UsbBridge(private val context: Context) {
      * [appPairs]: the daemon leaves pairing to the app service (-p): the iPhone 5 (iOS 10) never sends the
      * notification the daemon's own pairing waits for once Trust is tapped, so only a client's Pair completes there.
      */
-    fun start(recordId: String, appPairs: Boolean = false, pairingSeed: File? = null): String? {
+    fun start(recordId: String, appPairs: Boolean = false, pairingSeed: File? = null, ipadPower: Boolean = false): String? {
         if (!daemonBinary.canExecute()) return "Guest app services are not included in this build."
         retireStale()
         val directory = File(runRoot, Process.myPid().toString())
@@ -42,6 +42,7 @@ internal class UsbBridge(private val context: Context) {
             .redirectErrorStream(true).redirectOutput(File(logs, "usbmuxd-${Process.myPid()}.log"))
         builder.environment().apply {
             put("USBMUXD_QEMU_ADDR", qemu.absolutePath)
+            if (ipadPower) put("USBMUXD_QEMU_IPAD_POWER", "1")
             put("LT_PARENT_DEATH_SIGNAL", "1"); put("LT_PARENT_PID", Process.myPid().toString())
         }
         val child = try { builder.start() } catch (e: java.io.IOException) { return "Guest USB bridge could not start: ${e.message}" }

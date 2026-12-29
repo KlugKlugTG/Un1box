@@ -68,16 +68,22 @@ internal fun HomeScreen(host: GuestHost, guestSurface: @Composable (Modifier) ->
     Ios6WallpaperPage(Modifier.semantics { testTagsAsResourceId = true }) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
             HomeTopBar(host)
-            // The device fits this room, but its drawing runs on under the dock and off the screen's sides and
-            // bottom; only the top stays clear, cut where the top bar ends.
-            Box(Modifier.weight(1f).fillMaxWidth().drawWithContent {
-                val big = 10_000f
-                clipRect(left = -big, top = -8.dp.toPx(), right = size.width + big, bottom = size.height + big) { this@drawWithContent.drawContent() }
-            }.padding(horizontal = (24f * minOf(1f, host.settings.framePercent(host.selected?.board) / 100f)).dp,
-                vertical = 4.dp), contentAlignment = Alignment.Center) {
-                DeviceStage(host) { modifier -> GuestScreen(host, guestSurface, modifier, overlayScale = 0.85f, inDeviceView = true) }
+            val cableEnd = if (host.settings.dockHidden) 14.dp else 7.dp
+            // Let the cord run behind the stats and meet the top of the dock,
+            // without emerging between the dock, tab bar and Android navigation.
+            Column(Modifier.weight(1f).fillMaxWidth().drawWithContent {
+                val bottom = if (host.active && host.settings.chargerAnimation) size.height + cableEnd.toPx() else size.height + 10_000f
+                clipRect(left = -10_000f, top = -8.dp.toPx(), right = size.width + 10_000f, bottom = bottom) {
+                    this@drawWithContent.drawContent()
+                }
+            }) {
+                Box(Modifier.weight(1f).fillMaxWidth().padding(
+                    horizontal = (24f * minOf(1f, host.settings.framePercent(host.selected?.board) / 100f)).dp,
+                    vertical = 4.dp), contentAlignment = Alignment.Center) {
+                    DeviceStage(host) { modifier -> GuestScreen(host, guestSurface, modifier, overlayScale = 0.85f, inDeviceView = true) }
+                }
+                SessionStats(host)
             }
-            SessionStats(host)
             val docked = host.active && !host.settings.dockHidden
             AnimatedVisibility(docked, modifier = Modifier.zIndex(1f), enter = expandVertically() + slideInHorizontally { it } + fadeIn(),
                 exit = shrinkVertically() + fadeOut()) {

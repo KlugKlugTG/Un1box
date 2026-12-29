@@ -1,8 +1,8 @@
 diff --git a/contrib/ios-app/qemu-ios-ui.c b/contrib/ios-app/qemu-ios-ui.c
-index 617a85f..3102c76 100644
+index 617a85f..89167f5 100644
 --- a/contrib/ios-app/qemu-ios-ui.c
 +++ b/contrib/ios-app/qemu-ios-ui.c
-@@ -2233,6 +2233,49 @@ static bool portable_prop_write(Object *object, const char *name, char *value)
+@@ -2233,6 +2233,59 @@ static bool portable_prop_write(Object *object, const char *name, char *value)
      return true;
  }
  
@@ -18,7 +18,17 @@ index 617a85f..3102c76 100644
 +    int state = -1;
 +
 +    if (object_property_find(machine, "usb-attached")) {
-+        if (request) {
++        if (request && object_property_find(machine, "battery-charging")) {
++            /* D1759/D1755 have separate cable and charging controls. */
++            object_property_set_str(machine, "battery-charging",
++                                    request == 1 ? "on" : "off", &err);
++        }
++        if (!err && request == 1 && object_property_find(machine, "usb-charger") &&
++            !object_property_get_bool(machine, "usb-charger", &err) && !err) {
++            /* Select a charge-capable port before the next enumeration. */
++            object_property_set_bool(machine, "usb-charger", true, &err);
++        }
++        if (!err && request) {
 +            object_property_set_bool(machine, "usb-attached", request == 1, &err);
 +        }
 +        if (!err) {
@@ -64,8 +74,219 @@ index 97077ea..8dc6157 100644
  bool qemu_ios_ui_battery_set(int level, int charging);
  bool qemu_ios_ui_modem_write(const char *property, const char *value);
  
+diff --git a/hw/arm/ipad1.c b/hw/arm/ipad1.c
+index 1a0bf2d..886d74f 100644
+--- a/hw/arm/ipad1.c
++++ b/hw/arm/ipad1.c
+@@ -2171,7 +2171,9 @@ static void ipad1_set_usb_tcp_addr(Object *obj, const char *value, Error **errp)
+ 
+ static bool ipad1_get_usb_cable(Object *obj, Error **errp)
+ {
+-    return IPAD1_MACHINE(obj)->usb_cable;
++    IPad1MachineState *s = IPAD1_MACHINE(obj);
++    /* The OTG core restores its cable independently of the board defaults. */
++    return s->board == &a4_k48 && s->usb_otg ? s->usb_otg->cable_attached : s->usb_cable;
+ }
+ 
+ /* Plug/unplug at any time (qom-set /machine usb-cable off): the charger's
+@@ -2181,10 +2183,14 @@ static void ipad1_set_usb_cable(Object *obj, bool value, Error **errp)
+ {
+     IPad1MachineState *s = IPAD1_MACHINE(obj);
+ 
+-    if (s->usb_cable == value) {
++    if (s->usb_cable == value && ipad1_get_usb_cable(obj, errp) == value) {
+         return;
+     }
+     s->usb_cable = value;
++    if (s->board == &a4_k48) {
++        /* Publish the LTC4099 and HDQ charge phase before the cable IRQ. */
++        ipad1_battery_update(s);
++    }
+     if (s->pmu) {
+         if (s->ltc) {
+             s5l8930_ltc4099_set_usb(s->ltc, value);
+@@ -2193,7 +2199,9 @@ static void ipad1_set_usb_cable(Object *obj, bool value, Error **errp)
+         synopsys_usb_set_cable(s->usb_otg, value);
+         s5l8930_d1815_usb_cable_event(s->pmu);
+     }
+-    ipad1_battery_update(s);
++    if (s->board != &a4_k48) {
++        ipad1_battery_update(s);
++    }
+ }
+ 
+ /*
+diff --git a/hw/arm/ipod_touch_2g.c b/hw/arm/ipod_touch_2g.c
+index 171f421..233e0f8 100644
+--- a/hw/arm/ipod_touch_2g.c
++++ b/hw/arm/ipod_touch_2g.c
+@@ -1388,7 +1388,8 @@ static void ipod_touch_set_usb_tcp_addr(Object *obj, const char *value, Error **
+ 
+ static bool ipod_touch_get_usb_attached(Object *obj, Error **errp)
+ {
+-    return IPOD_TOUCH_MACHINE(obj)->usb_attached;
++    IPodTouchMachineState *nms = IPOD_TOUCH_MACHINE(obj);
++    return nms->pmu_state ? nms->pmu_state->usb_cable : nms->usb_attached;
+ }
+ 
+ static void ipod_touch_set_usb_attached(Object *obj, bool value, Error **errp)
+@@ -1398,6 +1399,9 @@ static void ipod_touch_set_usb_attached(Object *obj, bool value, Error **errp)
+     if (nms->pmu_state) {
+         pcf50633_set_usb_cable(nms->pmu_state, value);
+     }
++    if (nms->usb_otg && nms->usb_otg->cable_attached != value) {
++        synopsys_usb_set_cable(nms->usb_otg, value);
++    }
+ }
+ 
+ static bool ipod_touch_get_usb_patch_mux_gate(Object *obj, Error **errp)
+@@ -1792,6 +1796,7 @@ static void ipod_touch_instance_init(Object *obj)
+ 
+     /* On by default: the emulated device is effectively tethered to the host. */
+     IPOD_TOUCH_MACHINE(obj)->usb_attached = true;
++    IPOD_TOUCH_MACHINE(obj)->battery_charging = 1;
+     IPOD_TOUCH_MACHINE(obj)->battery_adc = 850;
+     object_property_add(obj, "battery-adc", "int", ipod_touch_get_battery_adc,
+                         ipod_touch_set_battery_adc, NULL, NULL);
+@@ -3072,6 +3077,7 @@ static void ipod_touch_machine_init(MachineState *machine)
+     dev = ipod_touch_init_usb_otg(s5l8900_get_irq(nms, S5L8720_USB_OTG_IRQ), s5l8720_usb_hwcfg);
+     synopsys_usb_state *usb_otg = S5L8900USBOTG(dev);
+     nms->usb_otg = usb_otg;
++    usb_otg->cable_attached = nms->usb_attached;
+     synopsys_usb_set_tcp_addr(usb_otg, nms->usb_tcp_addr);
+     /*
+      * Unlike every other sysbus device here, this one was never realized, so
+diff --git a/hw/arm/ipod_touch_pcf50633_pmu.c b/hw/arm/ipod_touch_pcf50633_pmu.c
+index c04d0fc..b1cd5f1 100644
+--- a/hw/arm/ipod_touch_pcf50633_pmu.c
++++ b/hw/arm/ipod_touch_pcf50633_pmu.c
+@@ -155,9 +155,13 @@ unsigned pcf50633_level_for_adc(unsigned counts)
+ 
+ static bool pmu_charge_active(Pcf50633State *s)
+ {
+-    return s->usb_cable && !(s->regs[0x0a] & 0x0c) &&
+-           s->charging_mode != 2 &&
+-           (s->charging_mode == 1 || s->adc_values[4] < 870);
++    if (!s->usb_cable || s->charging_mode == 2) {
++        return false;
++    }
++    /* A manually driven charge phase is independent of the automatic
++     * cut-off. On the BCD part 0x0a is an interrupt mask, not a charger. */
++    return s->charging_mode == 1 || s->rtc_bcd ||
++           (!(s->regs[0x0a] & 0x0c) && s->adc_values[4] < 870);
+ }
+ 
+ static void pmu_apply_battery_adc(Pcf50633State *s, unsigned counts)
+@@ -248,7 +252,11 @@ void pcf50633_set_usb_cable(Pcf50633State *s, bool attached)
+ {
+     pcf50633_update_battery(s);
+     if (s->usb_cable != attached) {
++        bool old_charge = pmu_charge_active(s);
+         s->usb_cable = attached;
++        if (!s->rtc_bcd && old_charge != pmu_charge_active(s)) {
++            s->regs[PMU_EVENT_C_REG] |= 1 << 2;
++        }
+         pmu_latch_event(s, s->rtc_bcd ? 2 : PMU_EVENT_A_REG,
+                         s->rtc_bcd ? (attached ? 0x04 : 0x08) : PMU_PWRSRC_USB);
+     }
+@@ -378,8 +386,7 @@ static uint8_t pcf50633_recv(I2CSlave *i2c)
+             break;
+         case PMU_PWRSRC_STATUS + 1:
+             /* 7E18 c05ff4a0 tests status byte 1 bits 1/2 for charging.
+-             * Report an active charging phase while external USB power is
+-             * available and the guest has not disabled charging (0x0a[3:2]). */
++             * In automatic mode honour the guest disable (0x0a[3:2]). */
+             res = s->regs[reg] & ~6;
+             if (pmu_charge_active(s)) {
+                 res |= 2;
+@@ -401,6 +408,13 @@ static uint8_t pcf50633_recv(I2CSlave *i2c)
+             res = s->regs[reg];
+     }
+ done:
++    /* N45/M68 use the PCF charger block. MBCS1 reports presence but
++     * MBCS2 reset value means play-only even with a good VBUS.
++     * PCF50633UM, MBCS2: CHGSTAT USB (0x20), USB fast charge (3).
++     * Do not change the Dialog parts, which have a different register map. */
++    if (s->rtc_bcd && reg == 0x4c) {
++        res = (res & ~0x3f) | (pmu_charge_active(s) ? 0x23 : 0);
++    }
+     if (reg == s->usb_status_reg) {
+         // The live cable level ("usb-status-reg"/"-bits"): the D1759's power-source
+         // status 0x04 bit 3 (2.x+), the PCF50633's MBCS1 0x4b USBPRES|USBOK (1.x,
+diff --git a/hw/arm/s5l8920.c b/hw/arm/s5l8920.c
+index 096ea53..789cba3 100644
+--- a/hw/arm/s5l8920.c
++++ b/hw/arm/s5l8920.c
+@@ -288,6 +288,7 @@ struct S5L8920MachineState {
+     DeviceState *iopcore;
+     IPodTouchMultitouchState *mt;
+     synopsys_usb_state *usb_otg;
++    Chardev *battery_gauge;
+     Pcf50633State *pmu;
+     LIS302DLState *accel;
+     char *kboot_path;
+@@ -839,7 +840,8 @@ static void s5l8920_init(MachineState *machine)
+             /* the bq27540 behind HDQ-over-UART, as the iPad's (a 16-byte FIFO, s5l8930_hdq.c) */
+             chr = qemu_chardev_new(NULL, TYPE_CHARDEV_S5L8930_HDQ, NULL, NULL, &error_abort);
+             s5l8930_hdq_set_capacity(chr, s->board->gauge_mah);
+-            s5l8930_hdq_set_battery(chr, 80, true);
++            s->battery_gauge = chr;
++            s5l8930_hdq_set_battery(chr, 80, s->usb_attached);
+             fifo = 16;
+         }
+         if (i == s->board->bt_uart) {
+@@ -1206,6 +1208,7 @@ static void s5l8920_init(MachineState *machine)
+ 
+         dev = ipod_touch_init_usb_otg(s5l8920_irq(s, S5L8920_IRQ_USB_OTG), hwcfg);
+         s->usb_otg = S5L8900USBOTG(dev);
++        s->usb_otg->cable_attached = s->usb_attached;
+         synopsys_usb_set_tcp_addr(s->usb_otg, s->usb_tcp_addr);
+         s->usb_otg->builtin_host = !s->usb_otg->server_host && !getenv("IT_USB_TCP");
+         sysbus_realize_and_unref(SYS_BUS_DEVICE(dev), &error_fatal);
+@@ -1565,7 +1568,8 @@ static char *s5l8920_get_agent_status(Object *obj, Error **errp)
+ /* The iPod machine's battery and cable properties, on the PCF50633 model's API. */
+ static bool s5l8920_get_usb_attached(Object *obj, Error **errp)
+ {
+-    return S5L8920_MACHINE(obj)->usb_attached;
++    S5L8920MachineState *s = S5L8920_MACHINE(obj);
++    return s->pmu ? s->pmu->usb_cable : s->usb_attached;
+ }
+ 
+ static void s5l8920_set_usb_attached(Object *obj, bool value, Error **errp)
+@@ -1576,6 +1580,12 @@ static void s5l8920_set_usb_attached(Object *obj, bool value, Error **errp)
+     if (s->pmu) {
+         pcf50633_set_usb_cable(s->pmu, value);
+     }
++    if (s->battery_gauge) {
++        s5l8930_hdq_set_charging(s->battery_gauge, value);
++    }
++    if (s->usb_otg && s->usb_otg->cable_attached != value) {
++        synopsys_usb_set_cable(s->usb_otg, value);
++    }
+ }
+ 
+ static void s5l8920_get_battery_level(Object *obj, Visitor *v, const char *name, void *opaque, Error **errp)
+diff --git a/hw/arm/s5l8930_hdq.c b/hw/arm/s5l8930_hdq.c
+index 2c00a00..346a773 100644
+--- a/hw/arm/s5l8930_hdq.c
++++ b/hw/arm/s5l8930_hdq.c
+@@ -221,6 +221,14 @@ static void hdq_apply_battery(HdqGaugeChardev *g)
+     stw_le_p(&g->regs[BQ_SOC], g->level);
+ }
+ 
++void s5l8930_hdq_set_charging(Chardev *chr, bool charging)
++{
++    HdqGaugeChardev *g = HDQ_GAUGE_CHARDEV(chr);
++
++    g->charging = charging;
++    hdq_apply_battery(g);
++}
++
+ void s5l8930_hdq_set_battery(Chardev *chr, int level, bool charging)
+ {
+     HdqGaugeChardev *g = HDQ_GAUGE_CHARDEV(chr);
 diff --git a/hw/arm/s5l8950.c b/hw/arm/s5l8950.c
-index 7498bff..e3110bd 100644
+index 7498bff..d71fc8a 100644
 --- a/hw/arm/s5l8950.c
 +++ b/hw/arm/s5l8950.c
 @@ -245,6 +245,7 @@ struct S5L8950State {
@@ -123,7 +344,7 @@ index 7498bff..e3110bd 100644
 +    /* Keep D1972 VBUS, the optional fixed-capacity gauge and OTG in sync. */
 +    pmu->usb_power = value;
 +    if (s->gauge) {
-+        s5l8930_hdq_set_battery(s->gauge, 100, value);
++        s5l8930_hdq_set_charging(s->gauge, value);
 +    }
 +    synopsys_usb_set_cable(s->usb_otg, value);
 +}
@@ -131,3 +352,15 @@ index 7498bff..e3110bd 100644
  static void a6_pmu_set_ap_power(A6PMU *s, bool on)
  {
      if (!s->ap_power || s->ap_off != on) {
+diff --git a/include/hw/arm/s5l8930.h b/include/hw/arm/s5l8930.h
+index 04dc0d7..cf119d6 100644
+--- a/include/hw/arm/s5l8930.h
++++ b/include/hw/arm/s5l8930.h
+@@ -240,6 +240,7 @@ void s5l8930_l3g_set_accel(DeviceState *dev, struct LIS302DLState *accel);
+ /* Battery the gauge reports: level 0..100 %, charging or discharging. Kept
+  * across guest resets. */
+ void s5l8930_hdq_set_battery(Chardev *chr, int level, bool charging);
++void s5l8930_hdq_set_charging(Chardev *chr, bool charging);
+ void s5l8930_hdq_set_capacity(Chardev *chr, int mah);
+ 
+ /*

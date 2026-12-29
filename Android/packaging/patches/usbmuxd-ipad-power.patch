@@ -1,0 +1,30 @@
+--- a/src/usb-qemu.c
++++ b/src/usb-qemu.c
+@@ -775,13 +775,26 @@
+ 		 */
+ 		if ((devdesc[8] | (devdesc[9] << 8)) == 0x05ac &&
+ 		    ctrl_out(fd, 0x40, 0x40, 500, 1600, NULL) < 0) {
+-			usbmuxd_log(LL_INFO, "Apple power request not accepted; staying at 500 mA");
++			if (getenv("USBMUXD_QEMU_IPAD_POWER")) {
++				/* Allow the K48 power source to finish processing SET_CONFIGURATION. */
++				sleep_ms(250);
++				if (ctrl_out(fd, 0x40, 0x40, 500, 1600, NULL) < 0)
++					usbmuxd_log(LL_INFO, "iPad power request retry failed; staying at 500 mA");
++			} else {
++				usbmuxd_log(LL_INFO, "Apple power request not accepted; staying at 500 mA");
++			}
+ 		}
+ 		if (dev->altsetting != 0 &&
+ 		    ctrl_out(fd, 0x01, 0x0b, dev->altsetting, dev->interface, NULL) < 0) {
+ 			usbmuxd_log(LL_WARNING, "SET_INTERFACE %d/%d failed, continuing",
+ 			            dev->interface, dev->altsetting);
+ 		}
++	} else if (getenv("USBMUXD_QEMU_IPAD_POWER") &&
++	           (devdesc[8] | (devdesc[9] << 8)) == 0x05ac) {
++		/* A restored K48 still has a USB address. Renew the high-power
++		 * grant without resetting the bus or reconfiguring its mux. */
++		if (ctrl_out(fd, 0x40, 0x40, 500, 1600, NULL) < 0)
++			usbmuxd_log(LL_INFO, "Resumed iPad rejected the high-power grant");
+ 	}
+ 
+ 	/* Index 0 is the list of supported language IDs. */

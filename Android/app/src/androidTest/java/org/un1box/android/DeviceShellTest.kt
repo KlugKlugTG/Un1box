@@ -70,6 +70,49 @@ class DeviceShellTest {
         }
     }
 
+    @Test fun connectorCoversThePortAtSteepAngles() {
+        val image = Bitmap.createBitmap(320, 420, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(image)
+        canvas.translate(160f, 130f)
+        canvas.scale(8f, 8f)
+        for (lightning in listOf(false, true)) {
+            val cable = CableDrawing(lightning)
+            for (yaw in floatArrayOf(0f, 1.53f, (PI / 2).toFloat(), 1.59f, 3.14f)) {
+                for (pitch in floatArrayOf(-1.32f, 0f, 1.32f)) {
+                    image.eraseColor(Color.TRANSPARENT)
+                    val pose = PhonePose(yaw, pitch)
+                    cable.draw(canvas, pose, 1f, 80f)
+                    val half = if (lightning) 3 else 10
+                    // Follow the entire socket, not just its centre. At side-on
+                    // yaw and steep pitch the old path left the pins exposed.
+                    for (x in -half..half) {
+                        val pt = pose.project(x.toFloat(), 2f, 0f)
+                        val pixel = image.getPixel((160f + pt.x * 8).roundToInt(), (130f + pt.y * 8).roundToInt())
+                        assertTrue("hole at yaw=$yaw pitch=$pitch x=$x", Color.alpha(pixel) > 200)
+                    }
+                }
+            }
+        }
+        image.recycle()
+    }
+
+    @Test fun cableClearsTheSocketBeforeMovingSideways() {
+        val bitmap = Bitmap.createBitmap(240, 260, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.translate(120f, 40f)
+        canvas.scale(8f, 8f)
+        val cable = CableDrawing(false)
+        val pose = PhonePose(0f, 0f)
+        cable.draw(canvas, pose, .60f, 80f)
+        assertEquals(0, Color.alpha(bitmap.getPixel(120, 44)))
+        assertTrue(Color.alpha(bitmap.getPixel(120, 68)) > 200)
+        bitmap.eraseColor(Color.TRANSPARENT)
+        cable.draw(canvas, pose, 1f, 80f)
+        assertTrue(Color.alpha(bitmap.getPixel(120, 44)) > 200)
+        assertEquals(0, Color.alpha(bitmap.getPixel(120, 32)))
+        bitmap.recycle()
+    }
+
     @Test fun hardwareKeysFollowTheBoard() {
         assertNull(DeviceHardware.forBoard("unknown"))
         for (hw in DeviceHardware.entries) {

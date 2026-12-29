@@ -50,6 +50,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -394,6 +398,16 @@ private fun AlertButtonCell(modifier: Modifier, content: @Composable () -> Unit)
 // ---------------------------------------------------------------- popup menus
 
 /** An iOS 6 popover menu: a white lacquered list with blue-tinted glyphs and hairlines. */
+private class DockMenuPosition(private val gap: Int) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,
+                                   layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val x = anchorBounds.center.x - popupContentSize.width / 2
+        val y = anchorBounds.top - gap - popupContentSize.height
+        return IntOffset(x.coerceIn(gap, maxOf(gap, windowSize.width - gap - popupContentSize.width)),
+            y.coerceAtLeast(gap))
+    }
+}
+
 @Composable
 fun DropdownMenu(
     expanded: Boolean,
@@ -401,18 +415,26 @@ fun DropdownMenu(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(8.dp),
     containerColor: Color = Color.Unspecified,
+    aboveAnchor: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (!expanded) return
     val dark = Ios6.isDark()
     val fill = if (containerColor == Color.Unspecified) Ios6.cell(dark) else containerColor
     val density = LocalDensity.current
-    Popup(alignment = Alignment.TopEnd, offset = IntOffset(0, with(density) { 46.dp.roundToPx() }),
-        onDismissRequest = onDismissRequest, properties = PopupProperties(focusable = true)) {
+    val menu: @Composable () -> Unit = {
         Column(modifier.widthIn(min = 220.dp, max = 330.dp)
             .verticalScroll(rememberScrollState())
             .ios6Lacquer(shape, fill, if (dark) Color(0xFF1A1A1C) else Color(0xFFF1F1F4), Ios6.separator(dark), gloss = 0.35f)
             .padding(vertical = 4.dp), content = content)
+    }
+    val props = PopupProperties(focusable = true)
+    if (aboveAnchor) {
+        val position = remember(density) { DockMenuPosition(with(density) { 10.dp.roundToPx() }) }
+        Popup(popupPositionProvider = position, onDismissRequest = onDismissRequest, properties = props, content = menu)
+    } else {
+        Popup(alignment = Alignment.TopEnd, offset = IntOffset(0, with(density) { 46.dp.roundToPx() }),
+            onDismissRequest = onDismissRequest, properties = props, content = menu)
     }
 }
 

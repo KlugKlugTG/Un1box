@@ -222,6 +222,7 @@ class EngineService : Service() {
             foreground()
             // Before the engine starts: its USB controller dials the bridge when the guest brings the port up.
             usbError = usbThread.submit<String?> { usb.start(recordId, appPairs = row?.getOrNull(2) == "n42ap",
+                ipadPower = row?.getOrNull(2) == "k48ap",
                 pairingSeed = File(libraryRoot, "records/$recordId/base/pairing").takeIf { it.isDirectory }) }.get() ?: ""
             val reduceAppSwitchPauses = getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
                 .getBoolean("reduceAppSwitchPauses", true)

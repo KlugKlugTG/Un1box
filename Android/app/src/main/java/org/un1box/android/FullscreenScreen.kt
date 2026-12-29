@@ -26,6 +26,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import kotlin.math.roundToInt
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -72,12 +75,15 @@ internal fun FullscreenScreen(host: GuestHost, guestSurface: @Composable (Modifi
         } else {
             var visible by remember { mutableStateOf(true) }
             var touched by remember { mutableIntStateOf(0) }
-            LaunchedEffect(visible, touched) { if (visible) { delay(4_000); visible = false } }
+            var toolsOpen by remember { mutableStateOf(false) }
+            LaunchedEffect(visible, touched, toolsOpen) {
+                if (visible && !toolsOpen) { delay(4_000); visible = false }
+            }
             GuestScreen(host, guestSurface, Modifier.requiredSize(screenWidth, screenHeight).align(Alignment.Center), overlayScale = 1f, inDeviceView = false)
             AnimatedVisibility(visible, Modifier.align(Alignment.BottomCenter), enter = fadeIn(), exit = fadeOut()) {
                 ButtonBar(host, Modifier.padding(16.dp).ios6Lacquer(RoundedCornerShape(16.dp), Color(0xFF3E3E42), Color(0xEE08080A),
                     Color(0xFF050506), gloss = 0.45f)
-                    .height(88.dp).widthIn(max = 420.dp).fillMaxWidth(), onInteract = { touched++ }) { confirmStop = true }
+                    .height(88.dp).widthIn(max = 420.dp).fillMaxWidth(), onInteract = { touched++ }, onTools = { toolsOpen = it }) { confirmStop = true }
             }
             if (!visible) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp).size(72.dp, 28.dp).clip(RoundedCornerShape(14.dp))
                 .clickable { visible = true }.testTag("show_controls").semantics { contentDescription = "Show controls" }, contentAlignment = Alignment.Center) {
@@ -91,7 +97,8 @@ internal fun FullscreenScreen(host: GuestHost, guestSurface: @Composable (Modifi
 }
 
 @Composable
-private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Unit = {}, onStop: () -> Unit) {
+private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Unit = {},
+                      onTools: (Boolean) -> Unit = {}, onStop: () -> Unit) {
     val enabled = host.running
     Row(modifier.padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         // Volume on the left, like the device's left edge.
@@ -112,23 +119,35 @@ private fun ButtonBar(host: GuestHost, modifier: Modifier, onInteract: () -> Uni
             }
             HardwareKey(LtIcons.Power, "Sleep/Wake", GuestButton.POWER, host, enabled, onInteract, tag = "power_button")
             Spacer(Modifier.width(8.dp))
-            GuestTools(host, true, onStop, onInteract = onInteract)
+            GuestTools(host, true, onStop, onInteract = onInteract, onTools = onTools)
         }
     }
 }
 
 @Composable
 internal fun GuestTools(host: GuestHost, fullscreen: Boolean, onStop: () -> Unit,
-                        modifier: Modifier = Modifier, onInteract: () -> Unit = {}) {
+                        modifier: Modifier = Modifier, onInteract: () -> Unit = {}, onTools: (Boolean) -> Unit = {}) {
     var charger by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var fakeCall by remember { mutableStateOf(false) }
     var fakeSms by remember { mutableStateOf(false) }
     var fakeBattery by remember { mutableStateOf(false) }
     var enterText by remember { mutableStateOf(false) }
+    // A fullscreen toolbar fading out would dispose its popup or dialog with it.
+    if (fullscreen && (menu || charger || fakeCall || fakeSms || fakeBattery || enterText)) {
+        DisposableEffect(Unit) {
+            onTools(true)
+            onDispose { onTools(false) }
+        }
+    }
     // The cellular drives need a modem: the iPhone boards have one, the iPods and the iPad not.
     val cellular = host.selected?.board in setOf("m68ap", "n82ap", "n88ap", "n90ap")
-    Box(modifier, contentAlignment = Alignment.Center) {
+    val density = LocalDensity.current
+    val insets = WindowInsets.safeDrawing
+    val screenWidth = LocalConfiguration.current.screenWidthDp.dp
+    var top by remember { mutableIntStateOf(0) }
+    Box(modifier.onGloballyPositioned { top = it.positionInWindow().y.roundToInt() },
+        contentAlignment = Alignment.Center) {
         if (fullscreen) {
             SmallKey(Icons.Filled.MoreVert, "More", { onInteract(); menu = true }, true, tag = "fullscreen_menu")
         } else {
@@ -139,7 +158,10 @@ internal fun GuestTools(host: GuestHost, fullscreen: Boolean, onStop: () -> Unit
         if (FAKE_SMS_OFFERED && fakeSms) FakeSmsDialog(host) { fakeSms = false }
         if (FAKE_BATTERY_OFFERED && fakeBattery) FakeBatteryDialog(host) { fakeBattery = false }
         if (enterText) TypeTextDialog(host) { enterText = false }
-        DropdownMenu(menu, { menu = false }) {
+        val space = with(density) { (top - insets.getTop(this)).toDp() - 20.dp }
+        DropdownMenu(menu, { menu = false }, aboveAnchor = true,
+            modifier = Modifier.widthIn(max = (screenWidth - 20.dp).coerceAtLeast(1.dp))
+                .heightIn(max = space.coerceAtLeast(48.dp))) {
             if (fullscreen) DropdownMenuItem(text = { Text("Exit full screen") }, leadingIcon = { Icon(LtIcons.FullscreenExit, null) },
                 onClick = { menu = false; host.navigate(Screen.HOME) }, modifier = Modifier.testTag("exit_fullscreen"))
             if (fullscreen) DropdownMenuItem(text = { Text(if (host.paused) "Resume" else "Pause") }, leadingIcon = { Icon(if (host.paused) LtIcons.Play else LtIcons.Pause, null) },

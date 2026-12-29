@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.Shader
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -22,6 +23,7 @@ import androidx.compose.ui.zIndex
 import kotlin.math.*
 
 private val straightOn = PhonePose(0f, 0f)
+private val pull = CubicBezierEasing(.085f, .34f, .5f, .68f)
 
 /** Animate in connector space. Only this drawing layer reads the animation clock. */
 @Composable
@@ -35,7 +37,8 @@ internal fun BoxScope.ChargerCable(connected: Boolean, lightning: Boolean, skin:
         val duration = if (connected) 1460 else 880
         val distance = abs(target - travel.value)
         if (distance > 0f) {
-            travel.animateTo(target, tween((duration * distance).roundToInt().coerceAtLeast(1), easing = LinearEasing))
+            val easing = if (connected) LinearEasing else pull
+            travel.animateTo(target, tween((duration * distance).roundToInt().coerceAtLeast(1), easing = easing))
         }
     }
     // A downward-facing port is hidden by the case when the top edge turns towards us.
@@ -53,7 +56,7 @@ internal fun BoxScope.ChargerCable(connected: Boolean, lightning: Boolean, skin:
     })
 }
 
-private class CableDrawing(private val lightning: Boolean) {
+internal class CableDrawing(private val lightning: Boolean) {
     private val tip = if (lightning) 6.6f else 5.9f
     private val body = if (lightning) 11.6f else 10.2f
     private val width = if (lightning) 5.15f else 12.35f
@@ -77,14 +80,18 @@ private class CableDrawing(private val lightning: Boolean) {
     fun draw(c: Canvas, pose: PhonePose, t: Float, room: Float) {
         // First swing into view, brake just shy of the socket and straighten.
         // The last stroke is axial. Reversing mid-stroke follows the same path.
-        val rise = 1f - phase(t, 0f, .49f)
-        val align = 1f - phase(t, .14f, .58f)
+        if (t <= 0f) return
+        val enter = 1f - phase(t, 0f, .27f)
+        val rise = 1f - phase(t, .05f, .52f)
+        val align = 1f - phase(t, .25f, .58f)
         val push = phase(t, .61f, .74f)
         val sweep = sin(PI.toFloat() * (t / .58f).coerceIn(0f, 1f))
         val gap = (tip + 1.65f) * (1f - push)
-        val dx = 13f * align - 5.2f * sweep * sweep
-        val dy = max(room, 27f) * rise + gap * pose.cp
-        val turn = -17f * align + 10f * sweep * sweep
+        val dx = 14f * align - 4.5f * sweep * sweep
+        // Cover a variable distance below the dock before the visible approach.
+        // On tall screens the last 23 mm still take the same amount of time.
+        val dy = max(room - 23f, 0f) * enter + 23f * rise + gap * pose.cp
+        val turn = -19f * align + 8f * sweep * sweep
         val age = (t - .69f).coerceAtLeast(0f)
         // The strain relief stays rigid. The first free section of the wire
         // lags the wrist, then sheds the insertion impulse as a damped wave.
@@ -94,24 +101,35 @@ private class CableDrawing(private val lightning: Boolean) {
         c.translate(dx, dy)
         c.rotate(turn)
         val neck = body + 6.3f
-        wire(c, neck * pose.cp, bend, max(room + 60f, 100f), turn)
-        solid(c, pose, body - .1f, neck, 2.26f, 2.26f, porcelain)
-        solid(c, pose, neck - .35f, neck, 2.12f, 2.12f, porcelain)
-        // Only the part of the blade still outside the port can be seen.
-        val exposed = min(tip, gap)
-        if (exposed > .01f) {
-            solid(c, pose, -exposed, .12f, if (lightning) 3.78f else 10.25f,
-                if (lightning) .75f else 1.47f, steel)
-            if (abs(pose.facing) > .04f) contacts(c, pose, exposed)
+        // A near end must occlude the section behind it, including the wire
+        // when we look down the plug from the front glass.
+        if (pose.sp > 0f) {
+            blade(c, pose, gap)
+            solid(c, pose, 0f, 1.45f, width - .42f, 2.39f, porcelain)
+            solid(c, pose, 1.3f, body, width, 2.78f, porcelain)
+            solid(c, pose, body - .1f, neck, 2.26f, 2.26f, porcelain)
+            wire(c, neck * pose.cp, bend, max(room + 60f, 100f), turn)
+        } else {
+            wire(c, neck * pose.cp, bend, max(room + 60f, 100f), turn)
+            solid(c, pose, body - .1f, neck, 2.26f, 2.26f, porcelain)
+            solid(c, pose, 1.3f, body, width, 2.78f, porcelain)
+            solid(c, pose, 0f, 1.45f, width - .42f, 2.39f, porcelain)
+            blade(c, pose, gap)
         }
-        solid(c, pose, 0f, 1.45f, width - .42f, 2.39f, porcelain)
-        solid(c, pose, 1.3f, body, width, 2.78f, porcelain)
         c.restore()
+    }
+
+    private fun blade(c: Canvas, pose: PhonePose, gap: Float) {
+        val exposed = min(tip, gap)
+        if (exposed <= .01f) return
+        solid(c, pose, -exposed, .12f, if (lightning) 3.78f else 10.25f,
+            if (lightning) .75f else 1.47f, steel)
+        if (abs(pose.facing) > .04f) contacts(c, pose, exposed)
     }
 
     private fun wire(c: Canvas, y: Float, bend: Float, length: Float, turn: Float) {
         path.rewind()
-        path.moveTo(0f, y - 1f)
+        path.moveTo(0f, y - .12f)
         path.cubicTo(0f, y + 3f, bend * .62f, y + 6f, bend * .68f + 1.2f, y + 14f)
         val endX = sin(turn * PI.toFloat() / 180f) * length
         path.cubicTo(bend * .74f + 2.4f, y + 30f, endX * .7f + 4f, length * .76f, endX, length)
@@ -133,25 +151,37 @@ private class CableDrawing(private val lightning: Boolean) {
         paint.style = Paint.Style.FILL
     }
 
-    // Extrude a capsule in the phone's XZ plane down the projected Y axis.
-    // Two end centres and a projected circular fillet also cover edge-on views.
+    // Support points of a rounded connector. The two straight axes project
+    // to (cy, sp*sy) and (0, cp). The circular XZ fillet becomes an ellipse.
+    // Taking the outermost point for each normal gives one closed convex
+    // outline even when the projected width axis turns vertical at 90°.
+    private val nx = FloatArray(64) { cos(2 * PI * it / 64).toFloat() }
+    private val ny = FloatArray(64) { sin(2 * PI * it / 64).toFloat() }
+
+    private fun outline(p: PhonePose, a: Float, b: Float, half: Float, r: Float) {
+        val dx = p.cy * (half - r)
+        val dy = p.sp * p.sy * (half - r)
+        val ry = r * abs(p.sp)
+        path.rewind()
+        for (i in nx.indices) {
+            val side = if (dx * nx[i] * abs(p.sp) + dy * ny[i] >= 0f) 1f else -1f
+            val x = dx * side + r * nx[i]
+            val y = dy * side + ry * ny[i] + (if (ny[i] >= 0f) b else a)
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+    }
+
     private fun solid(c: Canvas, p: PhonePose, start: Float, end: Float, half: Float, r: Float, finish: Shader) {
-        val x = abs(p.cy) * (half - r)
-        val y = sign(p.cy) * p.sp * p.sy * (half - r)
         val a = start * p.cp
         val b = end * p.cp
-        val ry = max(.001f, r * abs(p.sp))
-        val w = x + r
-        path.rewind()
-        path.moveTo(-w, a - y)
-        path.arcTo(-w, a - y - ry, -x + r, a - y + ry, 180f, 90f, false)
-        path.lineTo(x, a + y - ry)
-        path.arcTo(x - r, a + y - ry, w, a + y + ry, 270f, 90f, false)
-        path.lineTo(w, b + y)
-        path.arcTo(x - r, b + y - ry, w, b + y + ry, 0f, 90f, false)
-        path.lineTo(-x, b - y + ry)
-        path.arcTo(-w, b - y - ry, -x + r, b - y + ry, 90f, 90f, false)
-        path.close()
+        val w = abs(p.cy) * (half - r) + r
+        if (abs(p.sp) < .001f) {
+            path.rewind()
+            path.addRect(-w, a, w, b, Path.Direction.CW)
+        } else {
+            outline(p, a, b, half, r)
+        }
         matrix.setScale(w, 1f)
         finish.setLocalMatrix(matrix)
         paint.color = -1
@@ -163,12 +193,9 @@ private class CableDrawing(private val lightning: Boolean) {
         paint.strokeWidth = .105f
         c.drawPath(path, paint)
         paint.style = Paint.Style.FILL
-        if (ry > .01f) {
+        if (abs(p.sp) >= .001f) {
             val face = if (p.sp > 0f) b else a
-            path.rewind()
-            path.arcTo(-w, face - y - ry, -x + r, face - y + ry, 90f, 180f, true)
-            path.arcTo(x - r, face + y - ry, w, face + y + ry, 270f, 180f, false)
-            path.close()
+            outline(p, face, face, half, r)
             paint.color = if (p.sp > 0f) 0x40142233 else 0x54ffffff
             c.drawPath(path, paint)
         }
