@@ -133,26 +133,26 @@ internal fun DockButton(icon: ImageVector, label: String, onClick: () -> Unit, m
                         enabled: Boolean = true, tint: Color = MaterialTheme.colorScheme.onSurface, tag: String? = null,
                         primary: Boolean = false) {
     val interaction = remember { MutableInteractionSource() }
-    val onChrome = LocalIosOnChrome.current
-    val dark = Ios6.isDark()
-    val shape = RoundedCornerShape(8.dp)
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(12.dp)
+    val ink = when {
+        primary -> colors.onPrimaryContainer
+        tint == LtColors.Danger -> colors.error
+        else -> tint
+    }
     Column(modifier.pressFeedback(interaction, enabled).clip(shape)
         .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
         .then(if (tag != null) Modifier.testTag(tag) else Modifier).semantics(mergeDescendants = true) { contentDescription = label }
         .padding(horizontal = 2.dp, vertical = 4.dp).alpha(if (enabled) 1f else 0.4f),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        // A toolbar key: blue lacquer for the one action a session usually wants, silver for the rest.
-        Box(Modifier.size(40.dp).ios6Lacquer(shape,
-            if (onChrome) Ios6.BarButtonTop else if (primary) Ios6.ButtonTop else if (dark) Color(0xFF4A4A4E) else Ios6.GrayButtonTop,
-            if (onChrome) Ios6.BarButtonBottom else if (primary) Ios6.ButtonBottom else if (dark) Color(0xFF26262A) else Ios6.GrayButtonBottom,
-            if (onChrome) Color(0xFF163E6E) else if (primary) Ios6.ButtonEdge else Ios6.GrayButtonEdge),
+        Box(Modifier.size(38.dp, 30.dp).background(
+            if (primary) colors.primaryContainer else Color.Transparent, shape),
             contentAlignment = Alignment.Center) {
-            Icon(icon, null, Modifier.size(20.dp), tint = if (primary || onChrome) Color.White else if (dark) Color.White else Ios6.Ink)
+            Icon(icon, null, Modifier.size(20.dp), tint = ink)
         }
-        Spacer(Modifier.height(3.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-            color = if (primary) Color.White else if (onChrome) Color.White else if (dark) Color.White else Ios6.Ink,
-            maxLines = 1, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(2.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = ink,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 

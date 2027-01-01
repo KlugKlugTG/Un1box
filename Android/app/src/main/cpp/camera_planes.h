@@ -125,6 +125,35 @@ inline bool to_nv12(const Plane &y, const Plane &cb, const Plane &cr, int width,
     return true;
 }
 
+// Rotate both planes using the same transform. Each Cb/Cr pair stays in NV12 order.
+inline void rotate_nv12(const uint8_t *in, int width, int height, int rotation, uint8_t *out) {
+    const auto rotate = [rotation](const uint8_t *source, uint8_t *target, int w, int h, int step) {
+        const int stride = (rotation == 180 ? w : h) * step;
+        for (int y = 0; y < h; ++y) {
+            for (int x = 0; x < w; ++x) {
+                int tx, ty;
+                if (rotation == 90) {
+                    tx = h - 1 - y;
+                    ty = x;
+                } else if (rotation == 180) {
+                    tx = w - 1 - x;
+                    ty = h - 1 - y;
+                } else {
+                    tx = y;
+                    ty = w - 1 - x;
+                }
+                const auto *sample = source + (y * w + x) * step;
+                auto *pixel = target + ty * stride + tx * step;
+                pixel[0] = sample[0];
+                if (step == 2) pixel[1] = sample[1];
+            }
+        }
+    };
+    const auto luma_size = ptrdiff_t(width) * height;
+    rotate(in, out, width, height, 1);
+    rotate(in + luma_size, out + luma_size, width / 2, height / 2, 2);
+}
+
 }  // namespace camera_planes
 
 #endif

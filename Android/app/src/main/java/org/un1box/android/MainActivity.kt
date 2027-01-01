@@ -101,7 +101,8 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
     // The same for the camera: asked once, when its switch goes on.
     private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         settings.camera = granted
-        if (!granted) error = "Without the camera permission the emulated device has no camera."
+        if (granted) notice = "Experimental camera enabled for the next start"
+        else error = "Without the camera permission the emulated device has no camera."
     }
     private var licensesOpen by mutableStateOf(false)
     private var devicesOpen by mutableStateOf(false)
@@ -237,7 +238,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
     private val preparedCopy = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) addPreparedCopy(uri) }
     private var active = false
     private var displayOwnerTicket = 0L
-    private var displayResumed = false
+    private var displayResumed by mutableStateOf(false)
     override fun toggleProfile() {
         val worker = engine ?: return
         val recording = !profileRecording
@@ -434,6 +435,10 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
             LaunchedEffect(guestCovered, engine) {
                 val worker = engine ?: return@LaunchedEffect
                 pollThread.execute { try { worker.setPresentVisible(!guestCovered) } catch (_: RemoteException) { } }
+            }
+            val cameraVisible = displayResumed && guestInFront && settings.camera
+            LaunchedEffect(engine, cameraVisible) {
+                try { engine?.setCameraVisible(cameraVisible) } catch (_: RemoteException) { }
             }
             val immersive = base == Screen.FULLSCREEN && overlay == null
             LaunchedEffect(immersive) { applyWindowMode(immersive) }
@@ -1752,6 +1757,7 @@ class MainActivity : ComponentActivity(), SensorEventListener, GuestHost {
         displayView?.attachActiveSurface()
     }
     override fun onPause() {
+        try { engine?.setCameraVisible(false) } catch (_: RemoteException) { }
         displayResumed = false; DisplayOwners.active.paused(this)
         displayView?.cancelOwnedGesture(); super.onPause()
     }

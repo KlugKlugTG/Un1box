@@ -3,7 +3,6 @@ package org.un1box.android
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -11,20 +10,17 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
@@ -42,18 +38,15 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -72,17 +65,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/*
- * iOS 6, drawn from scratch.
- *
- * The last Apple interface made of materials rather than pixels: brushed blue chrome with a
- * gloss line across it, pinstriped paper under grouped tables, white lacquered cells, hairline
- * separators, switches that say ON and OFF, and a spinner made of twelve spokes. Everything
- * here is a piece of that vocabulary; the screens compose them.
- */
-
-/** True while a control is composed on coloured chrome (a toolbar), where labels are white. */
-internal val LocalIosOnChrome = compositionLocalOf { false }
+// Shared navigation and controls. Existing entry points preserve layout and test tags.
 
 /**
  * The phone's own bottom bar, in pixels of padding, measured in the activity's window. A Dialog
@@ -91,107 +74,25 @@ internal val LocalIosOnChrome = compositionLocalOf { false }
  */
 internal val LocalIosBottomInset = compositionLocalOf { 0.dp }
 
-// ---------------------------------------------------------------- textures and lacquer
+// Shared flat surfaces.
 
-/**
- * The pinstriped page a grouped table sits on. iOS 6 printed it on a very quiet blue-grey paper:
- * fine vertical lines, almost no sheen. The texture is only here to keep a large empty page from
- * looking like flat plastic, so it stays a hair above the base wash.
- */
-internal fun Modifier.ios6Pinstripe(dark: Boolean): Modifier = drawWithCache {
-    val top = if (dark) Ios6.PageDarkTop else Ios6.PageTop
-    val bottom = if (dark) Ios6.PageDarkBottom else Ios6.PageBottom
-    // The two washes depend on the theme, not on the page's size or on a frame: built with the layer.
-    val paper = Brush.verticalGradient(listOf(top, bottom))
-    // One full-height stop: the page is lit a little from above, and nothing else.
-    val sheen = Brush.verticalGradient(
-        0f to Color.White.copy(alpha = if (dark) 0.012f else 0.035f),
-        0.35f to Color.Transparent)
-    // The lines are a stroke per strip, so they stay in the draw; only their colours are hoisted.
-    val light = Color.White.copy(alpha = if (dark) 0.010f else 0.085f)
-    val shade = Color.Black.copy(alpha = if (dark) 0.035f else 0.014f)
-    val step = 4.dp.toPx()
-    onDrawBehind {
-        drawRect(paper)
-        var x = 0f
-        while (x < size.width) {
-            drawLine(light, Offset(x, 0f), Offset(x, size.height), 1f)
-            drawLine(shade, Offset(x + step / 2f, 0f), Offset(x + step / 2f, size.height), 1f)
-            x += step
-        }
-        drawRect(sheen)
-    }
-}
+internal fun Modifier.ios6Pinstripe(dark: Boolean): Modifier = background(Ios6.page(dark))
 
-/**
- * The home wallpaper. iOS 6's lock screen was a photograph of water: deep, blue, a soft light
- * above and no drawn ornament at all. Two washes are enough; rings and coloured glows read as
- * an illustration of water rather than the thing itself.
- */
-internal fun Modifier.ios6Wallpaper(): Modifier = drawWithCache {
-    val water = Brush.verticalGradient(listOf(Color(0xFF23486B), Color(0xFF102942), Color(0xFF071522)))
-    val glow = Brush.radialGradient(listOf(Color(0xFF5C8FB6).copy(alpha = 0.16f), Color.Transparent),
-        center = Offset(size.width * 0.38f, size.height * 0.20f), radius = size.maxDimension * 0.9f)
-    val foot = Brush.verticalGradient(
-        0f to Color.Transparent,
-        0.58f to Color.Transparent,
-        1f to Color.Black.copy(alpha = 0.26f))
-    onDrawBehind {
-        drawRect(water)
-        drawRect(glow)
-        drawRect(foot)
-    }
-}
-
-/**
- * Lacquer: the vertical gradient of a UINavigationBar or UIButton with its narrow highlight
- * band. Real iOS 6 gloss is a thin line of light across the top fifth and a soft fall below
- * it; painting it across half the control is what makes a hand-drawn theme look like a mock-up.
- */
 internal fun Modifier.ios6Lacquer(shape: Shape, top: Color, bottom: Color, edge: Color, gloss: Float = 1f): Modifier =
-    this.clip(shape).drawWithCache {
-        val lacquer = Brush.verticalGradient(listOf(top, bottom))
-        val glossBand = Brush.verticalGradient(
-            0f to Color.White.copy(alpha = 0.26f * gloss),
-            0.22f to Color.White.copy(alpha = 0.10f * gloss),
-            0.24f to Color.Transparent,
-            1f to Color.Black.copy(alpha = 0.06f * gloss))
-        onDrawBehind {
-            drawRect(lacquer)
-            if (gloss > 0f) {
-                drawRect(glossBand)
-            }
-            drawLine(Color.White.copy(alpha = 0.34f * gloss), Offset(0f, 1f), Offset(size.width, 1f), 1f)
-            drawLine(Color.Black.copy(alpha = 0.22f * gloss), Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1f)
-        }
-    }.border(1.dp, edge, shape)
+    clip(shape).background(androidx.compose.ui.graphics.lerp(top, bottom, if (gloss > 0.4f) 0.7f else 0.9f))
+        .border(1.dp, edge.copy(alpha = edge.alpha * 0.28f), shape)
 
-/**
- * A lacquered table cell: white paper by day, dark glass at night, and a bluer paper when the
- * row is the selected one. Callers pass only the shape, so no screen has to know the theme.
- */
 @Composable
-internal fun Modifier.ios6CellLacquer(shape: Shape = RoundedCornerShape(10.dp), selected: Boolean = false,
+internal fun Modifier.ios6CellLacquer(shape: Shape = RoundedCornerShape(14.dp), selected: Boolean = false,
                                      gloss: Float = 0.18f): Modifier {
-    val dark = Ios6.isDark()
-    val top = when {
-        selected && dark -> Color(0xFF2A3F5C)
-        selected -> Color(0xFFDCE8F6)
-        dark -> Ios6.CellDark
-        else -> Ios6.Cell
-    }
-    val bottom = when {
-        selected && dark -> Color(0xFF21334B)
-        selected -> Color(0xFFCFDFF2)
-        dark -> Color(0xFF1A1A1D)
-        else -> Color(0xFFFCFCFD)
-    }
-    return ios6Lacquer(shape, top, bottom, if (dark) Color(0xFF39393D) else Color(0xFFAEAEB2), gloss = gloss)
+    val colors = MaterialTheme.colorScheme
+    return clip(shape).background(if (selected) colors.primaryContainer else colors.surface)
+        .border(1.dp, colors.outlineVariant, shape)
 }
 
 // ---------------------------------------------------------------- pages and chrome
 
-/** Full-screen pinstriped page; every page composes inside one. */
+/** Background and system inset for app pages. */
 @Composable
 internal fun Ios6Page(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val dark = Ios6.isDark()
@@ -201,10 +102,10 @@ internal fun Ios6Page(modifier: Modifier = Modifier, content: @Composable BoxSco
     }
 }
 
-/** The home screen's wallpaper instead of a table page. */
+/** Device stage background. */
 @Composable
 internal fun Ios6WallpaperPage(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
-    Box(modifier.fillMaxSize().ios6Wallpaper()) {
+    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         content()
         Ios6StatusStrip()
     }
@@ -220,10 +121,7 @@ private fun BoxScope.Ios6StatusStrip() {
         .windowInsetsTopHeight(WindowInsets.statusBars).background(Color.Black))
 }
 
-/**
- * The blue navigation bar: two-tone lacquer, a centred bold title, and room for one control on
- * either side. White on blue is what makes every iOS 5/6 page recognisable at a glance.
- */
+/** Title, subtitle and optional actions. */
 @Composable
 internal fun Ios6NavBar(
     title: String,
@@ -233,39 +131,18 @@ internal fun Ios6NavBar(
     end: (@Composable RowScope.() -> Unit)? = null,
     dark: Boolean = Ios6.isDark(),
 ) {
-    val top = if (dark) Ios6.NavTopDark else Ios6.NavTop
-    val mid = if (dark) Ios6.NavMidDark else Ios6.NavMid
-    val bottom = if (dark) Ios6.NavBottomDark else Ios6.NavBottom
-    // Everything on the bar is white: glyphs, labels and whatever the caller puts in its slots.
-    CompositionLocalProvider(LocalContentColor provides Color.White) {
-        Row(
-            modifier.fillMaxWidth().height(if (subtitle != null) 58.dp else 44.dp)
-                .drawWithCache {
-                    val bar = Brush.verticalGradient(listOf(top, mid, bottom))
-                    val gloss = Brush.verticalGradient(
-                        0f to Color.White.copy(alpha = 0.22f),
-                        0.20f to Color.White.copy(alpha = 0.07f),
-                        0.22f to Color.Transparent,
-                        1f to Color.Black.copy(alpha = 0.08f))
-                    onDrawBehind {
-                        drawRect(bar)
-                        drawRect(gloss)
-                        drawLine(Color.White.copy(alpha = 0.30f), Offset(0f, 1f), Offset(size.width, 1f), 1f)
-                        drawLine(Color.Black.copy(alpha = 0.45f), Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1f)
-                    }
-                }
-                .padding(horizontal = 6.dp),
+    val colors = MaterialTheme.colorScheme
+    CompositionLocalProvider(LocalContentColor provides colors.onSurface) {
+        Row(modifier.fillMaxWidth().heightIn(min = if (subtitle != null) 58.dp else 48.dp)
+            .background(colors.surface).padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            // The slots size themselves; the title takes what is left, so nothing ever overlaps it.
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             start?.invoke(this)
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(title, style = MaterialTheme.typography.titleLarge.copy(
-                    color = Color.White, fontWeight = FontWeight.Bold,
-                    shadow = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 1f), 0f)),
+                Text(title, style = MaterialTheme.typography.titleMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 subtitle?.let {
-                    Text(it, style = MaterialTheme.typography.labelSmall.copy(color = Color.White.copy(alpha = 0.82f)),
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
                 }
             }
@@ -274,7 +151,7 @@ internal fun Ios6NavBar(
     }
 }
 
-/** A bar button as iOS 6 draws one: a small lacquered chip, white glyph and label. */
+/** Compact navigation action. */
 @Composable
 internal fun Ios6BarButton(
     icon: ImageVector? = null,
@@ -287,11 +164,15 @@ internal fun Ios6BarButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val shape = RoundedCornerShape(5.dp)
-    val top = when { !enabled -> Color(0xFF8B8B90); destructive -> Ios6.DestructiveTop; else -> Ios6.BarButtonTop }
-    val bottom = when { !enabled -> Color(0xFF5F5F64); destructive -> Ios6.DestructiveBottom; else -> Ios6.BarButtonBottom }
-    Row(
-        modifier.heightIn(min = 29.dp).ios6Lacquer(shape, top, bottom, Color(0xFF123A68), gloss = if (pressed) 0.25f else 0.8f)
+    val shape = RoundedCornerShape(12.dp)
+    val colors = MaterialTheme.colorScheme
+    val fill = when {
+        destructive -> colors.errorContainer
+        pressed -> colors.primaryContainer
+        else -> colors.surfaceVariant
+    }
+    val ink = if (destructive) colors.onErrorContainer else colors.onSurface
+    Row(modifier.heightIn(min = 40.dp).clip(shape).background(fill)
             .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
             .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .semantics { contentDescription = label ?: "Button"; role = Role.Button }
@@ -299,54 +180,21 @@ internal fun Ios6BarButton(
             .alpha(if (enabled) 1f else 0.65f),
         verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) {
-            Icon(icon, null, Modifier.size(if (label == null) 20.dp else 16.dp), tint = Color.White)
+            Icon(icon, null, Modifier.size(if (label == null) 20.dp else 16.dp), tint = ink)
         }
         if (label != null) {
             if (icon != null) Spacer(Modifier.width(5.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium.copy(color = Color.White, fontWeight = FontWeight.Bold),
+            Text(label, style = MaterialTheme.typography.labelMedium.copy(color = ink, fontWeight = FontWeight.SemiBold),
                 maxLines = 1)
         }
     }
 }
 
-/** The pointed left edge of an iOS 6 back button: the shape itself is the chevron. */
-private val BackButtonShape = GenericShape { size, _ ->
-    val h = size.height
-    val w = size.width
-    val tip = h * 0.42f
-    val r = h * 0.18f
-    moveTo(tip, 0f)
-    lineTo(w - r, 0f)
-    quadraticBezierTo(w, 0f, w, r)
-    lineTo(w, h - r)
-    quadraticBezierTo(w, h, w - r, h)
-    lineTo(tip, h)
-    lineTo(0f, h / 2f)
-    close()
-}
-
-/**
- * The button on the left of every iOS 6 bar: its left side comes to a point, the label sits in
- * the flat part, and there is no separate arrow glyph. A square chip with an arrow icon in it is
- * the Android navigation pattern.
- */
 @Composable
 internal fun Ios6BackButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
                             enabled: Boolean = true, tag: String? = null) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    Row(modifier.heightIn(min = 29.dp)
-        .ios6Lacquer(BackButtonShape, Ios6.BarButtonTop, Ios6.BarButtonBottom, Color(0xFF123A68),
-            gloss = if (pressed) 0.25f else 0.8f)
-        .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
-        .then(if (tag != null) Modifier.testTag(tag) else Modifier)
-        .semantics { contentDescription = label; role = Role.Button }
-        .padding(start = 13.dp, end = 9.dp, top = 5.dp, bottom = 5.dp)
-        .alpha(if (enabled) 1f else 0.65f),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(label, style = MaterialTheme.typography.labelMedium.copy(color = Color.White, fontWeight = FontWeight.Bold),
-            maxLines = 1)
-    }
+    Ios6BarButton(icon = Icons.AutoMirrored.Filled.ArrowBack, label = label, onClick = onClick,
+        modifier = modifier, enabled = enabled, tag = tag)
 }
 
 /**
@@ -387,48 +235,33 @@ internal fun Modifier.ios6TableRow(dark: Boolean = Ios6.isDark(), separator: Boo
 
 // ---------------------------------------------------------------- bars and tables
 
-/** One item of an iOS 5/6 tab bar. */
+/** A destination in the navigation bar. */
 internal data class Ios6TabItem(val label: String, val icon: ImageVector)
 
-/** The black tab bar: an icon and a caption per tab, the selected one white. */
+/** Bottom navigation with an indicator on the active destination. */
 @Composable
 internal fun Ios6TabBar(items: List<Ios6TabItem>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier,
                         tags: Map<Int, String> = emptyMap()) {
-    Row(modifier.fillMaxWidth().height(49.dp)
-        .drawWithCache {
-            val bar = Brush.verticalGradient(listOf(Ios6.TabTop, Ios6.TabBottom))
-            onDrawBehind {
-                drawRect(bar)
-                drawLine(Color.White.copy(alpha = 0.18f), Offset(0f, 1f), Offset(size.width, 1f), 1f)
-                drawLine(Color.Black, Offset(0f, size.height - 1f), Offset(size.width, size.height - 1f), 1f)
-            }
-        },
-        verticalAlignment = Alignment.CenterVertically) {
-        items.forEachIndexed { index, item ->
-            val isSelected = index == selected
-            Column(
-                Modifier.weight(1f).fillMaxHeight()
-                    // iOS 6 lights the chosen tab itself; it does not slide a pill under it.
-                    .then(if (isSelected) Modifier.drawWithCache {
-                        val lit = Brush.verticalGradient(
-                            0f to Color.White.copy(alpha = 0.12f),
-                            0.30f to Color.White.copy(alpha = 0.03f),
-                            1f to Color.Black.copy(alpha = 0.14f))
-                        onDrawBehind {
-                            drawRect(lit)
-                            drawLine(Color.White.copy(alpha = 0.12f), Offset(0f, 0f), Offset(size.width, 0f), 1f)
-                        }
-                    } else Modifier)
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { if (!isSelected) onSelect(index) }
+    val colors = MaterialTheme.colorScheme
+    Column(modifier.fillMaxWidth().background(colors.surface)) {
+        Ios6Separator()
+        Row(Modifier.fillMaxWidth().height(58.dp)) {
+            items.forEachIndexed { index, item ->
+                val active = index == selected
+                val ink = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant
+                Column(Modifier.weight(1f).fillMaxHeight()
+                    .selectable(active, role = Role.Tab) { onSelect(index) }
                     .then(tags[index]?.let { Modifier.testTag(it) } ?: Modifier)
-                    .semantics { contentDescription = item.label; role = Role.Tab },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Icon(item.icon, null, Modifier.size(24.dp), tint = if (isSelected) Color.White else Color(0xFF8E8E93))
-                Spacer(Modifier.height(1.dp))
-                Text(item.label, style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.sp, lineHeight = 12.sp,
-                    color = if (isSelected) Color.White else Color(0xFF8E8E93)),
-                    maxLines = 1, textAlign = TextAlign.Center)
+                    .semantics { contentDescription = item.label },
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Box(Modifier.size(52.dp, 26.dp).background(
+                        if (active) colors.primaryContainer else Color.Transparent, CircleShape),
+                        contentAlignment = Alignment.Center) {
+                        Icon(item.icon, null, Modifier.size(20.dp), tint = ink)
+                    }
+                    Text(item.label, style = MaterialTheme.typography.labelSmall, color = ink,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+                }
             }
         }
     }
@@ -436,75 +269,35 @@ internal fun Ios6TabBar(items: List<Ios6TabItem>, selected: Int, onSelect: (Int)
 
 // ---------------------------------------------------------------- controls
 
-/** iOS 6 segmented control: a silver track with one blue lacquered selection sliding in it. */
+/** A compact choice between adjacent options. */
 @Composable
 internal fun Ios6Segmented(labels: List<String>, selectedIndex: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier,
                            compact: Boolean = false, tags: Map<Int, String> = emptyMap()) {
-    val dark = Ios6.isDark()
-    Row(modifier.fillMaxWidth().height(30.dp).ios6Lacquer(RoundedCornerShape(5.dp),
-        if (dark) Color(0xFF3A3A3E) else Color(0xFFB4B8BF),
-        if (dark) Color(0xFF232326) else Color(0xFF90959D), Color(0xFF636870), gloss = 0.4f).padding(2.dp)) {
+    val colors = MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth().height(36.dp)
+        .background(colors.surfaceVariant, RoundedCornerShape(12.dp)).padding(3.dp)) {
         labels.forEachIndexed { index, label ->
             val isSelected = index == selectedIndex
             Box(Modifier.weight(1f).fillMaxHeight()
-                .then(if (isSelected) Modifier.ios6Lacquer(RoundedCornerShape(4.dp), Ios6.ButtonTop,
-                    Ios6.ButtonBottom, Ios6.ButtonEdge, gloss = 0.7f) else Modifier)
+                .then(if (isSelected) Modifier.background(colors.primaryContainer, RoundedCornerShape(9.dp)) else Modifier)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onSelect(index) }
                 .then(tags[index]?.let { Modifier.testTag(it) } ?: Modifier)
                 .padding(horizontal = 2.dp), contentAlignment = Alignment.Center) {
                 Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center,
                     style = (if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium)
-                        .copy(color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                        .copy(color = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
                             fontWeight = FontWeight.Bold))
             }
         }
     }
 }
 
-/**
- * The iOS 6 switch: a lozenge with ON or OFF printed inside it and a silver knob that slides.
- */
+/** App switch with the platform control semantics. */
 @Composable
 internal fun Ios6Switch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier = Modifier,
                         enabled: Boolean = true, tag: String? = null) {
-    val dark = Ios6.isDark()
-    val offset by animateFloatAsState(if (checked) 20f else 0f, tween(160), label = "switch")
-    val interaction = remember { MutableInteractionSource() }
-    Box(modifier.size(51.dp, 31.dp).clip(RoundedCornerShape(16.dp))
-        .then(if (checked)
-            Modifier.background(Brush.verticalGradient(listOf(Ios6.ButtonTop, Ios6.SwitchTrackOn, Ios6.ButtonBottom)))
-        else Modifier.background(Brush.verticalGradient(listOf(if (dark) Color(0xFF3A3A3E) else Color(0xFFE8E8ED), Ios6.SwitchTrackOff))))
-        .border(1.dp, if (checked) Color(0xFF15437D) else (if (dark) Color(0xFF0B0B0C) else Color(0xFF8E8E93)), RoundedCornerShape(16.dp))
-        .toggleable(value = checked, interactionSource = interaction, indication = null,
-            enabled = enabled && onCheckedChange != null, role = Role.Switch) { onCheckedChange?.invoke(it) }
-        .then(if (tag != null) Modifier.testTag(tag) else Modifier)
-        .alpha(if (enabled) 1f else 0.5f)) {
-        Box(Modifier.fillMaxSize().drawWithCache {
-            val fill = Brush.verticalGradient(
-                0f to Color.White.copy(alpha = 0.20f),
-                0.42f to Color.White.copy(alpha = 0.04f),
-                0.43f to Color.Transparent)
-            onDrawBehind {
-                drawRect(fill)
-                drawLine(Color.White.copy(alpha = 0.30f), Offset(0f, 1.5f), Offset(size.width, 1.5f), 1f)
-            }
-        })
-        Text(if (checked) "ON" else "OFF", Modifier.align(if (checked) Alignment.CenterStart else Alignment.CenterEnd)
-            .padding(start = if (checked) 7.dp else 0.dp, end = if (checked) 0.dp else 7.dp),
-            style = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                color = if (checked) Color.White else (if (dark) Color(0xFF8E8E93) else Color(0xFF6E6E73))))
-        Box(Modifier.offset(x = (2f + offset).dp, y = 2.dp).size(27.dp).clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(Ios6.SwitchKnobTop, Ios6.SwitchKnobBottom)))
-            .border(1.dp, Color(0xFF7C7C82), CircleShape)
-            .drawWithCache {
-                val catch = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.45f), Color.Transparent),
-                    0f, size.height * 0.6f)
-                onDrawBehind {
-                    drawCircle(catch)
-                    drawLine(Color.White.copy(alpha = 0.55f), Offset(size.width * 0.18f, 1f), Offset(size.width * 0.82f, 1f), 1f)
-                }
-            })
-    }
+    androidx.compose.material3.Switch(checked = checked, onCheckedChange = onCheckedChange,
+        modifier = modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier), enabled = enabled)
 }
 
 /**
@@ -537,77 +330,18 @@ internal fun Ios6Radio(selected: Boolean, onClick: (() -> Unit)?, modifier: Modi
 @Composable
 internal fun Ios6Slider(value: Float, onValueChange: (Float) -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
                         valueRange: ClosedFloatingPointRange<Float> = 0f..1f, onValueChangeFinished: (() -> Unit)? = null) {
-    val dark = Ios6.isDark()
-    val span = (valueRange.endInclusive - valueRange.start).takeIf { it != 0f } ?: 1f
-    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
-    Canvas(modifier.fillMaxWidth().height(32.dp).alpha(if (enabled) 1f else 0.5f)
-        .pointerInput(enabled, valueRange) {
-            if (!enabled) return@pointerInput
-            fun pick(x: Float) {
-                val f = (x / size.width).coerceIn(0f, 1f)
-                onValueChange(valueRange.start + f * span)
-            }
-            detectTapGestures { pick(it.x); onValueChangeFinished?.invoke() }
-        }
-        .pointerInput(enabled, valueRange) {
-            if (!enabled) return@pointerInput
-            fun pick(x: Float) {
-                val f = (x / size.width).coerceIn(0f, 1f)
-                onValueChange(valueRange.start + f * span)
-            }
-            detectHorizontalDragGestures(
-                onDragStart = { pick(it.x) },
-                onDragEnd = { onValueChangeFinished?.invoke() },
-                onDragCancel = { onValueChangeFinished?.invoke() }) { change, _ -> pick(change.position.x) }
-        }) {
-        val track = 9.dp.toPx()
-        val cy = size.height / 2f
-        val thumbRadius = 13.dp.toPx()
-        val travel = (size.width - thumbRadius * 2f).coerceAtLeast(1f)
-        val thumbX = thumbRadius + travel * fraction
-        val trackRadius = CornerRadius(track / 2f)
-        drawRoundRect(Brush.verticalGradient(listOf(if (dark) Color(0xFF101013) else Color(0xFFB5B8BE),
-            if (dark) Color(0xFF2A2A2E) else Color(0xFFDDE0E5))),
-            topLeft = Offset(0f, cy - track / 2f), size = Size(size.width, track), cornerRadius = trackRadius)
-        drawRoundRect(Brush.verticalGradient(listOf(Ios6.ButtonTop, Ios6.ButtonMid, Ios6.ButtonBottom)),
-            topLeft = Offset(0f, cy - track / 2f), size = Size((thumbX).coerceAtLeast(track), track), cornerRadius = trackRadius)
-        drawLine(Color.White.copy(alpha = 0.55f), Offset(3f, cy - track / 2f + 1.5f), Offset((thumbX - 3f).coerceAtLeast(4f), cy - track / 2f + 1.5f), 1.2f)
-        drawCircle(Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFD9D9DE))), radius = thumbRadius, center = Offset(thumbX, cy))
-        drawCircle(Color(0xFF6E6E73), radius = thumbRadius, center = Offset(thumbX, cy), style = Stroke(width = 1.dp.toPx()))
-        drawCircle(Color.White.copy(alpha = 0.75f), radius = thumbRadius * 0.55f, center = Offset(thumbX - thumbRadius * 0.18f, cy - thumbRadius * 0.22f))
-    }
+    androidx.compose.material3.Slider(value = value, onValueChange = onValueChange,
+        modifier = modifier, enabled = enabled, valueRange = valueRange,
+        onValueChangeFinished = onValueChangeFinished)
 }
 
-/**
- * The iOS 6 progress bar: a recessed track with a glossy blue fill that grows from the left.
- * A null [progress] draws moving candy stripes; a determinate one is a plain bar.
- */
 @Composable
 internal fun Ios6ProgressBar(progress: Float?, modifier: Modifier = Modifier, height: Dp = 10.dp) {
-    val dark = Ios6.isDark()
-    val transition = rememberInfiniteTransition(label = "progress")
-    val shift by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "shift")
-    Box(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(height / 2))
-        .background(Brush.verticalGradient(listOf(if (dark) Color(0xFF101013) else Color(0xFFA8ACB3), if (dark) Color(0xFF2A2A2E) else Color(0xFFD7DAE0))))
-        .border(1.dp, if (dark) Color(0xFF050506) else Color(0xFF7F838A), RoundedCornerShape(height / 2))
-        .padding(1.dp)) {
-        val fraction = progress?.coerceIn(0f, 1f)
-        Box(Modifier.fillMaxHeight().fillMaxWidth(fraction ?: 1f).clip(RoundedCornerShape(height / 2))
-            .background(Brush.verticalGradient(listOf(Ios6.ButtonTop, Ios6.ButtonMid, Ios6.ButtonBottom)))
-            .drawWithCache {
-                onDrawBehind {
-                    drawLine(Color.White.copy(alpha = 0.65f), Offset(1f, 1.5f), Offset(size.width - 1f, 1.5f), 1.4f)
-                    if (fraction == null) {
-                        // The candy stripes only move while the length is unknown.
-                        val stripe = 12.dp.toPx()
-                        var x = -stripe + shift * stripe * 2
-                        while (x < size.width) {
-                            drawLine(Color.White.copy(alpha = 0.18f), Offset(x, size.height), Offset(x + stripe, 0f), stripe / 2.2f)
-                            x += stripe * 2
-                        }
-                    }
-                }
-            })
+    val track = modifier.fillMaxWidth().height(height).clip(CircleShape)
+    if (progress == null) {
+        androidx.compose.material3.LinearProgressIndicator(modifier = track)
+    } else {
+        androidx.compose.material3.LinearProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = track)
     }
 }
 

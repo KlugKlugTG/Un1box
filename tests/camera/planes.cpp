@@ -86,10 +86,25 @@ static void refuses_what_it_cannot_convert() {
     check(!camera_planes::to_nv12(narrow, pc, pcr, W, H, out.data()), "a row shorter than the picture is refused");
 }
 
+static void rotates_nv12_without_swapping_chroma() {
+    const uint8_t source[] = {1, 2, 3, 4, 5, 6, 7, 8, 90, 170, 91, 171};
+    const uint8_t right[] = {5, 1, 6, 2, 7, 3, 8, 4, 90, 170, 91, 171};
+    const uint8_t down[] = {8, 7, 6, 5, 4, 3, 2, 1, 91, 171, 90, 170};
+    const uint8_t left[] = {4, 8, 3, 7, 2, 6, 1, 5, 91, 171, 90, 170};
+    uint8_t rotated[sizeof(source)];
+    camera_planes::rotate_nv12(source, 4, 2, 90, rotated);
+    check(std::memcmp(rotated, right, sizeof(rotated)) == 0, "90 degree luma and chroma rotation");
+    camera_planes::rotate_nv12(source, 4, 2, 180, rotated);
+    check(std::memcmp(rotated, down, sizeof(rotated)) == 0, "180 degree luma and chroma rotation");
+    camera_planes::rotate_nv12(source, 4, 2, 270, rotated);
+    check(std::memcmp(rotated, left, sizeof(rotated)) == 0, "270 degree luma and chroma rotation");
+}
+
 int main() {
     planar();
     semi_planar();
     padded();
+    rotates_nv12_without_swapping_chroma();
     refuses_what_it_cannot_convert();
     if (failures) {
         std::printf("%d camera plane checks failed\n", failures);

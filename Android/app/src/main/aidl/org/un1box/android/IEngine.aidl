@@ -58,6 +58,7 @@ interface IEngine {
     Bundle frameStats(long sinceSequence);
     void setPresentScale(int mode);
     void setPresentVisible(boolean visible);
+    oneway void setCameraVisible(boolean visible);
     void setDetailedTiming(boolean enabled);
     /** Settings > Microphone, already checked against the RECORD_AUDIO permission. */
     void setMicrophone(boolean enabled);

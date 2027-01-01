@@ -50,31 +50,15 @@ internal fun AuroraBackdrop(modifier: Modifier = Modifier, content: @Composable 
     Ios6Page(modifier, content)
 }
 
-/**
- * A lacquered iOS 6 panel: white paper with a hairline border, a gloss across its top and,
- * when asked, a shadow that lifts it off the page. [strong] is for the selected row, which
- * iOS marks with a bluer paper rather than a different shape.
- */
+/** A grouped surface with optional selection and elevation. */
 @Composable
 internal fun GlassSurface(modifier: Modifier = Modifier, shape: Shape = MaterialTheme.shapes.medium,
                           raised: Boolean = false, strong: Boolean = false,
                           content: @Composable BoxScope.() -> Unit) {
-    val dark = Ios6.isDark()
-    val top = when {
-        dark && strong -> Color(0xFF2A3F5C)
-        dark -> Color(0xFF1D1D20)
-        strong -> Color(0xFFDCE8F6)
-        else -> Color(0xFFFFFFFF)
-    }
-    val bottom = when {
-        dark && strong -> Color(0xFF21334B)
-        dark -> Color(0xFF19191C)
-        strong -> Color(0xFFCFDFF2)
-        else -> Color(0xFFFBFBFC)
-    }
-    Box(modifier
-        .then(if (raised) Modifier.shadow(2.dp, shape) else Modifier)
-        .ios6Lacquer(shape, top, bottom, if (dark) Color(0xFF39393D) else Color(0xFFAEAEB2), gloss = if (dark) 0.12f else 0.20f),
+    val colors = MaterialTheme.colorScheme
+    Box(modifier.then(if (raised) Modifier.shadow(2.dp, shape) else Modifier)
+        .clip(shape).background(if (strong) colors.primaryContainer else colors.surface)
+        .border(1.dp, colors.outlineVariant, shape),
         content = content)
 }
 
@@ -139,27 +123,28 @@ internal fun SectionLabel(text: String, modifier: Modifier = Modifier, top: Dp =
     Ios6GroupHeader(text, modifier.padding(start = 2.dp, end = 2.dp, top = top, bottom = 6.dp))
 }
 
-/** The primary action: the blue iOS 6 button with its gloss. */
+/** The primary action for the current page. */
 @Composable
 internal fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
                             icon: ImageVector? = null, enabled: Boolean = true, tag: String? = null) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val shape = RoundedCornerShape(8.dp)
-    Row(modifier.then(if (enabled) Modifier.shadow(2.dp, shape) else Modifier)
-        .ios6Lacquer(shape, if (enabled) Ios6.ButtonTop else Color(0xFFCFCFD4), if (enabled) Ios6.ButtonBottom else Color(0xFF9A9AA0),
-            if (enabled) Ios6.ButtonEdge else Color(0xFF8E8E93), gloss = if (pressed) 0.3f else 1f)
+    val shape = RoundedCornerShape(14.dp)
+    val colors = MaterialTheme.colorScheme
+    val fill = if (enabled) colors.primary else colors.surfaceVariant
+    val ink = if (enabled) colors.onPrimary else colors.onSurfaceVariant
+    Row(modifier.clip(shape).background(fill.copy(alpha = if (pressed) 0.82f else 1f))
         .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
         .then(if (tag != null) Modifier.testTag(tag) else Modifier)
         .padding(horizontal = 20.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = Color.White); Spacer(Modifier.width(8.dp)) }
-        Text(text, style = MaterialTheme.typography.labelLarge.copy(color = Color.White, fontWeight = FontWeight.Bold))
+        if (icon != null) { Icon(icon, null, Modifier.size(18.dp), tint = ink); Spacer(Modifier.width(8.dp)) }
+        Text(text, style = MaterialTheme.typography.labelLarge.copy(color = ink, fontWeight = FontWeight.Bold))
     }
 }
 
 /**
- * The destinations, as iOS 6's black lacquered tab bar.
+ * The app destinations.
  *
  * Cydia is the jailbreak build's tab and nothing else: the plain app cannot install its packages, so
  * it does not offer the page. Device, Store, Customize and Settings for everyone; the jailbreak build
