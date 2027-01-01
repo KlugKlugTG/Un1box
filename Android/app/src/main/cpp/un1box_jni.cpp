@@ -1426,34 +1426,56 @@ JNI(micFlush) void JNICALL Java_org_un1box_android_Native_micFlush(JNIEnv *,jobj
 // Returns 0 when the frame was dropped -- the guest is not running, or it is not
 // capturing, which is not an error and must not be retried -- and a negative
 // status when the engine refused it.
-JNI(cameraFrame) jint JNICALL Java_org_un1box_android_Native_cameraFrame(JNIEnv *env,jobject,
-    jobject luma,jint lumaRow,jint lumaPixel,jobject cb,jint cbRow,jint cbPixel,
-    jobject cr,jint crRow,jint crPixel,jint width,jint height,jint sensor) {
-    auto *lumaBytes=static_cast<const uint8_t *>(env->GetDirectBufferAddress(luma));
-    auto *cbBytes=static_cast<const uint8_t *>(env->GetDirectBufferAddress(cb));
-    auto *crBytes=static_cast<const uint8_t *>(env->GetDirectBufferAddress(cr));
-    if(!lumaBytes||!cbBytes||!crBytes)return -jint(LT_INVALID);
-    const camera_planes::Plane y{lumaBytes,lumaRow,lumaPixel};
-    const camera_planes::Plane u{cbBytes,cbRow,cbPixel};
-    const camera_planes::Plane v{crBytes,crRow,crPixel};
-    static thread_local std::vector<uint8_t> nv12;
-    nv12.resize(size_t(width)*size_t(height)*3/2);
-    if(!camera_planes::to_nv12(y,u,v,width,height,nv12.data()))return -jint(LT_INVALID);
-    std::lock_guard<std::mutex> lock(guard);if(!runtime)return 0;
-    lt_error error=LT_INIT(lt_error);
-    const auto status=lt_runtime_camera_write(runtime,sensor,nv12.data(),uint32_t(width),
-                                              uint32_t(height),&error);
-    if(status==LT_OK)return 1;
-    if(status==LT_AGAIN)return 0;          // guest inactive: a dropped frame, not a failure
+JNI(cameraFrame) jint JNICALL Java_org_un1box_android_Native_cameraFrame(JNIEnv *env, jobject,
+    jobject luma, jint lumaRow, jint lumaPixel, jobject cb, jint cbRow, jint cbPixel,
+    jobject cr, jint crRow, jint crPixel, jint width, jint height, jint sensor, jint rotation) {
+    if (width < 16 || height < 16 || width > 1280 || height > 960 ||
+        (width & 1) || (height & 1) || rotation < 0 || rotation >= 360 || rotation % 90 ||
+        (sensor != LT_CAMERA_BACK && sensor != LT_CAMERA_FRONT)) return -jint(LT_INVALID);
+
+    const auto plane = [&](jobject buffer, jint row, jint pixel, int columns, int rows) {
+        auto *bytes = static_cast<const uint8_t *>(env->GetDirectBufferAddress(buffer));
+        const int64_t needed = int64_t(columns - 1) * pixel + 1;
+        const bool fits = bytes && pixel > 0 && row >= needed &&
+            env->GetDirectBufferCapacity(buffer) >= int64_t(rows - 1) * row + needed;
+        return camera_planes::Plane{fits ? bytes : nullptr, row, pixel};
+    };
+    const auto y = plane(luma, lumaRow, lumaPixel, width, height);
+    const auto u = plane(cb, cbRow, cbPixel, width / 2, height / 2);
+    const auto v = plane(cr, crRow, crPixel, width / 2, height / 2);
+    if (!y.data || !u.data || !v.data) return -jint(LT_INVALID);
+
+    static thread_local std::vector<uint8_t> nv12, turned;
+    nv12.resize(size_t(width) * height * 3 / 2);
+    if (!camera_planes::to_nv12(y, u, v, width, height, nv12.data())) return -jint(LT_INVALID);
+    const bool transpose = rotation == 90 || rotation == 270;
+    const int outWidth = transpose ? height : width;
+    const int outHeight = transpose ? width : height;
+    const uint8_t *frame = nv12.data();
+    if (rotation) {
+        turned.resize(nv12.size());
+        camera_planes::rotate_nv12(frame, width, height, rotation, turned.data());
+        frame = turned.data();
+    }
+
+    std::lock_guard<std::mutex> lock(guard);
+    if (!runtime) return 0;
+    lt_error error = LT_INIT(lt_error);
+    lt_camera_info info = LT_INIT(lt_camera_info);
+    if (lt_runtime_camera_info(runtime, sensor, &info, &error) != LT_OK ||
+        info.sensor != uint32_t(sensor)) return 0;
+    const auto status = lt_runtime_camera_write(runtime, sensor, frame, outWidth, outHeight, &error);
+    if (status == LT_OK) return 1;
+    if (status == LT_AGAIN) return 0;
     return -jint(status);
 }
 JNI(cameraSensor) jint JNICALL Java_org_un1box_android_Native_cameraSensor(JNIEnv *,jobject) {
     std::lock_guard<std::mutex> lock(guard);
-    if(!runtime)return jint(LT_CAMERA_BACK);
+    if(!runtime)return -1;
     lt_error error=LT_INIT(lt_error);
     lt_camera_info info=LT_INIT(lt_camera_info);
-    if(lt_runtime_camera_info(runtime,LT_CAMERA_BACK,&info,&error)!=LT_OK)return jint(LT_CAMERA_BACK);
-    return jint(info.sensor);
+    if(lt_runtime_camera_info(runtime,LT_CAMERA_BACK,&info,&error)!=LT_OK)return -1;
+    return info.sensor <= uint32_t(LT_CAMERA_FRONT) ? jint(info.sensor) : -1;
 }
 JNI(cameraFlush) void JNICALL Java_org_un1box_android_Native_cameraFlush(JNIEnv *,jobject) {
     std::lock_guard<std::mutex> lock(guard);if(!runtime)return;

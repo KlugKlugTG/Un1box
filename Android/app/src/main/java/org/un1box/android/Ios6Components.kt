@@ -98,20 +98,15 @@ fun Button(
     if (inAlert) {
         Box(modifier.fillMaxWidth().clickable(interactionSource = source, indication = null, enabled = enabled, onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-            CompositionLocalProvider(LocalContentColor provides Color.White, LocalTextStyle provides MaterialTheme.typography.labelLarge) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary, LocalTextStyle provides MaterialTheme.typography.labelLarge) {
                 Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { content() }
             }
         }
         return
     }
-    val scheme = MaterialTheme.colorScheme
-    val destructive = colors.containerColor == scheme.error
-    val top = when { !enabled -> Color(0xFFCFCFD4); destructive -> Ios6.DestructiveTop; else -> Ios6.ButtonTop }
-    val bottom = when { !enabled -> Color(0xFF9A9AA0); destructive -> Ios6.DestructiveBottom; else -> Ios6.ButtonBottom }
-    val edge = when { !enabled -> Color(0xFF8E8E93); destructive -> Color(0xFF70140E); else -> Ios6.ButtonEdge }
-    Box(modifier
-        .then(if (enabled) Modifier.shadow(1.dp, shape) else Modifier)
-        .ios6Lacquer(shape, top, bottom, edge, gloss = if (pressed) 0.3f else 0.7f)
+    val fill = if (enabled) colors.containerColor else colors.disabledContainerColor
+    Box(modifier.clip(shape).background(if (pressed) fill.copy(alpha = fill.alpha * 0.82f) else fill)
+        .then(if (border != null) Modifier.border(border, shape) else Modifier)
         .clickable(interactionSource = source, indication = null, enabled = enabled, onClick = onClick)
         .padding(contentPadding), contentAlignment = Alignment.Center) {
         CompositionLocalProvider(
@@ -137,7 +132,7 @@ fun TextButton(
     if (inAlert) {
         Box(modifier.fillMaxWidth().clickable(interactionSource = source, indication = null, enabled = enabled, onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
-            CompositionLocalProvider(LocalContentColor provides Color.White, LocalTextStyle provides MaterialTheme.typography.labelLarge) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary, LocalTextStyle provides MaterialTheme.typography.labelLarge) {
                 Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) { content() }
             }
         }
@@ -322,6 +317,7 @@ fun AlertDialog(
     text: (@Composable () -> Unit)? = null,
     properties: DialogProperties = DialogProperties(),
 ) {
+    val colors = MaterialTheme.colorScheme
     Dialog(onDismissRequest = onDismissRequest,
         properties = DialogProperties(dismissOnBackPress = properties.dismissOnBackPress,
             dismissOnClickOutside = properties.dismissOnClickOutside, usePlatformDefaultWidth = false)) {
@@ -330,33 +326,33 @@ fun AlertDialog(
                 enabled = properties.dismissOnClickOutside) { onDismissRequest() },
             contentAlignment = Alignment.Center) {
             Column(Modifier.widthIn(min = 260.dp, max = 300.dp)
-                .ios6Lacquer(RoundedCornerShape(10.dp), Ios6.AlertTop, Ios6.AlertBottom, Color(0xFF0E141C), gloss = 0.5f)
+                .clip(RoundedCornerShape(20.dp)).background(colors.surface)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}) {
                 // Long messages scroll inside the sheet; the buttons stay pinned below them.
                 Column(Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
                 Spacer(Modifier.height(16.dp))
                 icon?.let {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CompositionLocalProvider(LocalContentColor provides Color.White) { it() }
+                        CompositionLocalProvider(LocalContentColor provides colors.primary) { it() }
                     }
                     Spacer(Modifier.height(8.dp))
                 }
                 title?.let {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-                        CompositionLocalProvider(LocalContentColor provides Color.White,
-                            LocalTextStyle provides MaterialTheme.typography.titleMedium.copy(color = Color.White, fontWeight = FontWeight.Bold)) { it() }
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+                        CompositionLocalProvider(LocalContentColor provides colors.onSurface,
+                            LocalTextStyle provides MaterialTheme.typography.titleMedium.copy(color = colors.onSurface, fontWeight = FontWeight.SemiBold)) { it() }
                     }
                     Spacer(Modifier.height(6.dp))
                 }
                 text?.let {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
-                        CompositionLocalProvider(LocalContentColor provides Color.White.copy(alpha = 0.96f),
-                            LocalTextStyle provides MaterialTheme.typography.bodySmall.copy(color = Color.White)) { it() }
+                        CompositionLocalProvider(LocalContentColor provides colors.onSurfaceVariant,
+                            LocalTextStyle provides MaterialTheme.typography.bodyMedium.copy(color = colors.onSurfaceVariant)) { it() }
                     }
                 }
                 }
                 Spacer(Modifier.height(16.dp))
-                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.Black.copy(alpha = 0.5f)))
+                Box(Modifier.fillMaxWidth().height(1.dp).background(colors.outlineVariant))
                 val dismiss = dismissButton
                 val neutral = neutralButton
                 if (neutral == null && dismiss != null) {
@@ -365,18 +361,18 @@ fun AlertDialog(
                     // divider inside a wrap-content Row otherwise stretches it to the whole screen.
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                         AlertButtonCell(Modifier.weight(1f).fillMaxHeight()) { dismiss() }
-                        Box(Modifier.width(1.dp).fillMaxHeight().background(Color.Black.copy(alpha = 0.5f)))
+                        Box(Modifier.width(1.dp).fillMaxHeight().background(colors.outlineVariant))
                         AlertButtonCell(Modifier.weight(1f).fillMaxHeight()) { confirmButton() }
                     }
                 } else {
                     Column(Modifier.fillMaxWidth()) {
                         AlertButtonCell(Modifier.fillMaxWidth()) { confirmButton() }
                         if (neutral != null) {
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.Black.copy(alpha = 0.5f)))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.outlineVariant))
                             AlertButtonCell(Modifier.fillMaxWidth()) { neutral() }
                         }
                         if (dismiss != null) {
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.Black.copy(alpha = 0.5f)))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.outlineVariant))
                             AlertButtonCell(Modifier.fillMaxWidth()) { dismiss() }
                         }
                     }
@@ -389,8 +385,7 @@ fun AlertDialog(
 /** One lacquered button cell of an alert sheet. */
 @Composable
 private fun AlertButtonCell(modifier: Modifier, content: @Composable () -> Unit) {
-    Box(modifier.heightIn(min = 44.dp).ios6Lacquer(RoundedCornerShape(0.dp), Ios6.AlertButtonTop, Ios6.AlertButtonBottom,
-        Color(0xFF16283F), gloss = 0.5f), contentAlignment = Alignment.Center) {
+    Box(modifier.heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
         CompositionLocalProvider(LocalIosAlertButton provides true) { content() }
     }
 }

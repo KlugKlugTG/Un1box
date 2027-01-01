@@ -129,8 +129,16 @@ class AppSettings(private val context: Context) {
     var headphones: Boolean get() = headphonesState.value; set(v) { headphonesState.value = v; prefs.edit().putBoolean("headphones", v).apply() }
 
     /* This phone's cameras into the emulated device. Needs CAMERA, so it starts off. */
-    private val cameraState = mutableStateOf(prefs.getBoolean("camera", false))
-    var camera: Boolean get() = cameraState.value; set(v) { cameraState.value = v; prefs.edit().putBoolean("camera", v).apply() }
+    private val cameraState = mutableStateOf(prefs.getBoolean("experimentalCamera", false))
+    var camera: Boolean get() = cameraState.value; set(v) { cameraState.value = v; prefs.edit().putBoolean("experimentalCamera", v).apply() }
+    private val cameraRotationState = mutableIntStateOf(prefs.getInt("cameraRotation", 0))
+    var cameraRotation: Int
+        get() = cameraRotationState.intValue
+        set(value) {
+            cameraRotationState.intValue = value
+            prefs.edit().putInt("cameraRotation", value).apply()
+        }
+
 
     /* This phone's microphone into the emulated device's input. Needs RECORD_AUDIO, so it starts off. */
     private val microphoneState = mutableStateOf(prefs.getBoolean("microphone", false))

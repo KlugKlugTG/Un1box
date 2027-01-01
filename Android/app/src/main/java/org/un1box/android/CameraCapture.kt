@@ -8,233 +8,198 @@ import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
-import android.hardware.camera2.params.StreamConfigurationMap
 import android.media.Image
 import android.media.ImageReader
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Size
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
 
-/**
- * This phone's back camera into the emulated device's ISP.
- *
- * One lens at a time: the guest names the camera it is showing (back or front) through its ISP, and this
- * capture follows that name. Android allows one client per lens, so a switch is a close and an open; the guest
- * sees its viewfinder go black for the moment that takes, as it would while a real camera powers its sensor.
- * Until the guest names one, the back camera runs, so a device that has never opened Camera has something to
- * show the first time it does.
- *
- * The path is Camera2 -> ImageReader(YUV_420_888) -> Native.cameraFrame, which turns Android's three planes into
- * one NV12 frame (camera_planes.h, tested on its own) and hands it to the engine, whose ISP scales it into the
- * buffer the guest is capturing into. 640x480 is the size every phone gives and what iOS previews at.
- *
- * Nothing here waits for the guest. A frame the guest is not drawing yet is replaced by the next one in the
- * engine, so a guest that is slow costs a dropped frame, never a queue and never heat.
- *
- * Everything runs on one camera thread; start and stop are called from the worker's thread and never block on
- * the camera.
- */
-internal class CameraCapture(private val context: Context, private val onError: (String) -> Unit) {
-    @Volatile private var wanted = false
-    @Volatile private var device: CameraDevice? = null
+/** Camera2 callbacks belong to one request, including during a sensor switch. */
+internal class CameraCapture(context: Context, private val correction: Int) {
+    private val manager = context.getSystemService(CameraManager::class.java)
+    private val worker = HandlerThread("guest-camera").apply { start() }
+    private val handler = Handler(worker.looper)
+    private val epoch = AtomicInteger()
+    private var requested: Int? = null
+    private var disposed = false
+    private var device: CameraDevice? = null
     private var session: CameraCaptureSession? = null
     private var reader: ImageReader? = null
-    private var thread: HandlerThread? = null
-    private var handler: Handler? = null
-    /** When the last frame went to the engine: the phone captures faster than the device draws. */
-    private var lastFrameNs = 0L
-    /** Frames handed to the engine since the capture opened, for the Settings line. */
-    @Volatile private var delivered = 0L
-    /** The lens the guest asked for: HOST_CAMERA_BACK until it names one. */
-    @Volatile private var wantedSensor = Native.CAMERA_BACK
-    private var openedSensor = -1
+    private var lastFrame = 0L
 
-    fun start(sensor: Int = Native.CAMERA_BACK) {
-        if (wanted) return
-        wanted = true
-        wantedSensor = sensor
-        delivered = 0
-        val worker = HandlerThread("camera").apply { start() }
-        thread = worker
-        handler = Handler(worker.looper).also { it.post { open() } }
-    }
+    @Volatile var status = "Waiting for an iOS app to use the camera"
+        private set
 
-    /**
-     * The guest switched its camera. Called from the status path, so it only records the new wish and lets the
-     * camera thread do the close/open; a switch every status tick would otherwise thrash the camera service.
-     */
-    fun follow(sensor: Int) {
-        if (sensor != Native.CAMERA_FRONT && sensor != Native.CAMERA_BACK) return
-        if (sensor == wantedSensor) return
-        wantedSensor = sensor
-        handler?.post {
-            if (wanted && sensor != openedSensor) reopen("the guest switched to the ${if (sensor == Native.CAMERA_FRONT) "front" else "back"} camera")
+    @Synchronized
+    fun request(sensor: Int?) {
+        if (disposed || requested == sensor) return
+        requested = sensor
+        val ticket = epoch.incrementAndGet()
+        handler.post {
+            if (!current(ticket)) return@post
+            release()
+            Native.cameraFlush()
+            if (sensor == null) status = "Waiting for an iOS app to use the camera"
+            else open(ticket, sensor)
         }
     }
 
-    fun stop() {
-        wanted = false
-        handler?.post { close() }
-        thread?.quitSafely()
-        thread = null
-        handler = null
-        Native.cameraFlush()
+    @Synchronized
+    fun close() {
+        if (disposed) return
+        disposed = true
+        epoch.incrementAndGet()
+        handler.post {
+            release()
+            Native.cameraFlush()
+            worker.quitSafely()
+        }
     }
 
-    /** The camera id for a lens, or null on a phone without that camera. */
-    private fun cameraId(manager: CameraManager, facing: Int): String? = manager.cameraIdList.firstOrNull { id ->
-        manager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) == facing
-    }
+    private fun current(ticket: Int) = epoch.get() == ticket
 
-    /** Closest to 640x480 first, 4:3 before widescreen so the picture is not letterboxed. */
-    private fun sizes(map: StreamConfigurationMap?): List<Size> {
-        val all = map?.getOutputSizes(ImageFormat.YUV_420_888) ?: emptyArray()
-        val usable = all.filter { it.width * it.height <= 1280 * 960 && it.width % 2 == 0 && it.height % 2 == 0 }
-            .sortedBy { kotlin.math.abs(it.width.toLong() * it.height - 640L * 480L) }
-        return usable.ifEmpty { listOf(Size(640, 480)) }.take(3)
-    }
-
-    @SuppressLint("MissingPermission")   // the settings switch asks for it before this ever runs
-    private fun open() {
-        val manager = context.getSystemService(CameraManager::class.java) ?: run {
-            onError("Camera unavailable: Android has no camera service.")
+    @SuppressLint("MissingPermission")
+    private fun open(ticket: Int, sensor: Int) {
+        val cameras = manager ?: run {
+            status = "Android camera service unavailable"
             return
         }
-        val facing = if (wantedSensor == Native.CAMERA_FRONT) CameraCharacteristics.LENS_FACING_FRONT
-                     else CameraCharacteristics.LENS_FACING_BACK
-        val id = cameraId(manager, facing) ?: run {
-            onError("Camera unavailable: this phone reports no ${if (facing == CameraCharacteristics.LENS_FACING_FRONT) "front" else "back"} camera.")
+        val facing = if (sensor == Native.CAMERA_FRONT) CameraCharacteristics.LENS_FACING_FRONT
+            else CameraCharacteristics.LENS_FACING_BACK
+        val choice = runCatching {
+            cameras.cameraIdList.asSequence()
+                .map { it to cameras.getCameraCharacteristics(it) }
+                .firstOrNull { it.second.get(CameraCharacteristics.LENS_FACING) == facing }
+        }.getOrNull()
+        if (choice == null) {
+            status = "Requested camera unavailable"
             return
         }
-        openedSensor = wantedSensor
-        val map = manager.getCameraCharacteristics(id).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-        var target: ImageReader? = null
-        for (size in sizes(map)) {
-            target = runCatching { ImageReader.newInstance(size.width, size.height, ImageFormat.YUV_420_888, 2) }
-                .getOrNull()
-            if (target != null) break
-        }
-        val created = target ?: run {
-            onError("Camera unavailable: this phone offers no YUV size the device can use.")
-            return
-        }
-        reader = created
-        created.setOnImageAvailableListener({ source ->
-            val image = try { source.acquireLatestImage() } catch (_: IllegalStateException) { null }
-                ?: return@setOnImageAvailableListener
-            try { deliver(image) } finally { image.close() }
-        }, handler)
+        val (id, characteristics) = choice
+        val sizes = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            ?.getOutputSizes(ImageFormat.YUV_420_888).orEmpty()
+            .filter { it.width in 16..1280 && it.height in 16..960 && it.width % 2 == 0 && it.height % 2 == 0 }
+            .sortedWith(compareBy<Size> { abs(it.width.toDouble() / it.height - 4.0 / 3) }
+                .thenBy { abs(it.width * it.height - 640 * 480) })
+        val nativeRotation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+        val rotation = Math.floorMod(nativeRotation - 90 + correction, 360)
+        status = "Opening Android camera"
         try {
-            manager.openCamera(id, object : CameraDevice.StateCallback() {
-                override fun onOpened(camera: CameraDevice) {
-                    if (!wanted) { camera.close(); return }
-                    device = camera
-                    onError("")
-                    startSession(camera, created)
+            cameras.openCamera(id, object : CameraDevice.StateCallback() {
+                override fun onOpened(opened: CameraDevice) {
+                    if (!current(ticket)) {
+                        opened.close()
+                        return
+                    }
+                    device = opened
+                    configure(ticket, opened, sizes.take(3), sensor, rotation)
                 }
-                override fun onDisconnected(camera: CameraDevice) {
-                    camera.close()
-                    if (device === camera) device = null
-                    reopen("the camera was disconnected")
-                }
-                override fun onError(camera: CameraDevice, error: Int) {
-                    camera.close()
-                    if (device === camera) device = null
-                    reopen("the camera reported error $error")
+
+                override fun onDisconnected(opened: CameraDevice) = failed(opened, "Android camera disconnected")
+                override fun onError(opened: CameraDevice, error: Int) = failed(opened, "Android camera error ($error)")
+
+                private fun failed(opened: CameraDevice, message: String) {
+                    opened.close()
+                    if (current(ticket)) {
+                        release()
+                        status = message
+                    }
                 }
             }, handler)
-        } catch (failure: Exception) {
-            reopen(failure.message ?: "the camera could not be opened")
+        } catch (_: Exception) {
+            if (current(ticket)) status = "Android camera could not open"
         }
     }
 
-    /**
-     * Try again shortly. Android refuses a camera that is still being released (CAMERA_IN_USE) and a phone's
-     * camera service can be busy for a moment, so one refusal must not end the capture: the guest would wait for
-     * frames that never come.
-     */
-    private fun reopen(reason: String) {
-        if (!wanted) return
-        onError("Camera: $reason; trying again")
-        handler?.postDelayed({
-            if (!wanted) return@postDelayed
-            close()
-            open()
-        }, REOPEN_GAP_MS)
-    }
-
-    private fun startSession(camera: CameraDevice, target: ImageReader) {
+    private fun configure(ticket: Int, opened: CameraDevice, sizes: List<Size>, sensor: Int, rotation: Int) {
+        val size = sizes.firstOrNull() ?: run {
+            release()
+            status = "Android refused the camera stream"
+            return
+        }
+        fun nextSize() {
+            reader?.close()
+            reader = null
+            if (current(ticket) && device === opened) configure(ticket, opened, sizes.drop(1), sensor, rotation)
+        }
         try {
-            val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+            val target = ImageReader.newInstance(size.width, size.height, ImageFormat.YUV_420_888, 3)
+            reader = target
+            target.setOnImageAvailableListener({ source ->
+                val image = runCatching { source.acquireLatestImage() }.getOrNull() ?: return@setOnImageAvailableListener
+                image.use {
+                    if (current(ticket) && reader === target) deliver(it, sensor, rotation)
+                }
+            }, handler)
+            val request = opened.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                 addTarget(target.surface)
-                // The viewfinder's own controls: continuous autofocus, auto exposure and auto white balance,
-                // which is what iOS asks its sensor for and what makes a preview look like a camera.
-                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
-                set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-                set(CaptureRequest.CONTROL_AWB_MODE, CaptureRequest.CONTROL_AWB_MODE_AUTO)
+                set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
             }.build()
-            camera.createCaptureSession(listOf(target.surface), object : CameraCaptureSession.StateCallback() {
+            opened.createCaptureSession(listOf(target.surface), object : CameraCaptureSession.StateCallback() {
                 override fun onConfigured(ready: CameraCaptureSession) {
-                    if (!wanted) { ready.close(); return }
-                    session = ready
+                    if (!current(ticket) || device !== opened || reader !== target) {
+                        ready.close()
+                        return
+                    }
                     try {
                         ready.setRepeatingRequest(request, null, handler)
-                    } catch (failure: Exception) {
-                        reopen("the preview request failed (${failure.message ?: "unknown"})")
+                        session = ready
+                    } catch (_: Exception) {
+                        ready.close()
+                        nextSize()
                     }
                 }
 
                 override fun onConfigureFailed(ready: CameraCaptureSession) {
-                    reopen("this phone refused the capture session")
+                    ready.close()
+                    if (current(ticket) && reader === target) nextSize()
                 }
             }, handler)
-        } catch (failure: Exception) {
-            reopen("the capture session could not be made (${failure.message ?: "unknown"})")
+        } catch (_: Exception) {
+            nextSize()
         }
     }
 
-    /** One frame: its three planes and their strides go to the engine's conversion. */
-    private fun deliver(image: Image) {
-        val planes = image.planes
-        if (planes.size < 3) return
-        // The phone offers thirty frames a second and the emulated ISP draws fifteen. Converting the ones in
-        // between is a pass over half a megabyte each, on the app's own thread, for pictures nothing draws.
+    private fun deliver(image: Image, sensor: Int, rotation: Int) {
         val now = System.nanoTime()
-        if (now - lastFrameNs < FRAME_GAP_NS) return
-        lastFrameNs = now
-        val taken = try {
-            Native.cameraFrame(
-                planes[0].buffer, planes[0].rowStride, planes[0].pixelStride,
-                planes[1].buffer, planes[1].rowStride, planes[1].pixelStride,
-                planes[2].buffer, planes[2].rowStride, planes[2].pixelStride,
-                image.width, image.height, wantedSensor,
-            )
-        } catch (failure: Exception) {
-            onError("Camera frame failed: ${failure.message ?: "unknown error"}")
-            return
+        if (now - lastFrame < 66_666_667L) return
+        lastFrame = now
+        val crop = image.cropRect
+        val left = (crop.left + 1) and -2
+        val top = (crop.top + 1) and -2
+        val width = (crop.right - left) and -2
+        val height = (crop.bottom - top) and -2
+        if (width < 16 || height < 16 || image.planes.size != 3) return
+        val planes = image.planes
+        fun slice(plane: Image.Plane, x: Int, y: Int): ByteBuffer? {
+            val buffer = plane.buffer.duplicate()
+            val offset = y.toLong() * plane.rowStride + x.toLong() * plane.pixelStride
+            if (offset < 0 || offset >= buffer.remaining()) return null
+            buffer.position(buffer.position() + offset.toInt())
+            return buffer.slice()
         }
-        // Positive: the engine has it. Zero: the guest is not capturing yet, which is not an error. Negative:
-        // the engine refused the frame, and only a frame that is not a frame does that.
-        if (taken > 0) delivered++ else if (taken < 0) onError("The device refused the camera frame (${-taken}).")
+        val y = slice(planes[0], left, top) ?: return
+        val u = slice(planes[1], left / 2, top / 2) ?: return
+        val v = slice(planes[2], left / 2, top / 2) ?: return
+        val result = Native.cameraFrame(y, planes[0].rowStride, planes[0].pixelStride,
+            u, planes[1].rowStride, planes[1].pixelStride, v, planes[2].rowStride, planes[2].pixelStride,
+            width, height, sensor, rotation)
+        if (result > 0) status = if (sensor == Native.CAMERA_FRONT) "Front camera streaming" else "Back camera streaming"
+        if (result < 0) status = "Camera frame rejected (" + -result + ")"
     }
 
-    /** How many frames this capture has handed to the engine: the Settings line's own view of it. */
-    val framesDelivered: Long get() = delivered
-
-    private fun close() {
-        runCatching { session?.close() }
-        runCatching { device?.close() }
-        runCatching { reader?.close() }
+    private fun release() {
+        session?.close()
+        device?.close()
+        reader?.close()
         session = null
         device = null
         reader = null
-        openedSensor = -1
-    }
-
-    companion object {
-        /** How long to let the camera service release a camera before opening one again. */
-        private const val REOPEN_GAP_MS = 300L
-        /** ~16 frames a second, which is what the emulated ISP draws: the rest would only be converted. */
-        private const val FRAME_GAP_NS = 60_000_000L
+        lastFrame = 0L
     }
 }
+
+internal val experimentalCameraBoards = setOf("n81ap", "n90ap")

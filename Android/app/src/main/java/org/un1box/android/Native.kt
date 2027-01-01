@@ -100,7 +100,7 @@ internal object Native {
         luma: java.nio.ByteBuffer, lumaRow: Int, lumaPixel: Int,
         cb: java.nio.ByteBuffer, cbRow: Int, cbPixel: Int,
         cr: java.nio.ByteBuffer, crRow: Int, crPixel: Int,
-        width: Int, height: Int, sensor: Int,
+        width: Int, height: Int, sensor: Int, rotation: Int,
     ): Int
     /** Which sensor the guest's camera driver named last: [CAMERA_BACK] or [CAMERA_FRONT]. */
     external fun cameraSensor(): Int

@@ -34,11 +34,11 @@ class EngineService : Service() {
     private val audioGuard = AudioPacketEpoch()
     private val audioObservations = AudioObservations()
     @Volatile private var audioError = ""
-    /** This phone's cameras into the guest. Settings has no switch for it; see the start path. */
     @Volatile private var cameraWanted = false
-    @Volatile private var cameraOn = false
-    @Volatile private var cameraError = ""
+    @Volatile private var cameraVisible = false
+    private val cameraGuard = Any()
     private var camera: CameraCapture? = null
+    private var cameraRotation = 0
     /** The Settings switch: this phone's microphone into the guest, read at the next guest start and live-updated by MainActivity. */
     @Volatile private var microphoneWanted = false
     @Volatile private var microphoneOn = false
@@ -105,6 +105,12 @@ class EngineService : Service() {
             if (detailedTiming && detailedTimingError.isNotEmpty()) putString("detailedError", detailedTimingError)
         }
         override fun setPresentScale(mode: Int) = Native.setPresentScale(mode)
+        override fun setCameraVisible(visible: Boolean) {
+            synchronized(cameraGuard) {
+                cameraVisible = visible
+                if (!visible) camera?.request(null)
+            }
+        }
         override fun setPresentVisible(visible: Boolean) = Native.setPresentVisible(visible)
         override fun setMicrophone(enabled: Boolean) { microphoneWanted = enabled }
         override fun setVibration(enabled: Boolean) { vibration = enabled }
@@ -245,15 +251,11 @@ class EngineService : Service() {
             microphoneWanted = getSharedPreferences("ui", MODE_PRIVATE).getBoolean("microphone", false)
             microphoneError = ""
             vibration = getSharedPreferences("ui", MODE_PRIVATE).getBoolean("vibration", true)
-            // The ISP is the engine's camera machine property, off by default: off, the board unmatches the
-            // device tree's isp node and the guest has no camera at all. IT_CAMERA is the engine's switch for a
-            // session the app starts, and it has to be set before the machine is created, which is what the
-            // start below does.
-            // No camera: the Settings row is out while the picture is still wrong (rotated, the colours
-            // invert after a sensor switch, and the guest can sit at 99% CPU). A preference stored while
-            // the row existed must not leave a capture running, so the worker decides here, not Settings.
-            cameraWanted = false
-            cameraError = ""
+            val cameraPrefs = getSharedPreferences("ui", MODE_PRIVATE)
+            cameraRotation = cameraPrefs.getInt("cameraRotation", 0)
+            cameraWanted = row?.getOrNull(2) in experimentalCameraBoards &&
+                cameraPrefs.getBoolean("experimentalCamera", false) &&
+                checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
             android.system.Os.setenv("IT_CAMERA", if (cameraWanted) "1" else "0", true)
             // The guest's egress (docs/NETWORK.md): the proxy serves this device's private socket for the whole session,
             // and the engine is told the path once it listens (it forwards 10.0.2.100:3128 there). A build without the
@@ -265,7 +267,6 @@ class EngineService : Service() {
             error = if (coldRecovery) Native.recoverStart(libraryRoot, recordId, headphones) else Native.start(libraryRoot, recordId, headphones)
             if (error.isEmpty()) {
                 File(filesDir, "worker-stop-error.txt").delete()
-                startCamera()
                 if (!userPaused && !stopping.get()) startAudioOutput()
                 if (GuestNetwork.read(this@EngineService).mode != GuestNetworkMode.OFF) startGuestNetwork()
             }
@@ -287,6 +288,7 @@ class EngineService : Service() {
             profileCapture.change(recording, Native.status().firstOrNull() ?: "stopped")
         override fun status(): Bundle {
             val s = Native.status()
+            val cameraStatus = updateCamera(s.firstOrNull() == "running")
             s.getOrNull(2)?.takeIf { it.isNotEmpty() }?.let { error = it }
             if (s.firstOrNull() == "failed" && started.isConsumed() && failureRecorded.compareAndSet(false, true)) {
                 val retainedError = error.ifEmpty { "The emulator stopped. The device's data is kept; press Start to run it again." }
@@ -323,6 +325,7 @@ class EngineService : Service() {
                     putInt("charger", Native.charger(0))
                 }
                 putBoolean("sessionStarted", started.isConsumed())
+                putString("cameraStatus", cameraStatus)
                 putBundle("observations", observations())
             }
         }
@@ -361,17 +364,19 @@ class EngineService : Service() {
             if (result.isNotEmpty()) error = result
             synchronized(audioGuard) { if (paused) audioObservations.pauses++ else audioObservations.resumes++ }
             if (paused) stopAudioOutput() else startAudioOutput()
-            if (paused) stopCamera() else startCamera()
+            if (paused) suspendCamera()
             updateNotification()
         } }
         override fun stop() {
             if (!stopping.compareAndSet(false, true)) return
+            suspendCamera()
             updateNotification()
             profileCapture.finish("guest-stop")
             shutdownWatchdog.request()
         }
         override fun forceStop() {
             stopping.set(true)
+            suspendCamera()
             shutdownWatchdog.force()
         }
         override fun button(button: Int, down: Boolean) {
@@ -721,7 +726,6 @@ class EngineService : Service() {
         putBoolean("userPaused", userPaused); putBoolean("focusPaused", focusPaused); putBoolean("audioOutputOn", audioOn)
         putBoolean("microphoneOn", microphoneOn); putString("microphoneError", microphoneError)
         putString("microphoneStatus", microphoneSummary())
-        putString("cameraStatus", cameraSummary())
         putLongArray("buttonDownAdmissions", LongArray(2) { buttonDownAdmissions.get(it) })
         putLongArray("buttonUpAdmissions", LongArray(2) { buttonUpAdmissions.get(it) })
         putLong("buttonRejections", buttonRejections.get())
@@ -892,27 +896,21 @@ class EngineService : Service() {
             microphoneOn = false
         }
     }
-    /**
-     * This phone's back camera into the emulated device. The guest's ISP takes the newest frame whenever it draws
-     * one, whatever camera its own app is showing, so there is nothing to choose here and nothing to poll.
-     */
-    private fun startCamera() {
-        if (camera != null || !cameraWanted || stopping.get() || !alive.get()) return
-        if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            cameraError = "Camera off: Un1box has no camera permission. Turn the switch off and on again to grant it."
-            return
+    private fun suspendCamera() = synchronized(cameraGuard) { camera?.request(null) }
+
+    private fun updateCamera(running: Boolean): String = synchronized(cameraGuard) {
+        if (!cameraWanted) return@synchronized "Camera off for this session"
+        if (!running || !cameraVisible || !alive.get() || stopping.get() || userPaused || focusPaused) {
+            camera?.request(null)
+            return@synchronized "Camera idle"
         }
-        val capture = CameraCapture(applicationContext) { problem -> if (camera != null) cameraError = problem }
-        camera = capture
-        cameraOn = true
-        cameraError = ""
-        capture.start(Native.cameraSensor())
+        val sensor = Native.cameraSensor().takeIf { it == Native.CAMERA_BACK || it == Native.CAMERA_FRONT }
+        if (sensor != null && camera == null) camera = CameraCapture(applicationContext, cameraRotation)
+        camera?.request(sensor)
+        if (sensor == null) "Waiting for an iOS app to use the camera"
+        else camera?.status.orEmpty()
     }
-    private fun stopCamera() {
-        cameraOn = false
-        camera?.stop()
-        camera = null
-    }
+
     /**
      * What the microphone is doing, in one line for Settings: whether the recorder runs, and whether
      * the guest has asked the engine for input at all (`capturing` turns on when its I2S RX command
@@ -931,34 +929,6 @@ class EngineService : Service() {
         return "phone recorder running · $ring$problem"
     }
 
-    /**
-     * What the camera is doing, in one line for the status bundle (Settings showed it while it had a camera
-     * switch). It is the only view of the path that needs no adb: the
-     * camera the guest's driver named, the frames the phone handed over, the ones the ISP drew, the ones it
-     * replaced before anything drew them, and the size of the picture it holds. Frames sent but never drawn means
-     * the phone is capturing and the guest is not; nothing sent means the capture never started.
-     */
-    private fun cameraSummary(): String {
-        if (!cameraWanted) return "Camera off"
-        if (camera == null) return cameraError.ifEmpty { "Camera not started yet" }
-        val sensor = Native.cameraSensor()
-        // The guest names a lens when its camera app opens or flips; the capture follows it.
-        camera?.follow(sensor)
-        val where = when (sensor) {
-            Native.CAMERA_FRONT -> "the guest is on the front camera"
-            Native.CAMERA_BACK -> "the guest is on the back camera"
-            else -> "the guest has named no camera"
-        }
-        val info = Native.cameraInfo(Native.CAMERA_BACK)
-        val report = if (info.size < 7 || info[0].toInt() != 0) "no report"
-            else {
-                val size = if (info[1] > 0) "${info[1]}x${info[2]}" else "no frame yet"
-                "sent ${info[4]}, drawn ${info[5]}, replaced ${info[6]}, $size"
-            }
-        val opened = camera?.framesDelivered ?: 0L
-        val problem = cameraError.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: ""
-        return "phone: $opened frames · $where · $report$problem"
-    }
     /** The ongoing notification while a device is on in this worker (Android requires one to keep it running). */
     private fun foreground() {
         startForeground(1, notification())
@@ -999,7 +969,9 @@ class EngineService : Service() {
     override fun onDestroy() {
         NetworkSession.stop()
         detailedTimingThread.shutdownNow(); usb.stop(); performanceSampler.close(); alive.set(false); Native.cancelInput()
-        stopAudioOutput(); stopCamera(); super.onDestroy()
+        stopAudioOutput()
+        synchronized(cameraGuard) { camera?.close(); camera = null }
+        super.onDestroy()
     }
 
 }

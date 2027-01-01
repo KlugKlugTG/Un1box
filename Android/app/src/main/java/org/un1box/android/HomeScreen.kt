@@ -273,7 +273,7 @@ private fun SessionDock(host: GuestHost, onHeight: (Int) -> Unit, onHide: () -> 
             onHide()
         }
     }
-    val dark = Ios6.isDark()
+    val colors = MaterialTheme.colorScheme
     Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
         .onSizeChanged { width = it.width.coerceAtLeast(1); onHeight(it.height) }
         .graphicsLayer { translationX = slide.value; alpha = 1f - (slide.value / width).coerceIn(0f, 1f) * 0.6f }
@@ -294,27 +294,22 @@ private fun SessionDock(host: GuestHost, onHeight: (Int) -> Unit, onHide: () -> 
             }
         }
         .testTag("dock")
-        .ios6Lacquer(RoundedCornerShape(9.dp),
-            if (dark) Ios6.NavTopDark else Ios6.NavTop,
-            if (dark) Ios6.NavBottomDark else Ios6.NavBottom,
-            if (dark) Color(0xFF0A0A0B) else Color(0xFF173F6B))) {
-        CompositionLocalProvider(LocalIosOnChrome provides true) {
-            Row(Modifier.padding(start = 4.dp, end = 0.dp, top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically) {
-                val canControl = host.status in listOf("running", "paused")
-                DockButton(if (host.paused) LtIcons.Play else LtIcons.Pause, if (host.paused) "Resume" else "Pause",
-                    { host.setPaused(!host.paused) }, Modifier.weight(1f), enabled = canControl, tag = "pause_guest", primary = true)
-                DockButton(LtIcons.Fullscreen, "Full screen", { host.navigate(Screen.FULLSCREEN) }, Modifier.weight(1f), tag = "fullscreen_button")
-                if (host.settings.screenshotButton) DockButton(LtIcons.Camera, "Screenshot", host::screenshot, Modifier.weight(1f), enabled = canControl, tag = "screenshot_button")
-                if (host.settings.hitchButton) DockButton(LtIcons.Timeline, "Inspect", host::openHitch, Modifier.weight(1f), enabled = canControl, tag = "hitch_button")
-                if (host.carrierButton) CarrierDockButton(host, Modifier.weight(1f))
-                GuestTools(host, false, onStop, Modifier.weight(1f))
-                DockButton(LtIcons.Stop, if (host.status == "stopping") "Force stop" else "Stop", onStop, Modifier.weight(1f),
-                    enabled = host.sessionOwned, tint = LtColors.Danger, tag = "stop_guest")
-                Box(Modifier.width(30.dp).height(52.dp).clip(RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp)).clickable(onClick = tuck)
-                    .testTag("dock_hide"), contentAlignment = Alignment.Center) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Hide the controls", tint = Color.White.copy(alpha = 0.85f))
-                }
+        .ios6Lacquer(RoundedCornerShape(18.dp), colors.surface, colors.surface, colors.outlineVariant)) {
+        Row(Modifier.padding(start = 4.dp, end = 0.dp, top = 4.dp, bottom = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically) {
+            val canControl = host.status in listOf("running", "paused")
+            DockButton(if (host.paused) LtIcons.Play else LtIcons.Pause, if (host.paused) "Resume" else "Pause",
+                { host.setPaused(!host.paused) }, Modifier.weight(1f), enabled = canControl, tag = "pause_guest", primary = true)
+            DockButton(LtIcons.Fullscreen, "Full screen", { host.navigate(Screen.FULLSCREEN) }, Modifier.weight(1f), tag = "fullscreen_button")
+            if (host.settings.screenshotButton) DockButton(LtIcons.Camera, "Screenshot", host::screenshot, Modifier.weight(1f), enabled = canControl, tag = "screenshot_button")
+            if (host.settings.hitchButton) DockButton(LtIcons.Timeline, "Inspect", host::openHitch, Modifier.weight(1f), enabled = canControl, tag = "hitch_button")
+            if (host.carrierButton) CarrierDockButton(host, Modifier.weight(1f))
+            GuestTools(host, false, onStop, Modifier.weight(1f))
+            DockButton(LtIcons.Stop, if (host.status == "stopping") "Force stop" else "Stop", onStop, Modifier.weight(1f),
+                enabled = host.sessionOwned, tint = LtColors.Danger, tag = "stop_guest")
+            Box(Modifier.width(30.dp).height(52.dp).clip(RoundedCornerShape(topStart = 9.dp, bottomStart = 9.dp)).clickable(onClick = tuck)
+                .testTag("dock_hide"), contentAlignment = Alignment.Center) {
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "Hide the controls", tint = colors.onSurfaceVariant)
             }
         }
     }
@@ -327,7 +322,7 @@ private fun SessionDock(host: GuestHost, onHeight: (Int) -> Unit, onHide: () -> 
  */
 @Composable
 private fun DockTab(middle: Dp, onShow: () -> Unit) {
-    val dark = Ios6.isDark()
+    val colors = MaterialTheme.colorScheme
     Box(Modifier.systemGestureExclusion().pointerInput(Unit) {
         var pulled = 0f
         detectHorizontalDragGestures(onDragEnd = { if (pulled < -16f) onShow(); pulled = 0f }, onDragCancel = { pulled = 0f }) { change, dx ->
@@ -337,11 +332,9 @@ private fun DockTab(middle: Dp, onShow: () -> Unit) {
         .padding(start = 24.dp, top = 80.dp, bottom = (middle - 32.dp).coerceAtLeast(0.dp)).testTag("dock_show"), contentAlignment = Alignment.CenterEnd) {
         Box(Modifier.size(width = 44.dp, height = 64.dp)
             .ios6Lacquer(RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp),
-                if (dark) Ios6.NavTopDark else Ios6.NavTop,
-                if (dark) Ios6.NavBottomDark else Ios6.NavBottom,
-                if (dark) Color(0xFF0A0A0B) else Color(0xFF173F6B))
+                colors.surface, colors.surface, colors.outlineVariant)
             .clickable(onClick = onShow), contentAlignment = Alignment.Center) {
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Show the controls", tint = Color.White)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "Show the controls", tint = colors.onSurfaceVariant)
         }
     }
 }

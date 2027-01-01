@@ -114,10 +114,20 @@ internal fun SettingsScreen(host: GuestHost, onBack: () -> Unit) {
                         host.navigate(Screen.CARRIER)
                     }
                 }
-                // No camera row: the viewfinder and the stills are not good enough to offer yet
-                // (the picture is upside down on the 4G, its colours invert after a switch and the
-                // guest sat at 99% CPU), so the worker keeps the capture off. The engine path and
-                // CameraCapture are still here for the next pass.
+                SettingsGroup("Camera") {
+                    val supported = host.selected?.board in experimentalCameraBoards
+                    SwitchRow(LtIcons.Camera, "Experimental camera",
+                        if (supported) "Use the Android camera when an iOS app opens it. Applies on the next start."
+                        else "Available on iPod touch 4G and iPhone 4.",
+                        host.camera, "camera_toggle", enabled = supported || host.camera) { host.useCamera(it) }
+                    if (supported && host.camera) {
+                        ChoiceRow(LtIcons.Camera, "Camera rotation", listOf(0, 90, 180, 270), s.cameraRotation,
+                            { "$it°" }, "Applies on the next start.") { s.cameraRotation = it }
+                        if (host.cameraStatus.isNotEmpty()) Text(host.cameraStatus,
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp).testTag("camera_status"))
+                    }
+                }
                 SettingsGroup("Display") {
                     ChoiceRow(LtIcons.Palette, "Theme", ThemeMode.entries, s.theme, { it.label }) { s.theme = it }
                     val scalingSummary = s.scaling.label +

@@ -1426,7 +1426,7 @@ lt_status lt_runtime_camera_write(lt_runtime *r, int sensor, const void *nv12, u
 }
 lt_status lt_runtime_camera_info(lt_runtime *r, int sensor, lt_camera_info *info, lt_error *e) {
     return lt::guard(e, [&] {
-        lt::require(r && r->engine->camera_state != nullptr, "engine has no camera input", LT_UNSUPPORTED);
+        lt::require(r && r->engine->camera_state && r->engine->camera_sensor, "engine has no camera input", LT_UNSUPPORTED);
         lt::require(sensor == LT_CAMERA_BACK || sensor == LT_CAMERA_FRONT, "no such camera sensor");
         lt::abi(info);
         uint64_t pushed = 0, taken = 0, replaced = 0;

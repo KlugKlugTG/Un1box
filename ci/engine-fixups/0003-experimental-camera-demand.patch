@@ -1,0 +1,128 @@
+diff --git a/contrib/macos-app/qemu-macos-extras.c b/contrib/macos-app/qemu-macos-extras.c
+index 94acbfe..0e38ff0 100644
+--- a/contrib/macos-app/qemu-macos-extras.c
++++ b/contrib/macos-app/qemu-macos-extras.c
+@@ -1186,7 +1186,7 @@ void qemu_ios_camera_flush(void)
+
+ int32_t qemu_ios_camera_sensor(void)
+ {
+-    return host_camera_active();
++    return host_camera_requested_sensor();
+ }
+
+ void qemu_ios_camera_state(int sensor, uint64_t *pushed, uint64_t *taken, uint64_t *replaced,
+diff --git a/hw/arm/host-camera.c b/hw/arm/host-camera.c
+index 84cc328..a961aad 100644
+--- a/hw/arm/host-camera.c
++++ b/hw/arm/host-camera.c
+@@ -30,6 +30,7 @@ static uint8_t *mailbox;            /* the newest frame the app wrote */
+ static size_t mailbox_size;
+ static unsigned mailbox_width, mailbox_height;
+ static uint64_t mailbox_generation;
++static bool capturing;
+ static bool unread;                 /* written since the ISP last copied it up */
+
+ static uint8_t *snapshot;           /* the ISP's own copy, drawn while it scales */
+@@ -45,6 +46,7 @@ void host_camera_attach(void)
+ {
+     pthread_mutex_lock(&camera_lock);
+     attached = true;
++    capturing = false;
+     g_free(mailbox);
+     mailbox = NULL;
+     mailbox_size = 0;
+@@ -128,7 +130,7 @@ void host_camera_snapshot(HostCameraFrame *out)
+             taken++;
+         }
+     }
+-    if (snapshot_valid) {
++    if (snapshot_valid && snapshot_sensor == active) {
+         out->data = snapshot;
+         out->size = (size_t)snapshot_width * snapshot_height * 3 / 2;
+         out->width = snapshot_width;
+@@ -158,6 +160,28 @@ int host_camera_active(void)
+     return sensor;
+ }
+
++int host_camera_requested_sensor(void)
++{
++    pthread_mutex_lock(&camera_lock);
++    int sensor = capturing ? active : -1;
++    pthread_mutex_unlock(&camera_lock);
++    return sensor;
++}
++
++void host_camera_set_capturing(bool enabled)
++{
++    pthread_mutex_lock(&camera_lock);
++    if (capturing && !enabled) {
++        g_free(mailbox);
++        mailbox = NULL;
++        mailbox_size = mailbox_width = mailbox_height = 0;
++        mailbox_generation++;
++        unread = false;
++    }
++    capturing = enabled;
++    pthread_mutex_unlock(&camera_lock);
++}
++
+ void host_camera_counts(uint64_t *pushed_out, uint64_t *taken_out, uint64_t *replaced_out,
+                         unsigned *width, unsigned *height)
+ {
+diff --git a/hw/arm/s5l8930_isp.c b/hw/arm/s5l8930_isp.c
+index 1a86b1d..7a015c2 100644
+--- a/hw/arm/s5l8930_isp.c
++++ b/hw/arm/s5l8930_isp.c
+@@ -393,6 +393,7 @@ static void isp_write(void *opaque, hwaddr addr, uint64_t val, unsigned size)
+     }
+     s->isp[addr / 4] = val;
+     if (addr == ISP_OUT_ENABLE) {
++        host_camera_set_capturing((val & 1) != 0);
+         if (val & 1) {
+             timer_mod(s->frame_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + NANOSECONDS_PER_SECOND / 15);
+         } else {
+@@ -442,13 +443,22 @@ static void isp_reset(DeviceState *dev)
+     s->frames = 0;
+     s->shutter = s->strobe = 0;
+     s->camera_frame = false;
++    host_camera_set_capturing(false);
+     host_camera_flush();
+ }
+
++static int isp_post_load(void *opaque, int version_id)
++{
++    S5L8930ISPState *s = opaque;
++    host_camera_set_capturing((s->isp[ISP_OUT_ENABLE / 4] & 1) != 0);
++    return 0;
++}
++
+ static const VMStateDescription isp_vmstate = {
+     .name = TYPE_S5L8930_ISP,
+     .version_id = 1,
+     .minimum_version_id = 1,
++    .post_load = isp_post_load,
+     .fields = (const VMStateField[]) {
+         VMSTATE_UINT32_ARRAY(cpu, S5L8930ISPState, ISP_CPU_SIZE / 4),
+         VMSTATE_BUFFER_POINTER_UNSAFE(isp, S5L8930ISPState, 0, ISP_SIZE),
+diff --git a/include/hw/arm/host-camera.h b/include/hw/arm/host-camera.h
+index e21aa20..6f82451 100644
+--- a/include/hw/arm/host-camera.h
++++ b/include/hw/arm/host-camera.h
+@@ -20,6 +20,7 @@
+  */
+ #ifndef HW_ARM_HOST_CAMERA_H
+ #define HW_ARM_HOST_CAMERA_H
++#include <stdbool.h>
+
+ #include "qemu/osdep.h"
+
+@@ -63,6 +64,9 @@ void host_camera_snapshot(HostCameraFrame *out);
+ /* Which camera the guest's driver last named, for the app's own diagnosis. */
+ void host_camera_select(int sensor);
+ int host_camera_active(void);
++/* Demand from the guest viewfinder. -1 means no sensor should be opened. */
++int host_camera_requested_sensor(void);
++void host_camera_set_capturing(bool capturing);
+
+ /*
+  * Counters for the app's diagnosis, cheap enough to read every half second:

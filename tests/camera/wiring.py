@@ -142,37 +142,24 @@ def android_the_permission_and_its_request_stay():
     require("cameraPermission.launch" in activity, "the permission has no request left to launch it")
 
 
-def android_the_worker_decides_and_keeps_the_camera_off():
-    """The worker's wiring, and the one place that now decides: no stored preference can start a capture."""
+def android_the_worker_gates_experimental_capture():
     service = read("Android/app/src/main/java/org/un1box/android/EngineService.kt")
-    require('getBoolean("camera"' not in service,
-            "the worker still reads a stored camera preference, and Settings has no switch to turn it off")
-    require("cameraWanted = false" in service, "the worker does not say plainly that the camera stays off")
-    require('setenv("IT_CAMERA"' in service,
-            "IT_CAMERA is not set before the guest starts: off, the board unmatches the isp node and there is "
-            "no camera at all")
-    require("CameraCapture(" in service and "startCamera()" in service, "the worker never starts the capture")
-    require("cameraWatch" not in service and "capture.follow(" not in service,
-            "the capture waits for the guest to name a camera again: a guest that never does shows nothing")
+    require('getBoolean("experimentalCamera", false)' in service, "camera opt-in must default to off")
+    require('setenv("IT_CAMERA"' in service, "the ISP must be configured before guest startup")
+    require("in experimentalCameraBoards" in service and "!cameraVisible" in service,
+            "camera must be limited to supported boards and the foreground")
+    require("Native.cameraSensor().takeIf" in service, "capture must follow ISP demand")
     capture = read("Android/app/src/main/java/org/un1box/android/CameraCapture.kt")
-    require("LENS_FACING_BACK" in capture, "the capture has no back camera to open")
-    # The follow-the-guest code stays for the next pass, but nothing starts it: the worker pins the capture off.
-    require("Native.CAMERA_BACK" in capture, "the frame does not say which camera it came from")
+    require("current(ticket)" in capture and "reader === target" in capture,
+            "old sensor callbacks must not write into the new session")
 
 
-def android_settings_does_not_offer_the_camera():
-    """No switch, and no status line: the guest's ISP delivers no picture, so the row is out.
-
-    What stays is the plumbing the row was wired to, so that putting the row back is a Settings change
-    and not a rebuild of the path."""
+def android_settings_offers_an_opt_in():
     settings = read("Android/app/src/main/java/org/un1box/android/SettingsScreen.kt")
-    for gone in ('"camera_toggle"', '"camera_status"', "host.useCamera", "host.cameraStatus", 'Group("Camera")'):
-        require(gone not in settings, f"Settings still offers the camera: {gone}")
-    shell = read("Android/app/src/main/java/org/un1box/android/Shell.kt")
-    require("val camera: Boolean" in shell and "val cameraStatus: String" in shell and "fun useCamera(" in shell,
-            "the screen host no longer carries the camera's state: the plumbing is meant to stay")
+    for label in ('"camera_toggle"', '"camera_status"', "host.useCamera", "host.cameraStatus"):
+        require(label in settings, f"Missing camera control: {label}")
     prefs = read("Android/app/src/main/java/org/un1box/android/AppSettings.kt")
-    require('getBoolean("camera", false)' in prefs, "the preference the old switch wrote is not read any more")
+    require('getBoolean("experimentalCamera", false)' in prefs, "Old camera preferences must not opt a user in")
 
 
 # --- the stack itself --------------------------------------------------------
@@ -232,7 +219,6 @@ CHECKS = [
     ("portable: the camera API is declared and resolved", portable_declares_the_camera),
     ("native: every entry point the app declares exists", jni_matches_the_app),
     ("android: the permission and the request that go with it stay", android_the_permission_and_its_request_stay),
-    ("android: the worker is wired, and keeps the camera off itself",
-     android_the_worker_decides_and_keeps_the_camera_off),
-    ("android: Settings does not offer the camera", android_settings_does_not_offer_the_camera),
+    ("android: the worker gates experimental capture", android_the_worker_gates_experimental_capture),
+    ("android: Settings offers an opt-in", android_settings_offers_an_opt_in),
 ]

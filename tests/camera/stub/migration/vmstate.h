@@ -16,6 +16,7 @@ typedef struct VMStateDescription {
     const char *name;
     int version_id;
     int minimum_version_id;
+    int (*post_load)(void *opaque, int version_id);
     const VMStateField *fields;
 } VMStateDescription;
 

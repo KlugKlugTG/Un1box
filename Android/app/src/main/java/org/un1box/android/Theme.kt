@@ -17,22 +17,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/**
- * The app wears iOS 6: the last Apple interface drawn by hand, with its blue lacquered bars,
- * pinstriped grouped tables, hairline separators, gloss on everything you can press and a
- * Helvetica-like sans for the words.
- *
- * Two palettes exist, because the app has a theme switch. Light is the iOS 6 everybody
- * remembers: a pinstriped blue-grey page, white cells, one blue tint. Dark is the same phone
- * at night: black chrome, dark linen, and the same gloss.
- *
- * Everything a screen draws comes from these tokens, so a screen that only names
- * `MaterialTheme.colorScheme.surface` becomes a white iOS cell without being edited.
- */
 internal object LtColors {
     /** The tint: iOS blue, the colour of every selected thing. */
-    val Accent = Color(0xFF4A90D9)
-    val AccentDeep = Color(0xFF1263B8)
+    val Accent = Color(0xFF267C70)
+    val AccentDeep = Color(0xFF12665C)
     /** A second accent for gradients, kept close to the blue so nothing competes with it. */
     val Violet = Color(0xFF8E8CE0)
     val VioletDeep = Color(0xFF4B4AA8)
@@ -50,16 +38,13 @@ internal object LtColors {
     val OverlayLabel = Color(0xFFB8BCC4)
 }
 
-/**
- * The iOS 6 palette, named as the parts of the phone rather than as themes: the tint, the
- * chrome, the paper a table is printed on, the gloss on a button.
- */
+/** Shared colors for the app surfaces and controls. */
 internal object Ios6 {
     // The one tint.
-    val Blue = Color(0xFF2F6FCF)
-    val BlueDeep = Color(0xFF0F4A90)
-    val BlueLight = Color(0xFF6FA3DF)
-    val BlueSelection = Color(0xFF1E5EAE)
+    val Blue = Color(0xFF146E62)
+    val BlueDeep = Color(0xFF0C5047)
+    val BlueLight = Color(0xFF6BCBBB)
+    val BlueSelection = Color(0xFF176F63)
 
     // Chrome: navigation bars, tab bars, toolbars.
     val NavTop = Color(0xFF7397C2)
@@ -78,10 +63,10 @@ internal object Ios6 {
     val TabSelectedBottom = Color(0xFF242427)
 
     // Buttons.
-    val ButtonTop = Color(0xFF77A9E2)
-    val ButtonMid = Color(0xFF3B78C8)
-    val ButtonBottom = Color(0xFF215FAE)
-    val ButtonEdge = Color(0xFF16457F)
+    val ButtonTop = Color(0xFF278A7D)
+    val ButtonMid = Color(0xFF217A6E)
+    val ButtonBottom = Color(0xFF176C61)
+    val ButtonEdge = Color(0xFF155E55)
     val GrayButtonTop = Color(0xFFFCFCFC)
     val GrayButtonMid = Color(0xFFE3E3E6)
     val GrayButtonBottom = Color(0xFFC6C6CB)
@@ -91,25 +76,25 @@ internal object Ios6 {
     val DestructiveBottom = Color(0xFFA72A21)
 
     // Paper.
-    val PageTop = Color(0xFFC9D0D8)
-    val PageBottom = Color(0xFFBCC4CD)
-    val PageDarkTop = Color(0xFF1D1D20)
-    val PageDarkBottom = Color(0xFF111113)
+    val PageTop = Color(0xFFF3F6F6)
+    val PageBottom = Color(0xFFF3F6F6)
+    val PageDarkTop = Color(0xFF11191C)
+    val PageDarkBottom = Color(0xFF11191C)
     val Cell = Color(0xFFFFFFFF)
-    val CellDark = Color(0xFF1F1F22)
-    val Separator = Color(0xFFC6C6C8)
-    val SeparatorDark = Color(0xFF34343A)
+    val CellDark = Color(0xFF192326)
+    val Separator = Color(0xFFDBE4E4)
+    val SeparatorDark = Color(0xFF2E4043)
     val HeaderTop = Color(0xFFA9B5C4)
     val HeaderBottom = Color(0xFF8795A8)
     val HeaderTopDark = Color(0xFF4B4B4F)
     val HeaderBottomDark = Color(0xFF303034)
 
     // Text.
-    val Ink = Color(0xFF1A1A1A)
-    val InkSecondary = Color(0xFF5B5B60)
-    val InkDark = Color(0xFFF2F2F5)
-    val InkSecondaryDark = Color(0xFF9A9AA1)
-    val Link = Color(0xFF1F5FAF)
+    val Ink = Color(0xFF192629)
+    val InkSecondary = Color(0xFF526466)
+    val InkDark = Color(0xFFECF4F3)
+    val InkSecondaryDark = Color(0xFFAABDBD)
+    val Link = Color(0xFF146E62)
 
     // Alert sheets (UIAlertView) are a blue-grey lacquer in both schemes.
     val AlertTop = Color(0xFF5B7290)
@@ -143,8 +128,8 @@ internal object LtGradients {
 }
 
 private val Dark = darkColorScheme(
-    primary = Color(0xFF6FA8E8), onPrimary = Color.White,
-    primaryContainer = Color(0xFF23405F), onPrimaryContainer = Color(0xFFD8E8FA),
+    primary = Color(0xFF76D4C3), onPrimary = Color(0xFF103C36),
+    primaryContainer = Color(0xFF224841), onPrimaryContainer = Color(0xFFCEF4EA),
     secondary = Color(0xFFA6A6E8), onSecondary = Color(0xFF15152B),
     secondaryContainer = Color(0xFF2C2C46), onSecondaryContainer = Color(0xFFE4E4FF),
     tertiary = Color(0xFFE0A0BC), onTertiary = Color(0xFF33121F),
@@ -162,7 +147,7 @@ private val Dark = darkColorScheme(
 
 private val Light = lightColorScheme(
     primary = Ios6.Blue, onPrimary = Color.White,
-    primaryContainer = Color(0xFFD3E4F7), onPrimaryContainer = Color(0xFF0A2B4F),
+    primaryContainer = Color(0xFFD1EEE7), onPrimaryContainer = Color(0xFF103C36),
     secondary = Color(0xFF5D5D9E), onSecondary = Color.White,
     secondaryContainer = Color(0xFFE3E3F5), onSecondaryContainer = Color(0xFF1A1A3A),
     tertiary = Color(0xFFA63D62), onTertiary = Color.White,
@@ -206,7 +191,7 @@ private val Type = Typography(
 )
 
 /** iOS 6 corner radii: cells and alerts are 10 dp, controls are pills. */
-private val IosShapes = Shapes(small = RoundedCornerShape(6.dp), medium = RoundedCornerShape(10.dp), large = RoundedCornerShape(10.dp))
+private val IosShapes = Shapes(small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(14.dp), large = RoundedCornerShape(20.dp))
 
 internal val MonoStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 11.sp, lineHeight = 14.sp)
 
